@@ -418,8 +418,6 @@ function TabGroup:SetActiveTab(tab)
 		return
 	end
 	self.ActiveTab = tab
-	-- Fire page-awareness now; the crossfade is purely visual.
-	PageAwareness.Refresh()
 
 	-- Dismiss any open popup so it cannot linger over the new page.
 	if self.Window and self.Window.HidePopups then
@@ -453,6 +451,9 @@ function TabGroup:SetActiveTab(tab)
 		if title then
 			setPageTitle(title, tab)
 		end
+		-- Awareness runs after the fade captures both trees, so a dimmed
+		-- component cannot poison the stored fade base.
+		PageAwareness.Refresh()
 		return
 	end
 
@@ -460,10 +461,12 @@ function TabGroup:SetActiveTab(tab)
 		tab.FadeLayer.Visible = true
 		PageFade.Snap(tab.FadeLayer, 1)
 		PageFade.Show(tab.FadeLayer, false)
+		tab._shown = true
 		if title then
 			setPageTitle(title, tab)
 			Tween.Play(title, "Fast", { TextTransparency = 0.4 })
 		end
+		PageAwareness.Refresh()
 		return
 	end
 
@@ -471,11 +474,18 @@ function TabGroup:SetActiveTab(tab)
 	if title then
 		setPageTitle(title, tab)
 	end
+	-- A tab that has never been revealed has no captured fade state; prime it
+	-- hidden so its first appearance fades in instead of popping.
+	if not tab._shown then
+		tab._shown = true
+		PageFade.Snap(tab.FadeLayer, 1)
+	end
 	PageFade.Crossfade(previous.FadeLayer, tab.FadeLayer, function()
 		if previous.FadeLayer then
 			previous.FadeLayer.Visible = false
 		end
 	end)
+	PageAwareness.Refresh()
 end
 
 function TabGroup:SetActiveTabByName(name)

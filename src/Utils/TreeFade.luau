@@ -67,7 +67,15 @@ end
 
 -- Flat 4-tuples (instance, property, base, mode) keep a full-window capture
 -- cheap: one array instead of thousands of small entry tables per switch.
-local function captureProperty(entries, inst, prop, mode, base)
+local function captureProperty(entries, inst, prop, mode, base, shapeOnly)
+	if shapeOnly then
+		local index = #entries
+		entries[index + 1] = inst
+		entries[index + 2] = prop
+		entries[index + 3] = 0
+		entries[index + 4] = mode or MODE_VALUE
+		return
+	end
 	local value = base
 	if value == nil then
 		value = inst[prop]
@@ -81,50 +89,65 @@ local function captureProperty(entries, inst, prop, mode, base)
 	end
 end
 
-local function captureInstance(entries, inst)
+local function captureInstance(entries, inst, shapeOnly)
 	-- Opt-in cover for group-less viewports: invert it, opaque when hidden and
 	-- invisible when shown. A bare ViewportFrame fades its own ImageTransparency.
 	if inst:IsA("GuiObject") and inst:GetAttribute(VEIL_ATTRIBUTE) == true then
-		captureProperty(entries, inst, "BackgroundTransparency", MODE_VEIL)
+		captureProperty(entries, inst, "BackgroundTransparency", MODE_VEIL, nil, shapeOnly)
 		return
 	end
 	-- VideoFrame.Transparency does not affect rendered video; its tagged
 	-- UIGradient is the group-less fade.
 	if inst:IsA("UIGradient") and inst:GetAttribute(VideoFade.ATTRIBUTE) == true then
-		captureProperty(entries, inst, "Transparency", MODE_VIDEO, VideoFade.get(inst))
+		captureProperty(
+			entries,
+			inst,
+			"Transparency",
+			MODE_VIDEO,
+			if shapeOnly then nil else VideoFade.get(inst),
+			shapeOnly
+		)
 		return
 	end
 	-- CanvasGroups composite their children, so fading the group is enough.
 	if inst:IsA("UIStroke") or inst:IsA("UIShadow") then
-		captureProperty(entries, inst, "Transparency")
+		captureProperty(entries, inst, "Transparency", MODE_VALUE, nil, shapeOnly)
 		return
 	end
 	if inst:IsA("CanvasGroup") then
-		captureProperty(entries, inst, "GroupTransparency")
+		captureProperty(entries, inst, "GroupTransparency", MODE_VALUE, nil, shapeOnly)
 		return
 	end
 	if inst:IsA("GuiObject") then
-		captureProperty(entries, inst, "BackgroundTransparency")
+		captureProperty(entries, inst, "BackgroundTransparency", MODE_VALUE, nil, shapeOnly)
 	end
 	if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
-		captureProperty(entries, inst, "TextTransparency")
-		captureProperty(entries, inst, "TextStrokeTransparency")
+		captureProperty(entries, inst, "TextTransparency", MODE_VALUE, nil, shapeOnly)
+		captureProperty(entries, inst, "TextStrokeTransparency", MODE_VALUE, nil, shapeOnly)
 	end
 	if inst:IsA("ImageLabel") or inst:IsA("ImageButton") or inst:IsA("ViewportFrame") then
-		captureProperty(entries, inst, "ImageTransparency")
+		captureProperty(entries, inst, "ImageTransparency", MODE_VALUE, nil, shapeOnly)
 	end
 	if inst:IsA("ScrollingFrame") then
-		captureProperty(entries, inst, "ScrollBarImageTransparency")
+		captureProperty(entries, inst, "ScrollBarImageTransparency", MODE_VALUE, nil, shapeOnly)
 	end
 	if inst:IsA("VideoFrame") then
-		captureProperty(entries, inst, "Transparency")
+		captureProperty(entries, inst, "Transparency", MODE_VALUE, nil, shapeOnly)
 	end
 end
 
-local function capture(root, skipRoots)
-	local entries = {}
+-- The tree shape only changes when descendants are added or removed, so a
+-- page switch reuses the instance/property list and just reads live values.
+local shapes = setmetatable({}, { __mode = "k" })
+
+local function shapeFor(root, skipRoots)
+	local cached = shapes[root]
+	if cached and cached.skipRoots == skipRoots and not cached.dirty then
+		return cached.list
+	end
+	local list = {}
 	local function visit(inst)
-		captureInstance(entries, inst)
+		captureInstance(list, inst, true)
 	end
 	visit(root)
 	local stack = { root }
@@ -140,6 +163,44 @@ local function capture(root, skipRoots)
 			end
 			visit(child)
 			stack[#stack + 1] = child
+		end
+	end
+	if not cached then
+		cached = { list = list, dirty = false, skipRoots = skipRoots }
+		shapes[root] = cached
+		root.DescendantAdded:Connect(function()
+			cached.dirty = true
+		end)
+		root.DescendantRemoving:Connect(function()
+			cached.dirty = true
+		end)
+	else
+		cached.list = list
+		cached.dirty = false
+		cached.skipRoots = skipRoots
+	end
+	return list
+end
+
+local function capture(root, skipRoots)
+	local shape = shapeFor(root, skipRoots)
+	local entries = {}
+	for index = 1, #shape, 4 do
+		local inst, prop, mode = shape[index], shape[index + 1], shape[index + 3]
+		if inst.Parent then
+			local value
+			if mode == MODE_VIDEO then
+				value = VideoFade.get(inst)
+			else
+				value = inst[prop]
+			end
+			if type(value) == "number" then
+				local out = #entries
+				entries[out + 1] = inst
+				entries[out + 2] = prop
+				entries[out + 3] = value
+				entries[out + 4] = mode
+			end
 		end
 	end
 	return { entries = entries }

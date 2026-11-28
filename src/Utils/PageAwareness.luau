@@ -44,19 +44,28 @@ local function isActiveRoot(root)
 	return root == page or root:IsDescendantOf(page)
 end
 
--- OnActive always restores; OnInactive is gated by a settings key.
+-- OnActive always restores; OnInactive is gated by a settings key. OnSleep and
+-- OnWake are performance hooks and are never gated, so loops always stop.
 local function fire(entry, active, instant)
 	if active then
+		if entry.OnWake then
+			pcall(entry.OnWake)
+		end
 		if entry.OnActive then
 			pcall(entry.OnActive)
 		end
-	elseif entry.OnInactive then
-		local allowed = true
-		if entry.Gate then
-			allowed = SettingsStore.Get(entry.Gate) ~= false
+	else
+		if entry.OnSleep then
+			pcall(entry.OnSleep, instant)
 		end
-		if allowed then
-			pcall(entry.OnInactive, instant)
+		if entry.OnInactive then
+			local allowed = true
+			if entry.Gate then
+				allowed = SettingsStore.Get(entry.Gate) ~= false
+			end
+			if allowed then
+				pcall(entry.OnInactive, instant)
+			end
 		end
 	end
 end
@@ -107,6 +116,8 @@ function PageAwareness.Register(root, handlers)
 		root = root,
 		OnActive = handlers.OnActive,
 		OnInactive = handlers.OnInactive,
+		OnSleep = handlers.OnSleep,
+		OnWake = handlers.OnWake,
 		Gate = handlers.Gate,
 		active = isActiveRoot(root),
 	}
@@ -121,7 +132,7 @@ function PageAwareness.Register(root, handlers)
 		end)
 		entry._conn = conn
 	end
-	if entry.OnInactive then
+	if entry.OnInactive or entry.OnSleep then
 		fire(entry, false, true)
 	end
 	if entry.active then

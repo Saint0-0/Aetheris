@@ -332,55 +332,67 @@ function Carousel.new(parent, Settings, theme)
 	end
 	self._sync = sync
 
+	-- Per-frame driver paints progress and advances pages when due. It only
+	-- exists while this page is awake.
+	local progressConn
+	local function startProgress()
+		if progressConn then
+			return
+		end
+		progressConn = RunService.RenderStepped:Connect(function(dt)
+			if not self.Frame or not self.Frame.Parent then
+				return
+			end
+			-- A stalled frame must not teleport the countdown.
+			dt = math.min(dt, 0.1)
+			local active = self._index + 1
+			local blob = self._blobs[active]
+			if not blob then
+				return
+			end
+			if self._advanceInterval > 0 then
+				self._advanceElapsed = self._advanceElapsed + dt
+			end
+			local video = self._videos[active]
+			local advance = false
+			if video then
+				local fraction = videoFraction(video)
+				self:_setBlobFill(active, fraction)
+				if self._advanceInterval > 0 then
+					if video.TimeLength > 0 then
+						-- Video pages advance on loop wrap, after the blob fills.
+						if self._lastVideoFraction and fraction < 0.1 and self._lastVideoFraction > 0.9 then
+							advance = true
+						end
+						self._lastVideoFraction = fraction
+					elseif self._advanceElapsed >= self._advanceInterval then
+						-- A video with no reported length falls back to the dwell timer.
+						advance = true
+					end
+				end
+			elseif self._advanceInterval > 0 then
+				self:_setBlobFill(active, self._advanceElapsed / self._advanceInterval)
+				advance = self._advanceElapsed >= self._advanceInterval
+			end
+			if advance then
+				self:_goTo((self._index + 1) % self._pageCount)
+			end
+		end)
+	end
+	local function stopProgress()
+		if progressConn then
+			progressConn:Disconnect()
+			progressConn = nil
+		end
+	end
+
 	-- Off-view videos pause so only the visible page decodes.
 	PageAwareness.Register(container, {
 		OnActive = sync,
 		OnInactive = sync,
+		OnSleep = stopProgress,
+		OnWake = startProgress,
 	})
-
-	-- Per-frame driver paints progress and advances pages when due.
-	local progressConn = RunService.RenderStepped:Connect(function(dt)
-		if not self.Frame or not self.Frame.Parent then
-			return
-		end
-		if not PageAwareness.IsActive(self.Frame) then
-			return
-		end
-		-- A stalled frame must not teleport the countdown.
-		dt = math.min(dt, 0.1)
-		local active = self._index + 1
-		local blob = self._blobs[active]
-		if not blob then
-			return
-		end
-		if self._advanceInterval > 0 then
-			self._advanceElapsed = self._advanceElapsed + dt
-		end
-		local video = self._videos[active]
-		local advance = false
-		if video then
-			local fraction = videoFraction(video)
-			self:_setBlobFill(active, fraction)
-			if self._advanceInterval > 0 then
-				if video.TimeLength > 0 then
-					-- Video pages advance on loop wrap, after the blob fills.
-					if self._lastVideoFraction and fraction < 0.1 and self._lastVideoFraction > 0.9 then
-						advance = true
-					end
-					self._lastVideoFraction = fraction
-				elseif self._advanceElapsed >= self._advanceInterval then
-					-- A video with no reported length falls back to the dwell timer.
-					advance = true
-				end
-			end
-		elseif self._advanceInterval > 0 then
-			self:_setBlobFill(active, self._advanceElapsed / self._advanceInterval)
-			advance = self._advanceElapsed >= self._advanceInterval
-		end
-		if advance then
-			self:_goTo((self._index + 1) % self._pageCount)
-		end
-	end)
 
 	ComponentAPI.Apply(self, {
 		Root = container,

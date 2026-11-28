@@ -450,8 +450,6 @@ function SettingsTabGroup:SetActiveTab(tab)
 		return
 	end
 	self.ActiveTab = tab
-	-- The page is now decided, so fire page-awareness handlers immediately.
-	PageAwareness.Refresh()
 	self:RefreshTitle()
 
 	-- A page switch dismisses any open popup.
@@ -475,8 +473,10 @@ function SettingsTabGroup:SetActiveTab(tab)
 		tab.FadeLayer.Visible = true
 		PageFade.Snap(tab.FadeLayer, 1)
 		PageFade.Show(tab.FadeLayer, false)
+		tab._shown = true
 		self:_applyActiveVisuals(tab)
 		self:_resumeSpin(tab.BackImageGradient, true)
+		PageAwareness.Refresh()
 		return
 	end
 
@@ -486,11 +486,17 @@ function SettingsTabGroup:SetActiveTab(tab)
 
 	-- Crossfade like the main TabGroup, one TreeFade layer per page.
 	tab.FadeLayer.Visible = true
+	if not tab._shown then
+		tab._shown = true
+		PageFade.Snap(tab.FadeLayer, 1)
+	end
 	PageFade.Crossfade(previous.FadeLayer, tab.FadeLayer, function()
 		if previous.FadeLayer then
 			previous.FadeLayer.Visible = false
 		end
 	end)
+	-- After the capture, so dimmed components keep a clean fade base.
+	PageAwareness.Refresh()
 end
 
 -- Restore the active page after a theme switch cancels its fades.

@@ -15,9 +15,6 @@ local UUID = require("../Utils/UUID")
 
 local SearchFilter = {}
 
-local HIDE_DELAY = 0.12
-local SECTION_DELAY = 0.2
-
 local function colorToHex(c)
 	local r = math.floor(c.R * 255 + 0.5)
 	local g = math.floor(c.G * 255 + 0.5)
@@ -70,6 +67,8 @@ local indexByPage = setmetatable({}, { __mode = "k" })
 local dirtyByPage = setmetatable({}, { __mode = "k" })
 local connectedByPage = setmetatable({}, { __mode = "k" })
 local tokenByPage = setmetatable({}, { __mode = "k" })
+-- Pages with no query carry no search state; Clear can skip them entirely.
+local queryByPage = setmetatable({}, { __mode = "k" })
 
 local function nearestAncestor(instance, attribute)
 	local parent = instance.Parent
@@ -243,14 +242,18 @@ local function showComponent(record)
 	if not root.Parent then
 		return
 	end
-	-- Components fade with their section; hiding one is a plain visibility
-	-- toggle so a query never scales or resizes the row itself.
+	-- Components fade with their section; hiding one is a fade so the result
+	-- set changes with the same motion as a page switch.
 	if not record.hidden then
+		if not root.Visible then
+			root.Visible = true
+		end
 		return
 	end
 	record.hidden = false
 	if record.hiddenWasVisible ~= false then
 		root.Visible = true
+		PageFade.Show(root, false, nil, PageFade.WINDOW_PRESET)
 	end
 end
 
@@ -264,12 +267,15 @@ local function hideComponent(record, token, page)
 	end
 	record.hidden = true
 	record.hiddenWasVisible = root.Visible
-	task.delay(HIDE_DELAY, function()
-		if tokenByPage[page] ~= token or not root.Parent then
+	if not root.Visible then
+		return
+	end
+	PageFade.Hide(root, false, function()
+		if tokenByPage[page] ~= token or not root.Parent or not record.hidden then
 			return
 		end
 		root.Visible = false
-	end)
+	end, PageFade.WINDOW_PRESET)
 end
 
 local function showSection(record, animate)
@@ -277,11 +283,16 @@ local function showSection(record, animate)
 	if not section.Parent then
 		return
 	end
+	-- Re-showing an already visible section on every keystroke is the main
+	-- source of search flicker; only animate a real state change.
+	if not record.hidden and section.Visible then
+		return
+	end
 	section.Visible = true
 	if not animate then
 		PageFade.Snap(section, 0)
 	else
-		PageFade.Show(section, false)
+		PageFade.Show(section, false, nil, PageFade.WINDOW_PRESET)
 	end
 	record.hidden = false
 end
@@ -295,13 +306,12 @@ local function hideSection(record, token, page)
 		return
 	end
 	record.hidden = true
-	PageFade.Hide(section, false)
-	task.delay(SECTION_DELAY, function()
-		if tokenByPage[page] ~= token or not section.Parent then
+	PageFade.Hide(section, false, function()
+		if tokenByPage[page] ~= token or not section.Parent or not record.hidden then
 			return
 		end
 		section.Visible = false
-	end)
+	end, PageFade.WINDOW_PRESET)
 end
 
 local function bumpToken(page)
@@ -320,6 +330,7 @@ function SearchFilter.Apply(page, query, theme)
 		return
 	end
 	local token = bumpToken(page)
+	queryByPage[page] = query
 	local accent = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
 	local hex = colorToHex(accent)
 	local idx = getIndex(page)
@@ -362,9 +373,8 @@ function SearchFilter.Apply(page, query, theme)
 				end
 			end
 		else
-			for _, component in ipairs(section.components) do
-				hideComponent(component, token, page)
-			end
+			-- The whole section fades as one unit; individual components are
+			-- hidden only when the section becomes visible again.
 			hideSection(section, token, page)
 		end
 	end
@@ -385,6 +395,12 @@ function SearchFilter.Clear(page)
 	if not page then
 		return
 	end
+	-- No query was ever applied here; restoring would only start fades on a
+	-- page switch that has nothing to reset.
+	if queryByPage[page] == nil then
+		return
+	end
+	queryByPage[page] = nil
 	bumpToken(page)
 	local idx = getIndex(page)
 	for _, section in ipairs(idx.sections) do

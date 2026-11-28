@@ -21,8 +21,10 @@ local TextService = game:GetService("TextService")
 local Odometer = {}
 Odometer.__index = Odometer
 
--- Two stacked copies of 0-9 let a downward roll travel past index 0.
-local STRIP_LENGTH = 20
+-- Two labels per reel: the resting digit and the one rolling into view. A
+-- single strip tween carries both, so a value change costs one tween instead
+-- of a twenty-label strip.
+local STRIP_LENGTH = 2
 
 -- Extra cell width so ClipsDescendants never shaves a glyph's edge off.
 local CELL_PAD = 2
@@ -118,7 +120,7 @@ function Odometer:_reel(index)
 
 	local zIndex = self.parent.ZIndex + 1
 
-	local cell = Instance.new("Frame")
+	local cell = Instance.new("CanvasGroup")
 	cell.Name = UUID.Generate("OdometerCell")
 	cell.Size = UDim2.fromOffset(self.maxWidth + CELL_PAD, self.height)
 	cell.BackgroundTransparency = 1
@@ -128,7 +130,7 @@ function Odometer:_reel(index)
 	cell.Parent = self.parent
 
 	local strip = Instance.new("Frame")
-	strip.Size = UDim2.fromOffset(self.maxWidth, self.height)
+	strip.Size = UDim2.fromOffset(self.maxWidth, self.height * 2)
 	strip.AnchorPoint = Vector2.new(0.5, 0)
 	strip.Position = UDim2.fromScale(0.5, 0)
 	strip.BackgroundTransparency = 1
@@ -136,9 +138,10 @@ function Odometer:_reel(index)
 	strip.ZIndex = zIndex
 	strip.Parent = cell
 
+	local labels = {}
 	for i = 0, STRIP_LENGTH - 1 do
 		local lbl = Instance.new("TextLabel")
-		lbl.Text = tostring(i % 10)
+		lbl.Text = "0"
 		lbl.Position = UDim2.fromOffset(0, i * self.height)
 		lbl.Size = UDim2.fromOffset(self.maxWidth, self.height)
 		lbl.BackgroundTransparency = 1
@@ -154,9 +157,17 @@ function Odometer:_reel(index)
 			lbl.TextColor3 = self.textColor
 		end
 		ThemeManager.BindColor(lbl, "TextColor3", "PrimaryTextColor")
+		labels[i] = lbl
 	end
 
-	local reel = { cell = cell, strip = strip, digit = 0, target = 0 }
+	local reel = {
+		cell = cell,
+		strip = strip,
+		current = labels[0],
+		incoming = labels[1],
+		digit = 0,
+		target = 0,
+	}
 	slot.reel = reel
 	return reel
 end
@@ -194,14 +205,17 @@ function Odometer:_reelSnap(reel, digit)
 	Tween.CancelAll(reel.strip)
 	Tween.CancelAll(reel.cell)
 	reel.cell.Size = UDim2.fromOffset(self.advance[digit] + CELL_PAD, self.height)
-	reel.strip.Position = UDim2.new(0.5, 0, 0, -digit * self.height)
+	reel.strip.Position = UDim2.fromScale(0.5, 0)
+	reel.current.Text = tostring(digit)
+	reel.current.Position = UDim2.fromOffset(0, 0)
+	reel.incoming.Visible = false
 	reel.digit = digit
 	reel.target = digit
 end
 
 function Odometer:_reelRoll(reel, digit, up)
 	-- Finish any in-flight roll so the next starts from a resting digit.
-	if reel.target ~= reel.digit then
+	if reel.target ~= reel.digit or reel.strip.Position ~= UDim2.fromScale(0.5, 0) then
 		self:_reelSnap(reel, reel.target)
 	end
 
@@ -210,20 +224,16 @@ function Odometer:_reelRoll(reel, digit, up)
 		return
 	end
 
-	local startIndex, targetIndex
-	if up then
-		startIndex = a
-		targetIndex = a + (digit - a) % 10
-	else
-		startIndex = a + 10 -- jump to 2nd copy (same glyph) to travel downward
-		targetIndex = startIndex - (a - digit) % 10
-	end
-
-	reel.strip.Position = UDim2.new(0.5, 0, 0, -startIndex * self.height)
+	reel.current.Text = tostring(a)
+	reel.current.Position = UDim2.fromOffset(0, if up then 0 else self.height)
+	reel.incoming.Text = tostring(digit)
+	reel.incoming.Position = UDim2.fromOffset(0, if up then self.height else 0)
+	reel.incoming.Visible = true
+	reel.strip.Position = UDim2.new(0.5, 0, 0, if up then 0 else -self.height)
 	reel.target = digit
 
 	local info = TweenInfo.new(self.duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	Tween.Play(reel.strip, info, { Position = UDim2.new(0.5, 0, 0, -targetIndex * self.height) })
+	Tween.Play(reel.strip, info, { Position = UDim2.new(0.5, 0, 0, if up then -self.height else 0) })
 	Tween.Play(reel.cell, info, { Size = UDim2.fromOffset(self.advance[digit] + CELL_PAD, self.height) })
 	reel.digit = digit
 end
@@ -316,11 +326,8 @@ function Odometer:setTransparency(target)
 			slot.static.TextTransparency = target
 		end
 		if slot.reel then
-			for _, lbl in ipairs(slot.reel.strip:GetChildren()) do
-				if lbl:IsA("TextLabel") then
-					lbl.TextTransparency = target
-				end
-			end
+			slot.reel.current.TextTransparency = target
+			slot.reel.incoming.TextTransparency = target
 		end
 	end
 end

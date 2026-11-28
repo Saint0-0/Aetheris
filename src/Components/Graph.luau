@@ -16,6 +16,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+local PageAwareness = require("../Utils/PageAwareness")
 
 local Graph = {}
 Graph.__index = Graph
@@ -219,6 +220,10 @@ function Graph.new(parent, Settings, theme)
 	self._start = {}
 	self._frames = {} -- Reused segment frames.
 	self._dots = {} -- Reused point dots.
+	self._samples = {} -- Reused decimation index list.
+	self._paintedColor = nil
+	self._lastValueText = nil
+	self._asleep = false
 
 	local renderStepped
 	local animationStart
@@ -253,6 +258,9 @@ function Graph.new(parent, Settings, theme)
 	end
 
 	local function redraw()
+		if self._asleep then
+			return
+		end
 		local size = plot.AbsoluteSize
 		local width, plotHeight = size.X, size.Y
 		if width <= 0 or plotHeight <= 0 then
@@ -278,8 +286,40 @@ function Graph.new(parent, Settings, theme)
 			return x, y
 		end
 
+		-- A single colour write per theme/line change; the animation loop only
+		-- moves geometry. This was the largest per-frame cost in the graph.
+		if color ~= self._paintedColor then
+			self._paintedColor = color
+			for _, frame in ipairs(self._frames) do
+				frame.BackgroundColor3 = color
+			end
+			for _, dot in ipairs(self._dots) do
+				dot.BackgroundColor3 = color
+			end
+		end
+
+		-- Dense streams are sampled so the plot never creates more segments
+		-- than the available pixel width can show.
+		local samples = self._samples
+		table.clear(samples)
+		local rawSegments = math.max(count - 1, 0)
+		local maxSegments = math.max(16, math.floor(width / 4))
+		if rawSegments > maxSegments then
+			local stride = math.ceil(rawSegments / maxSegments)
+			for index = 1, count, stride do
+				samples[#samples + 1] = index
+			end
+			if samples[#samples] ~= count then
+				samples[#samples + 1] = count
+			end
+		else
+			for index = 1, count do
+				samples[index] = index
+			end
+		end
+
 		-- Segments.
-		local segments = math.max(count - 1, 0)
+		local segments = math.max(#samples - 1, 0)
 		for index = 1, segments do
 			local frame = self._frames[index]
 			if not frame then
@@ -288,14 +328,14 @@ function Graph.new(parent, Settings, theme)
 				frame.BorderSizePixel = 0
 				frame.AnchorPoint = Vector2.new(0.5, 0.5)
 				frame.ZIndex = 2
+				frame.BackgroundColor3 = color
 				frame.Parent = plot
 				self._frames[index] = frame
 			end
-			local ax, ay = pointAt(index)
-			local bx, by = pointAt(index + 1)
+			local ax, ay = pointAt(samples[index])
+			local bx, by = pointAt(samples[index + 1])
 			local dx, dy = bx - ax, by - ay
 			local length = math.sqrt(dx * dx + dy * dy)
-			frame.BackgroundColor3 = color
 			frame.Size = UDim2.fromOffset(math.max(length, 0.1), self._thickness)
 			frame.Position = UDim2.fromOffset((ax + bx) / 2, (ay + by) / 2)
 			frame.Rotation = math.deg(math.atan2(dy, dx))
@@ -304,10 +344,15 @@ function Graph.new(parent, Settings, theme)
 		for index = segments + 1, #self._frames do
 			self._frames[index].Visible = false
 		end
+		-- Do not keep an unbounded pool of invisible frames after a clear.
+		for index = #self._frames, segments + 9, -1 do
+			self._frames[index]:Destroy()
+			self._frames[index] = nil
+		end
 
 		-- Point dots.
 		if self._showPoints then
-			for index = 1, count do
+			for index = 1, #samples do
 				local dot = self._dots[index]
 				if not dot then
 					dot = Instance.new("Frame")
@@ -316,30 +361,43 @@ function Graph.new(parent, Settings, theme)
 					dot.AnchorPoint = Vector2.new(0.5, 0.5)
 					dot.Size = UDim2.fromOffset(DOT_SIZE, DOT_SIZE)
 					dot.ZIndex = 3
+					dot.BackgroundColor3 = color
 					dot.Parent = plot
 					local dotCorner = Instance.new("UICorner")
 					dotCorner.CornerRadius = UDim.new(1, 0)
 					dotCorner.Parent = dot
 					self._dots[index] = dot
 				end
-				local x, y = pointAt(index)
-				dot.BackgroundColor3 = color
+				local x, y = pointAt(samples[index])
 				dot.Position = UDim2.fromOffset(x, y)
 				dot.Visible = true
 			end
-			for index = count + 1, #self._dots do
+			for index = #samples + 1, #self._dots do
 				self._dots[index].Visible = false
+			end
+			for index = #self._dots, #samples + 9, -1 do
+				self._dots[index]:Destroy()
+				self._dots[index] = nil
 			end
 		else
 			for _, dot in ipairs(self._dots) do
 				dot.Visible = false
 			end
+			for index = #self._dots, 9, -1 do
+				self._dots[index]:Destroy()
+				self._dots[index] = nil
+			end
 		end
 
+		local valueText
 		if count > 0 then
-			valueLabel.Text = resolveFormat(self._format, self._displayed[count])
+			valueText = resolveFormat(self._format, self._displayed[count])
 		else
-			valueLabel.Text = "—"
+			valueText = "—"
+		end
+		if valueText ~= self._lastValueText then
+			self._lastValueText = valueText
+			valueLabel.Text = valueText
 		end
 	end
 
@@ -354,6 +412,11 @@ function Graph.new(parent, Settings, theme)
 	end
 
 	local function tick()
+		if not plot.Visible then
+			self._displayed = copyPoints(self._target)
+			stopAnimation()
+			return
+		end
 		local now = os.clock()
 		local progress = math.clamp((now - animationStart) / self._duration, 0, 1)
 		local eased = 1 - (1 - progress) * (1 - progress)
@@ -375,6 +438,11 @@ function Graph.new(parent, Settings, theme)
 
 	local function animateTo(points)
 		self._target = copyPoints(points)
+		if self._asleep then
+			self._displayed = copyPoints(self._target)
+			stopAnimation()
+			return
+		end
 		if not self._animate or #self._displayed == 0 then
 			self._displayed = copyPoints(self._target)
 			stopAnimation()
@@ -408,13 +476,7 @@ function Graph.new(parent, Settings, theme)
 	end)
 
 	ThemeManager.OnThemeApplied(function(applied)
-		local color = lineColor(applied)
-		for _, frame in ipairs(self._frames) do
-			frame.BackgroundColor3 = color
-		end
-		for _, dot in ipairs(self._dots) do
-			dot.BackgroundColor3 = color
-		end
+		self._paintedColor = nil
 		if self._showGrid then
 			for _, line in ipairs(gridLines) do
 				line.BackgroundColor3 = applied.TertiaryColor or gridColor
@@ -440,6 +502,19 @@ function Graph.new(parent, Settings, theme)
 	self._displayed = copyPoints(initial)
 	self._target = copyPoints(initial)
 	task.defer(redraw)
+
+	-- A graph on a sleeping page must not keep a RenderStepped connection.
+	PageAwareness.Register(plot, {
+		OnSleep = function()
+			self._asleep = true
+			stopAnimation()
+			self._displayed = copyPoints(self._target or self._displayed)
+		end,
+		OnWake = function()
+			self._asleep = false
+			redraw()
+		end,
+	})
 
 	ComponentAPI.Apply(self, {
 		Root = function(me)
@@ -494,6 +569,7 @@ function Graph.new(parent, Settings, theme)
 			end,
 			SetLineColor = function(me, color)
 				me._lineColor = typeof(color) == "Color3" and color or nil
+				me._paintedColor = nil
 				redraw()
 				return me
 			end,
