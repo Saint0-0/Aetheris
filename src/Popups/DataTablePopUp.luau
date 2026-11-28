@@ -299,6 +299,11 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._rows = {}
 	self._rowById = {}
 	self._visibleRows = {}
+	-- Lowercased display text per row id, rebuilt only when content changes.
+	-- Search then costs one string.find per row instead of formatting every
+	-- cell on each debounced keystroke.
+	self._searchIndex = {}
+	self._searchIndexDirty = true
 	self._actions = {}
 	self._selectedId = nil
 	self._selectedColor = nil
@@ -598,17 +603,11 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 			return self._rows
 		end
 		local needle = self._needle
+		local index = self._searchIndex
 		local matches = {}
 		for _, row in ipairs(self._rows) do
-			local hit = false
-			for _, column in ipairs(self._columns) do
-				local text = formatValue(column, row[column.Key])
-				if string.find(string.lower(text), needle, 1, true) then
-					hit = true
-					break
-				end
-			end
-			if hit then
+			local text = index[row._id]
+			if text and string.find(text, needle, 1, true) then
 				matches[#matches + 1] = row
 			end
 		end
@@ -1012,6 +1011,18 @@ function DataTablePopUp:_refreshRows()
 		end
 		self._rowById[row._id] = row
 	end
+	if self._searchIndexDirty then
+		self._searchIndexDirty = false
+		local index = {}
+		for _, row in ipairs(self._rows) do
+			local parts = {}
+			for _, column in ipairs(self._columns) do
+				parts[#parts + 1] = string.lower(formatValue(column, row[column.Key]))
+			end
+			index[row._id] = table.concat(parts, "\0")
+		end
+		self._searchIndex = index
+	end
 	self._visibleRows = self._filteredRows()
 	local count = #self._visibleRows
 	local total = if count > 0 then count * self._rowHeight + (count - 1) * self._rowGap else 0
@@ -1168,6 +1179,7 @@ function DataTablePopUp:UpdateRow(id, patch)
 			row[key] = value
 		end
 	end
+	self._searchIndexDirty = true
 	if self.IsOpen then
 		if self._query ~= "" then
 			self:_refreshRows()
@@ -1261,6 +1273,7 @@ function DataTablePopUp:SetContent(content)
 	me._title = content.Title or "Data"
 	me._columns = content.Columns or {}
 	me._rows = content.Rows or {}
+	me._searchIndexDirty = true
 	me._sortBy = content.SortBy
 	me._sortDescending = content.SortDescending == true
 	me._maxActions = clamp(tonumber(content.MaxActions) or DEFAULT_MAX_ACTIONS, 1, HARD_MAX_ACTIONS)

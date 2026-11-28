@@ -26,6 +26,12 @@ UIChangelog.Entries = {
 		Tint = "blue",
 	},
 	{
+		Title = "Layered aurora and faster search",
+		Description = "The window and key-screen aurora now stack four tinted glow images at different sizes and transparencies for a softer falloff. DataTable search builds a lowercased display index once per content change, so debounced filtering no longer reformats every cell on each keystroke.",
+		Icon = "sparkles",
+		Tint = "teal",
+	},
+	{
 		Title = "Popover menus",
 		Description = "window:Popover(settings) opens a small non-modal menu anchored to a point, a GuiObject or a world position. It flips and clamps at screen edges, follows a moving anchor, closes on an outside click or Escape, and follows the active theme. One is open at a time and the window takes it down when hidden.",
 		Icon = "layers",

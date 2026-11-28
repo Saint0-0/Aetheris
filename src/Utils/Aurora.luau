@@ -1,8 +1,9 @@
 --[[
 	Aetheris/Utils/Aurora.luau
 
-	Soft accent bloom behind the window. Uses one tinted glow texture when
-	configured, and layered circles otherwise.
+	Soft accent bloom behind the window. Uses four tinted glow images at
+	different sizes and transparencies when configured, and layered circles
+	otherwise.
 
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
@@ -26,6 +27,17 @@ local LAYERS = {
 
 -- Shared transparency for textured blooms; the baked falloff carries the depth.
 local GLOW_TRANSPARENCY = 0.5
+
+-- Four stacked images fake the multi-stop falloff of the reference glow: a
+-- wide faint halo, two mid layers and a small brighter core. Weights sum to
+-- roughly one base layer of alpha so the Transparency option keeps its old
+-- meaning instead of stacking into a solid white blob.
+local GLOW_LAYERS = {
+	{ scale = 1.0, weight = 0.22 },
+	{ scale = 0.78, weight = 0.28 },
+	{ scale = 0.56, weight = 0.36 },
+	{ scale = 0.34, weight = 0.48 },
+}
 
 Aurora.Texture = nil
 
@@ -100,12 +112,18 @@ local function makeGlow(parent, texture, color, x, y, width, height, transparenc
 	return glow
 end
 
--- One tinted image or layered circles, returned as { inst, prop } pieces.
+-- Four tinted images or layered circles, returned as { inst, prop } pieces.
 local function makeBloom(parent, texture, color, x, y, width, height, intensity, colorKey, transparency)
 	local t = transparency or GLOW_TRANSPARENCY
 	if texture then
-		local glow = makeGlow(parent, texture, color, x, y, width, height, t, colorKey)
-		return { { inst = glow, prop = "ImageColor3", image = true } }
+		local pieces = {}
+		for _, layer in ipairs(GLOW_LAYERS) do
+			local alpha = math.clamp((1 - t) * layer.weight, 0, 1)
+			local glow =
+				makeGlow(parent, texture, color, x, y, width * layer.scale, height * layer.scale, 1 - alpha, colorKey)
+			table.insert(pieces, { inst = glow, prop = "ImageColor3", image = true, weight = layer.weight })
+		end
+		return pieces
 	end
 
 	local scale = (1 - t) / math.max(1 - GLOW_TRANSPARENCY, 1e-3)
@@ -335,7 +353,8 @@ function Aurora:SetTransparency(value)
 	for _, blob in ipairs(self._blobs) do
 		for _, piece in ipairs(blob.pieces) do
 			if piece.image then
-				piece.inst.ImageTransparency = self._transparency
+				local alpha = math.clamp((1 - self._transparency) * (piece.weight or 1), 0, 1)
+				piece.inst.ImageTransparency = 1 - alpha
 			else
 				piece.inst.BackgroundTransparency = 1 - math.clamp(piece.weight * scale, 0, 1)
 			end

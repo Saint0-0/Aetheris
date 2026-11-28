@@ -11,7 +11,7 @@ local Constants = {}
 Constants.FallbackImage = "rbxassetid://11094025229"
 
 -- Optional aurora glow texture; nil falls back to the procedural bloom.
-Constants.AuroraGlow = "rbxassetid://90267840908213"
+Constants.AuroraGlow = "rbxassetid://8992230677"
 
 -- Space reserved at the bottom of settings pages for the docked tab bar.
 Constants.SettingsBottomReserve = 60
