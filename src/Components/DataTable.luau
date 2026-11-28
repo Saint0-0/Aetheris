@@ -185,12 +185,9 @@ function DataTable.new(parent, Settings, theme, window)
 	self._rows = {}
 	self._rowsById = {}
 	self._order = 0
-	-- Bumped only when row data or columns change, so popup re-sorts and
-	-- selection repaints can reuse the search index.
+	-- Bumped when rows or columns change, so sorts and repaints can reuse the search index.
 	self._contentVersion = 0
-	-- Sorted arrays keyed by sort key then direction, valid for one content
-	-- version. Scratch entries are reused so a re-sort allocates no per-row
-	-- tables.
+	-- Sorted arrays per key and direction, cached for one content version.
 	self._sortCacheVersion = -1
 	self._sortCache = {}
 	self._sortScratch = {}
@@ -323,11 +320,7 @@ function DataTable.new(parent, Settings, theme, window)
 
 	local popup = nil
 
-	-- Sorting is a hot path: render, sort toggles and selection repaints all
-	-- ask for the same order. Rank/value are decorated once per row per sort
-	-- instead of on every comparator call, and the finished arrays are cached
-	-- per content version + key + direction. Any row mutation bumps the
-	-- content version, which invalidates the whole cache.
+	-- Sort keys are decorated once per row, then cached per content version, key and direction.
 	local function sortedRows()
 		local key = self._sortBy
 		local count = #self._rows
@@ -382,8 +375,7 @@ function DataTable.new(parent, Settings, theme, window)
 				end
 				return a.Value < b.Value
 			end
-			-- Stable tie-break on insertion order, which is always unique and
-			-- numeric; comparing display ids could mix numbers and strings.
+			-- Tie-break on insertion order, which is always unique and numeric.
 			return a.Seq < b.Seq
 		end)
 
@@ -727,8 +719,7 @@ function DataTable.new(parent, Settings, theme, window)
 				popup:SetSearchQuery(text)
 				return true
 			end,
-			-- Applies the post-debounce filter work without rewriting the
-			-- search field, which already holds the typed query.
+			-- Applies the debounced filter without rewriting the search field.
 			ApplySearchQuery = function(_, text)
 				if not popup then
 					return false

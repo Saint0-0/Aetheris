@@ -19,8 +19,7 @@ local GITHUB_BASE = "https://raw.githubusercontent.com/Saint0-0/Aetheris/main/as
 
 WallpaperManager.Repository = GITHUB_BASE
 
--- Only the friend-made fallbacks are kept. The stock mountain art was removed
--- because it read as Big Sur or clashed with the surrounding palette.
+-- Only the friend-made fallbacks are kept; the stock mountain art was removed.
 local FALLBACK_WALLPAPERS = {
 	Graphite = "rbxassetid://98569091830887",
 	Sable = "rbxassetid://88171125327716",
@@ -211,8 +210,7 @@ end
 local cache = {}
 local pending = {}
 
--- Downloads are throttled so a cold Themes tab or the loading prefetch does not
--- open one HTTP request per theme at once.
+-- Downloads are throttled so a cold Themes tab does not open every request at once.
 local MAX_ACTIVE_DOWNLOADS = 3
 local downloadQueue = {}
 local activeDownloads = 0
@@ -249,8 +247,7 @@ local function pumpDownloads()
 	end
 end
 
--- Returns the best asset available now and whether that answer is final. A
--- queued download reports false so callers can wait for the callback.
+-- Returns the best asset now and whether it is final; a queued download reports false.
 local function assetFor(str, callback)
 	if cache[str] then
 		return cache[str], true
@@ -293,8 +290,7 @@ local function assetFor(str, callback)
 	return fallback, false
 end
 
--- Warms every named wallpaper and reports progress as each one resolves. Local
--- and cached art counts immediately; downloads call back when they land.
+-- Warms every named wallpaper and reports progress as each one resolves.
 function WallpaperManager.Prefetch(names, onProgress)
 	local seen = {}
 	local queue = {}
@@ -349,16 +345,14 @@ function WallpaperManager.GetAsset(wallpaperInput, callback)
 		return "rbxassetid://" .. str
 	end
 
-	-- ImageLabel.Image rejects nil. An empty ContentId clears the art while a
-	-- repository download is pending, or permanently when no fallback exists.
+	-- ImageLabel.Image rejects nil, so an empty ContentId clears the art.
 	local asset = assetFor(str, callback)
 	return asset or ""
 end
 
 local WALLPAPER_KEY_ATTR = UUID.Static("WallpaperKey")
 
--- Native themes carry no Wallpaper field, so their name keys the local, GitHub
--- and built-in registries. Custom themes may override with a file or asset id.
+-- Native themes key their art by name; custom themes may override with a file or id.
 function WallpaperManager.KeyFor(theme, fallback)
 	if type(theme) == "string" then
 		return theme
@@ -375,8 +369,7 @@ function WallpaperManager.KeyFor(theme, fallback)
 	return fallback or "Base"
 end
 
--- Assigns a theme wallpaper and scopes the async resolution to the newest key,
--- so a slow download cannot overwrite the art of a newer theme.
+-- Applies a theme wallpaper and ignores callbacks from older themes.
 function WallpaperManager.ApplyTo(image, theme, fallback)
 	if not image then
 		return nil

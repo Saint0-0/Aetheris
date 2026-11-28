@@ -238,8 +238,7 @@ function Notification.new(container, Settings, theme)
 			ZIndex = 0,
 			Parent = root,
 		})
-		-- An explicit Settings override wins; otherwise the theme art resolves
-		-- by name so native themes pick up their own wallpaper.
+		-- An explicit override wins; otherwise the theme's named wallpaper is used.
 		if Settings.BackgroundImage == nil then
 			WallpaperManager.ApplyTo(bg, theme, "Base")
 		end

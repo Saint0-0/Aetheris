@@ -22,8 +22,7 @@ local function luminance(color)
 	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
 end
 
--- The off state is a muted surface-to-text midtone with a small accent pull:
--- visible against the card without the near-white glare of a hard neutral.
+-- The off state is a muted midtone with a small accent pull, visible without glare.
 local function resolveOffColor(theme)
 	local surface = (theme and (theme.ComponentBackgroundColor or theme.WindowColor)) or Color3.fromRGB(24, 24, 27)
 	local text = (theme and theme.PrimaryTextColor) or Color3.fromRGB(235, 238, 244)
@@ -108,8 +107,7 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 	local onPos = UDim2.new(0, 41, 0.5, 0)
 	local confirmationPending = false
 
-	-- The state apply swaps thumb, track and stroke between the accent and a
-	-- contrast-aware off colour. The off literal is refreshed on theme changes.
+	-- State apply swaps between the accent and a contrast-aware off colour.
 	local offSpec = { value = resolveOffColor(theme) }
 	local thumbColorBinding = ThemeManager.BindColor(thumb, "BackgroundColor3", {
 		On = "PrimaryColor",

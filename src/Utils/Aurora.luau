@@ -28,10 +28,7 @@ local LAYERS = {
 -- Shared transparency for textured blooms; the baked falloff carries the depth.
 local GLOW_TRANSPARENCY = 0.5
 
--- Four stacked images fake the multi-stop falloff of the reference glow: a
--- wide faint halo, two mid layers and a small brighter core. Weights sum to
--- roughly one base layer of alpha so the Transparency option keeps its old
--- meaning instead of stacking into a solid white blob.
+-- Four stacked images fake a multi-stop glow while keeping the Transparency option meaningful.
 local GLOW_LAYERS = {
 	{ scale = 1.0, weight = 0.22 },
 	{ scale = 0.78, weight = 0.28 },
@@ -57,9 +54,7 @@ function Aurora.SetTexture(id)
 end
 
 local function makeRoot(parent, opts)
-	-- Full-size clip layer with the parent's own corner radius. The blooms are
-	-- sized to reach zero alpha before the rounded edge, so this clip is a
-	-- safety net rather than a visible cut line.
+	-- Full-size clip with the parent's radius; blooms fade before the edge.
 	local inset = math.max(tonumber(opts.Inset) or 0, 0)
 	local root = Instance.new("Frame")
 	root.Name = UUID.Static("Aurora")
@@ -188,10 +183,7 @@ function Aurora.Wash(parent, opts)
 	return wash
 end
 
--- Each holder stays inside the shell at both ends of its drift, so the outer
--- glow reaches zero alpha before the rounded edge. The clip then has nothing
--- bright to cut, which removes the old inset line. Sizes are kept just large
--- enough that the cores sit near the corners without clipping the outer halo.
+-- Holders stay inside the shell at both drift ends, so the glow fades before the edge.
 local BLOBS = {
 	{
 		colorKey = "AccentColor",

@@ -226,10 +226,7 @@ local function resolveColor(column, value, row, fallback)
 	return fallback
 end
 
--- Lowercased display text for one row, used by the search index. The optional
--- display map collects the same formatted strings so row binding can skip a
--- second formatValue pass, and the optional colour map caches resolved column
--- colours so a rebind does not call every Color function again.
+-- Builds the search text and caches display strings and resolved colours for rebinds.
 local function rowSearchText(columns, row, display, colors, colorFallback)
 	local parts = {}
 	for index, column in ipairs(columns) do
@@ -320,22 +317,16 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._rows = {}
 	self._rowById = {}
 	self._visibleRows = {}
-	-- Lowercased display text per row id, rebuilt only when content changes.
-	-- Search then costs one string.find per row instead of formatting every
-	-- cell on each debounced keystroke.
+	-- Lowercased display text per row, rebuilt only when content changes.
 	self._searchIndex = {}
-	-- Formatted cell text and resolved column colours per row id, built with
-	-- the search index. Rebinding a pooled row after a filter swap reuses these
-	-- instead of formatting every cell or calling every Color function again.
+	-- Cached cell text and colours, reused when a pooled row rebinds.
 	self._displayIndex = {}
 	self._colorIndex = {}
 	self._searchIndexDirty = true
-	-- Recent query results are memoized until the row set or its text changes,
-	-- so backspacing and retyping the same query skips the full scan.
+	-- Recent query results are memoized until the row set or its text changes.
 	self._queryCache = {}
 	self._queryCacheCount = 0
-	-- The id map only changes when the row set changes, so searches and sorts
-	-- can reuse it instead of rebuilding it on every refresh.
+	-- The id map is rebuilt only when the row set changes.
 	self._rowMapDirty = true
 	self._contentVersion = nil
 	self._subtitleText = nil
@@ -352,8 +343,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._showHeader = true
 	self._emptyText = "No rows yet"
 	self._layouts = computeLayouts({}, POPUP_WIDTH - SIDE_PAD * 2, 0, DEFAULT_ACTION_W, DEFAULT_MIN_COLUMN_W)
-	-- Views are keyed by viewport slot, so a filter swap changes their content
-	-- without moving every frame; _activeViews mirrors the live rows by id.
+	-- Views are keyed by viewport slot; _activeViews mirrors live rows by id.
 	self._activeViews = {}
 	self._viewsByIndex = {}
 	self._viewByFrame = {}
@@ -681,8 +671,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._updateSubtitle = updateSubtitle
 
 	local function resetActionState(state)
-		-- A search swap rebinds every visible row; most buttons never left their
-		-- resting state, so skip the tween and property work entirely.
+		-- Skip the reset when the button never left its resting state.
 		if not state.Dirty then
 			return
 		end
@@ -1022,8 +1011,7 @@ function DataTablePopUp:_bindView(view, row, index)
 		end
 	end
 	if previousId ~= row._id then
-		-- Only a new row needs its buttons reset; a view that merely moved
-		-- keeps its hover/press state and skips redundant tween cancels.
+		-- Only a new row resets its buttons; a moved view keeps its state.
 		for _, state in ipairs(view.ActionStates) do
 			self._resetActionState(state)
 		end
@@ -1062,9 +1050,7 @@ function DataTablePopUp:_updateVisibleRows(force)
 	local first = math.max(1, math.floor(y / step) + 1 - OVERSCAN)
 	local last = math.min(#rows, math.ceil((y + viewport) / step) + OVERSCAN)
 
-	-- Views belong to viewport slots, not row ids. A filter swap therefore
-	-- rewrites their content in place instead of moving every frame to a new
-	-- index, and a scroll only rebinds the slots that entered the window.
+	-- Views belong to viewport slots, so filter swaps rewrite content in place.
 	local views = self._viewsByIndex
 	local reusable = {}
 	for index, view in pairs(views) do
@@ -1259,9 +1245,7 @@ function DataTablePopUp:_ensureBuilt()
 	return refreshed
 end
 
--- Applies a query without touching the search field. This is the work the
--- debounced text handler performs after the pause, so benchmarks and callers
--- that already own the field text can use it directly.
+-- Applies a query without touching the search field.
 function DataTablePopUp:ApplySearchQuery(text)
 	local query = text or ""
 	if query == self._query then
@@ -1307,8 +1291,7 @@ function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 			row[key] = value
 		end
 	end
-	-- Refresh just this row's search text and cached display/colour values; the
-	-- full index rebuild is only needed when the row set or columns change.
+	-- Refresh this row's cached text and colours; a full rebuild is only needed on content changes.
 	if self._searchIndex[id] ~= nil then
 		local display = {}
 		local colors = {}
@@ -1330,8 +1313,7 @@ function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 			local view = self._activeViews[id]
 			local previousIndex = view and view.Index or nil
 			self:_refreshRows(false)
-			-- A row can stay at the same filtered index, in which case the
-			-- refresh skips it; repaint that live frame explicitly.
+			-- A row can keep its filtered index, so repaint that live frame explicitly.
 			if view and self._activeViews[id] == view and view.Index == previousIndex then
 				self:_bindView(view, row, view.Index)
 			end
@@ -1424,8 +1406,7 @@ function DataTablePopUp:SetContent(content)
 	local me = self
 	local rows = content.Rows or {}
 	local columns = content.Columns or {}
-	-- A content version lets callers reorder or re-select without forcing a
-	-- search-index rebuild. Without one, fall back to row identity checks.
+	-- A content version skips the search rebuild; otherwise fall back to row identity.
 	local version = content.ContentVersion
 	if version ~= nil then
 		if version ~= me._contentVersion then
@@ -1511,8 +1492,7 @@ function DataTablePopUp:SetContent(content)
 	end
 
 	if me.IsOpen then
-		-- A content refresh already force-binds every visible row and paints
-		-- selection/row colours, so only refresh when the build was a no-op.
+		-- A content refresh already force-binds and paints, so only refresh a no-op build.
 		if not me:_ensureBuilt() then
 			me:_refreshRows(true)
 		end

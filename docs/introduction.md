@@ -6,9 +6,9 @@
 
 ## [**Discord**](https://dsc.gg/saintx)
 
-Aetheris is a UI library for Roblox with a clean, modern look. It takes inspiration from **WinUI3**, **maclib**, **Rayfield Gen 2** and **Fluent**. You build the whole interface from code.
+Aetheris is a UI library for Roblox, styled after **WinUI3**, **maclib**, **Rayfield Gen 2** and **Fluent**. The interface is built entirely from code.
 
-It ships with a theming engine and 36 themes, live theme switching with a smooth colour fade, a full set of components, popups and notifications, a key system, and per-game config saving. It runs in Studio and inside a script executor.
+It includes 36 themes with live switching, a full component set, popups and notifications, a key system, and per-game configs. It runs in Studio and in script executors.
 
 ## What's inside
 

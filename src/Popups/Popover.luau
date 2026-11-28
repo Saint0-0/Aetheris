@@ -140,9 +140,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 	local screenGui = parent:FindFirstAncestorOfClass("ScreenGui")
 	self._ignoreGuiInset = screenGui ~= nil and screenGui.IgnoreGuiInset == true
 
-	-- The popover layer sits outside the window's UIScale, so mirror the window
-	-- scale explicitly. Otherwise the card and its text render at 100% while the
-	-- rest of the UI follows the UI Scale setting.
+	-- The popover layer sits outside the window's UIScale, so mirror its scale.
 	local windowScale = 1
 	local scaleObject = self._window and self._window.MainFrameScale
 	if not scaleObject and self._window and self._window.MainFrame then
@@ -219,8 +217,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = (theme and theme.StrokeColor) or FALLBACK_NEUTRAL
-	-- GroupTransparency does not cover UIStroke, so the rim gets its own fade
-	-- instead of popping out from under the card.
+	-- GroupTransparency skips UIStroke, so the rim fades on its own.
 	stroke.Transparency = 1
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = popup
@@ -453,8 +450,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 		end
 	end
 
-	-- The UI Scale setting can change while a popover is open; keep the card
-	-- matched to the window instead of leaving it at the old size.
+	-- The UI Scale setting can change while a popover is open.
 	if scaleObject then
 		self._windowScaleConn = scaleObject:GetPropertyChangedSignal("Scale"):Connect(function()
 			if self._closed then
@@ -500,8 +496,7 @@ function Popover:_place()
 	y = clamp(y, EDGE_PAD, math.max(EDGE_PAD, viewport.Y - height - EDGE_PAD))
 	local nextX = math.floor(x + 0.5)
 	local nextY = math.floor(y + 0.5)
-	-- Position in scale space. The popover's UIScale multiplies offset
-	-- positions too, so fromOffset would render the card at x * scale.
+	-- Position in scale space; UIScale also multiplies offset positions.
 	local scaleX = if viewport.X > 0 then nextX / viewport.X else 0
 	local scaleY = if viewport.Y > 0 then nextY / viewport.Y else 0
 	if scaleX ~= self._lastScaleX or scaleY ~= self._lastScaleY then

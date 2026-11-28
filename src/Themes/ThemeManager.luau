@@ -326,8 +326,7 @@ local function bind(instance, property, themeKey, kind, opts)
 		if initialKey == nil then
 			error("[ThemeManager] Bind: state '" .. tostring(initialStateName) .. "' not in state map", 3)
 		end
-		-- A table entry is a live literal, e.g. { value = Color3 }; unwrap it so
-		-- the first apply paints the resting value without a theme lookup.
+		-- A table entry is a live literal; unwrap it for the first apply.
 		if type(initialKey) == "table" then
 			initialLiteral = initialKey.value
 			initialKey = nil
@@ -600,8 +599,7 @@ function ThemeManager.ApplyTheme(window, themeInput)
 	ActiveTheme.theme = theme
 	ActiveTheme.name = (type(themeInput) == "string") and themeInput or nil
 
-	-- Cancel only theme-tagged fades; an old-theme tween could otherwise finish
-	-- after this pass, while interaction and page tweens must survive.
+	-- Cancel only theme-tagged fades, leaving interaction and page tweens alone.
 	Tween.CancelTaggedUnder(window.Base, "Theme")
 
 	-- Window shell colours are bindings created in Window.new and re-resolved below.

@@ -42,9 +42,7 @@ local FADE_IN = 0.25
 local FADE_OUT = 0.2
 local INTRO_HOLD = 0.85
 local SUCCESS_HOLD = 1.3
--- Asset warm-up is a head start, not a gate. A cold cache can stall
--- ContentProvider for seconds, so the loading step moves on after this deadline
--- and the loader keeps running in the background.
+-- Asset warm-up is a head start: a cold cache cannot hold the loader past the deadline.
 local PRELOAD_TIMEOUT = 1.5
 local HEADER_HEIGHT = 62
 -- Loading body geometry: the step list grows with the number of steps.
@@ -97,8 +95,7 @@ local SUCCESS_COLOR = Color3.fromRGB(74, 200, 120)
 local WARN_COLOR = Color3.fromRGB(249, 115, 22)
 local ERROR_COLOR = Color3.fromRGB(226, 42, 42)
 
--- Runs a preloader for at most PRELOAD_TIMEOUT seconds. Progress callbacks that
--- arrive after the deadline are ignored so a finished step's bar cannot move.
+-- Runs a preloader for at most PRELOAD_TIMEOUT seconds and ignores late progress.
 local function preloadWithDeadline(run, report)
 	local settled = false
 	local function safeReport(fraction, label)
@@ -295,9 +292,7 @@ local function restampTiles(self, theme)
 	end
 end
 
--- The window is viewport-relative, so a fixed 460px card reads tiny beside it.
--- Give the key screen a steady share of the screen instead, then let the UI
--- Scale setting and the fit clamp fine-tune it.
+-- Scale the card with the viewport, then let UI Scale and the fit clamp adjust it.
 local function cardScaleFor(size, uiScale)
 	local x = size and size.X or 1200
 	local y = size and size.Y or 800

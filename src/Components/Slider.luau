@@ -114,8 +114,7 @@ function Slider.new(parent, Settings, theme)
 	holderCorner.CornerRadius = UDim.new(0, 4)
 	holderCorner.Parent = holder
 	local holderShadow = Instance.new("UIShadow")
-	-- The shadow must not render beneath the track: page fades make the holder
-	-- semi-transparent, and the overlap read as a black flash through it.
+	-- Page fades make the holder translucent, so the shadow must not sit behind the track.
 	holderShadow.ShowBehindParent = false
 	holderShadow.Parent = holder
 

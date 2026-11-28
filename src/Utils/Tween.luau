@@ -199,8 +199,7 @@ function TweenUtil.CancelAllUnder(root)
 	end
 end
 
--- Cancels only handles carrying this tag. Theme switches use this so hover,
--- drag, page-fade and layout tweens are left alone.
+-- Cancels only handles with this tag, leaving hover, drag and page tweens alone.
 function TweenUtil.CancelTaggedUnder(root, tag)
 	if not root then
 		return

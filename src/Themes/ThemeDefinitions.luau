@@ -23,15 +23,12 @@ local function toColor(value)
 	return rgb(value[1], value[2], value[3])
 end
 
--- Wallpapers, aurora blooms and preview chips use a second hue so a theme
--- reads as a palette instead of a single accent. Rotating 150 degrees keeps
--- the shade clearly distinct without turning into its complement.
+-- A second hue, 150 degrees from the accent, keeps wallpapers and previews distinct.
 local function deriveContrastColor(color)
 	local hue, saturation, value = Color3.toHSV(color)
 	return Color3.fromHSV((hue + 0.42) % 1, math.clamp(saturation, 0.35, 0.9) * 0.9, math.clamp(value, 0.55, 0.95))
 end
--- Helpers are exposed through __index at the bottom so registry enumeration
--- only ever yields theme tables.
+-- Helpers are exposed through __index at the bottom so registry enumeration only ever yields theme tables.
 local function isTheme(value)
 	return type(value) == "table" and value.WindowColor ~= nil
 end
@@ -120,8 +117,7 @@ ThemeDefinitions.Base = {
 	WallpaperEnabled = true,
 }
 
--- Compact palette spec -> full theme. Surfaces are tinted toward the accent
--- in the derived passes below, so each spec stays small and readable.
+-- Compact palette specs are expanded into full themes by the passes below.
 local function makeTheme(spec)
 	local window = toColor(spec.window)
 	local accent = toColor(spec.accent)
@@ -746,8 +742,7 @@ ThemeDefinitions.Apricot = makeTheme({
 	sectionOpacity = 0.54,
 })
 
--- Modern capsule: two proper near-black variations, a violet noir, a smoked
--- amber and a champagne neutral, all with deeper grounds than the original set.
+-- Modern capsule: near-black, violet noir, smoked amber and champagne.
 ThemeDefinitions.Onyx = makeTheme({
 	window = { 8, 10, 9 },
 	sidebar = { 12, 15, 13 },
@@ -838,8 +833,7 @@ ThemeDefinitions.Sable = makeTheme({
 	sectionOpacity = 0.8,
 })
 
--- A near-black neutral with an emerald signal, tuned against Rayfield Gen 2's
--- default palette.
+-- A near-black neutral with an emerald signal, tuned against Rayfield Gen 2's default palette.
 ThemeDefinitions.Verdant = makeTheme({
 	window = { 10, 10, 10 },
 	sidebar = { 17, 17, 17 },

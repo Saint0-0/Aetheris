@@ -318,9 +318,7 @@ function Window.new(Settings)
 	-- Art follows the active theme; transparency comes from UI Settings.
 	local function refreshWallpapers(t)
 		t = t or {}
-		-- Native themes key their art by name; custom themes may override with
-		-- a filename or explicit asset id. ApplyTo scopes the async callback so
-		-- a slow download cannot overwrite a newer theme's art.
+		-- Custom themes may override the name-keyed art; ApplyTo ignores stale downloads.
 		WallpaperManager.ApplyTo(windowWallpaper, t, "Base")
 		WallpaperManager.ApplyTo(contentWallpaper, t, "Base")
 		local trans = math.clamp(SettingsStore.Get("WallpaperTransparency") or 0.85, 0, 1)
@@ -331,9 +329,7 @@ function Window.new(Settings)
 	end
 	refreshWallpapers(theme)
 
-	-- Accent bloom behind the window, above the content fill. The layer is
-	-- full-size and its blooms fade before the rounded edge, so nothing is cut
-	-- on an inner inset line.
+	-- Full-size bloom layer; the glow fades before the rounded edge, so no inner cut shows.
 	local aurora = Aurora.new(MainFrame, {
 		Theme = theme,
 		CornerRadius = MainFrameCorner.CornerRadius,

@@ -316,8 +316,7 @@ function TextInput.new(parent, Settings, theme)
 	glow.Color = theme.AccentColor or Color3.fromRGB(108, 140, 255)
 	glow.Transparency = 1
 
-	-- Focus owns the text alpha, so restamp it after a switch instead of
-	-- leaving a cancelled focus fade at whatever value it reached.
+	-- Focus owns the text alpha, so a theme switch must restamp it.
 	ThemeManager.OnThemeApplied(function()
 		field.TextTransparency = field:IsFocused() and 0 or REST_TEXT_TRANSPARENCY
 	end, field)
