@@ -61,6 +61,7 @@ local MAX_COLUMN_W = 240
 local CELL_GAP = 6
 local OVERSCAN = 3
 local SEARCH_DEBOUNCE = 0.12
+local QUERY_CACHE_LIMIT = 8
 
 -- Right-aligned action strip: N buttons, their gaps and the row padding.
 local function actionInset(count, actionWidth)
@@ -313,6 +314,10 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	-- cell on each debounced keystroke.
 	self._searchIndex = {}
 	self._searchIndexDirty = true
+	-- Recent query results are memoized until the row set or its text changes,
+	-- so backspacing and retyping the same query skips the full scan.
+	self._queryCache = {}
+	self._queryCacheCount = 0
 	-- The id map only changes when the row set changes, so searches and sorts
 	-- can reuse it instead of rebuilding it on every refresh.
 	self._rowMapDirty = true
@@ -616,6 +621,10 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		if self._query == "" then
 			return self._rows
 		end
+		local cached = self._queryCache[self._query]
+		if cached ~= nil then
+			return cached
+		end
 		local needle = self._needle
 		local index = self._searchIndex
 		local matches = {}
@@ -625,6 +634,12 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 				matches[#matches + 1] = row
 			end
 		end
+		if self._queryCacheCount >= QUERY_CACHE_LIMIT then
+			table.clear(self._queryCache)
+			self._queryCacheCount = 0
+		end
+		self._queryCache[self._query] = matches
+		self._queryCacheCount += 1
 		return matches
 	end
 
@@ -705,7 +720,9 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 					BackgroundTransparency = state.Hovered and 0.68 or state.Base,
 				})
 			end)
-			local id = button:GetAttribute(UUID.Static("RowId"))
+			-- The live view owns the row id, so a rebind never needs an attribute write.
+			local view = self._viewByFrame[button.Parent]
+			local id = view and view.Id or nil
 			local row = id ~= nil and self._rowById[id] or nil
 			if type(entry.Callback) == "function" then
 				entry.Callback(id, row)
@@ -741,7 +758,8 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 			hit.Size = UDim2.fromScale(1, 1)
 			hit.Parent = frame
 			hit.MouseButton1Click:Connect(function()
-				local id = frame:GetAttribute(UUID.Static("RowId"))
+				local view = self._viewByFrame[frame]
+				local id = view and view.Id or nil
 				local row = id ~= nil and self._rowById[id] or nil
 				if row and self.OnRowClick then
 					self.OnRowClick(id, row)
@@ -935,22 +953,17 @@ function DataTablePopUp:_paintAllActive()
 end
 
 function DataTablePopUp:_bindView(view, row, index)
+	local previousId = view.Id
 	view.Id = row._id
 	view.Index = index
 	view.Striped = self._striped and index % 2 == 0
 	view.Hovered = false
-	view.Frame.Visible = true
-	view.Frame:SetAttribute(UUID.Static("RowId"), row._id)
+	if not view.Frame.Visible then
+		view.Frame.Visible = true
+	end
 	local position = UDim2.fromOffset(0, (index - 1) * (self._rowHeight + self._rowGap))
 	if view.Frame.Position ~= position then
 		view.Frame.Position = position
-	end
-	local frameSize = UDim2.fromOffset(self._layouts.ContentWidth, self._rowHeight)
-	if view.Frame.Size ~= frameSize then
-		view.Frame.Size = frameSize
-	end
-	if view.Hit and view.Hit.Size ~= UDim2.fromScale(1, 1) then
-		view.Hit.Size = UDim2.fromScale(1, 1)
 	end
 
 	local fallbackText = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
@@ -961,33 +974,22 @@ function DataTablePopUp:_bindView(view, row, index)
 		if cellView.Label.Text ~= text then
 			cellView.Label.Text = text
 		end
-		local labelSize = UDim2.fromOffset(math.max(cellView.Width or 10, 10), self._rowHeight)
-		if cellView.Label.Size ~= labelSize then
-			cellView.Label.Size = labelSize
-		end
 		if column.Color ~= nil then
-			cellView.Label.TextColor3 = resolveColor(column, value, row, fallbackText)
+			local color = resolveColor(column, value, row, fallbackText)
+			if cellView.Label.TextColor3 ~= color then
+				cellView.Label.TextColor3 = color
+			end
 		end
 	end
-	for _, state in ipairs(view.ActionStates) do
-		local buttonSize = UDim2.fromOffset(self._actionWidth, self._rowHeight - 10)
-		if state.Button.Size ~= buttonSize then
-			state.Button.Size = buttonSize
+	if previousId ~= row._id then
+		-- Only a new row needs its buttons reset; a view that merely moved
+		-- keeps its hover/press state and skips redundant tween cancels.
+		for _, state in ipairs(view.ActionStates) do
+			self._resetActionState(state)
 		end
-		self._resetActionState(state)
 	end
 	self:_paintRow(view)
 	self._debugRowRebinds += 1
-end
-
-function DataTablePopUp:_acquireView(id)
-	local view = table.remove(self._pool)
-	if not view then
-		view = self._createRowView()
-		self._viewByFrame[view.Frame] = view
-	end
-	self._activeViews[id] = view
-	return view
 end
 
 function DataTablePopUp:_recycleView(view)
@@ -1002,7 +1004,6 @@ function DataTablePopUp:_recycleView(view)
 	view.Hovered = false
 	if view.Frame then
 		view.Frame.Visible = false
-		view.Frame:SetAttribute(UUID.Static("RowId"), nil)
 	end
 	for _, state in ipairs(view.ActionStates) do
 		self._resetActionState(state)
@@ -1025,30 +1026,47 @@ function DataTablePopUp:_updateVisibleRows(force)
 		desired[rows[index]._id] = true
 	end
 
-	-- Recycle rows that left the viewport first so entering rows can reuse
-	-- their pooled frames in the same pass instead of creating new ones.
-	local stale = {}
+	-- Rows that left the window are immediately reusable in this pass. Rebinding
+	-- them in place avoids a hide/show round-trip through the pool and resets
+	-- their action state once instead of on both recycle and bind.
+	local reusable = {}
 	for id, view in pairs(self._activeViews) do
 		if not desired[id] then
-			stale[#stale + 1] = view
+			self._activeViews[id] = nil
+			reusable[#reusable + 1] = view
 		end
 	end
-	for _, view in ipairs(stale) do
-		self:_recycleView(view)
+	for _, view in ipairs(reusable) do
+		view.Id = nil
+		view.Index = 0
 	end
 
+	local used = 0
 	for index = first, last do
 		local row = rows[index]
 		local id = row._id
 		local view = self._activeViews[id]
 		if not view then
-			view = self:_acquireView(id)
-		end
-		if force or view.Index ~= index then
+			used += 1
+			view = reusable[used]
+			if not view then
+				view = table.remove(self._pool)
+				if not view then
+					view = self:_createRowView()
+					self._viewByFrame[view.Frame] = view
+				end
+			end
+			self._activeViews[id] = view
 			self:_bindView(view, row, index)
-		else
+		elseif force or view.Index ~= index then
+			self:_bindView(view, row, index)
+		elseif not view.Frame.Visible then
 			view.Frame.Visible = true
 		end
+	end
+
+	for index = used + 1, #reusable do
+		self:_recycleView(reusable[index])
 	end
 end
 
@@ -1071,6 +1089,8 @@ function DataTablePopUp:_refreshRows(force)
 			index[row._id] = rowSearchText(self._columns, row)
 		end
 		self._searchIndex = index
+		table.clear(self._queryCache)
+		self._queryCacheCount = 0
 	end
 	self._visibleRows = self._filteredRows()
 	local count = #self._visibleRows
@@ -1254,6 +1274,9 @@ function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 	else
 		self._searchIndexDirty = true
 	end
+	-- The row's display text changed, so memoized matches may be stale.
+	table.clear(self._queryCache)
+	self._queryCacheCount = 0
 	if contentVersion ~= nil then
 		self._contentVersion = contentVersion
 	end
