@@ -56,10 +56,9 @@ local function ico(name)
 	return Icons[name] or Icons.crosshair
 end
 
--- Grab the local player's humanoid so the Health ProgressBar can bind to real health changes.
+-- The health bar binds when the character is available; the window must not
+-- wait for CharacterAdded, or the whole UI is delayed by the spawn.
 local localPlayer = Players.LocalPlayer
-local character = localPlayer.Character or localPlayer.CharacterAdded:Wait()
-local humanoid = character:WaitForChild("Humanoid")
 
 -- == 1. CREATE THE MAIN WINDOW =============================================
 -- CreateWindow is the preferred entry point; the theme name sets the starting theme.
@@ -921,14 +920,29 @@ local healthBar = progressSection:ProgressBar({
 	Name = "Health",
 	MinValue = 0,
 	MaxValue = 100,
-	Value = humanoid.Health,
+	Value = 100,
 	Color = Color3.fromRGB(255, 60, 60),
 	ShowPercentage = true,
 	ShowFraction = true,
 	Animate = true,
 })
-humanoid.HealthChanged:Connect(function(hp)
-	healthBar:SetValue(hp)
+
+-- Bind to the current or next humanoid without blocking UI creation.
+local function bindHealth(humanoid)
+	healthBar:SetValue(humanoid.Health)
+	humanoid.HealthChanged:Connect(function(hp)
+		healthBar:SetValue(hp)
+	end)
+end
+do
+	local character = localPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		bindHealth(humanoid)
+	end
+end
+localPlayer.CharacterAdded:Connect(function(character)
+	bindHealth(character:WaitForChild("Humanoid"))
 end)
 
 progressSection:ProgressBar({

@@ -139,10 +139,24 @@ function Popover.new(parent, Settings, cleanupCallback)
 	local screenGui = parent:FindFirstAncestorOfClass("ScreenGui")
 	self._ignoreGuiInset = screenGui ~= nil and screenGui.IgnoreGuiInset == true
 
+	-- The popover layer sits outside the window's UIScale, so mirror the window
+	-- scale explicitly. Otherwise the card and its text render at 100% while the
+	-- rest of the UI follows the UI Scale setting.
+	local windowScale = 1
+	local scaleObject = self._window and self._window.MainFrameScale
+	if not scaleObject and self._window and self._window.MainFrame then
+		scaleObject = self._window.MainFrame:FindFirstChildOfClass("UIScale")
+	end
+	if scaleObject then
+		windowScale = scaleObject.Scale
+	end
+	self._uiScale = windowScale
+	self._windowScaleObject = scaleObject
+
 	local viewport = parent.AbsoluteSize
 	local width = clamp(tonumber(Settings.Width) or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
 	if viewport.X > 0 then
-		width = math.min(width, viewport.X - EDGE_PAD * 2)
+		width = math.min(width, math.max(60, viewport.X / windowScale - EDGE_PAD * 2))
 	end
 	self._width = width
 
@@ -158,7 +172,10 @@ function Popover.new(parent, Settings, cleanupCallback)
 	if hasTitle then
 		contentHeight += HEADER_H
 	end
-	local maxBody = math.max(60, (if viewport.Y > 0 then viewport.Y else 640) - HEADER_H - SIDE_PAD * 2 - EDGE_PAD * 2)
+	local maxBody = math.max(
+		60,
+		(if viewport.Y > 0 then viewport.Y else 640) / windowScale - HEADER_H - SIDE_PAD * 2 - EDGE_PAD * 2
+	)
 	local bodyHeight = math.min(contentHeight, maxBody)
 	local height = bodyHeight + SIDE_PAD * 2
 	if hasTitle then
@@ -208,7 +225,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
 
 	local scale = Instance.new("UIScale")
-	scale.Scale = 0.96
+	scale.Scale = windowScale
 	scale.Parent = popup
 	self._scale = scale
 
@@ -427,6 +444,19 @@ function Popover.new(parent, Settings, cleanupCallback)
 		end
 	end
 
+	-- The UI Scale setting can change while a popover is open; keep the card
+	-- matched to the window instead of leaving it at the old size.
+	if scaleObject then
+		self._windowScaleConn = scaleObject:GetPropertyChangedSignal("Scale"):Connect(function()
+			if self._closed then
+				return
+			end
+			self._uiScale = scaleObject.Scale
+			self._scale.Scale = self._uiScale
+			self:_place()
+		end)
+	end
+
 	return self
 end
 
@@ -444,25 +474,31 @@ function Popover:_place()
 		return
 	end
 	local viewport = self._layer.AbsoluteSize
-	local width = math.min(self._width, math.max(viewport.X - EDGE_PAD * 2, MIN_WIDTH))
-	local height = self._height
-	local offset = self._offset
-	local x = anchor.X + offset.X
-	local y = anchor.Y + offset.Y
+	local scale = self._uiScale or 1
+	local width = self._width * scale
+	local height = self._height * scale
+	local offsetX = self._offset.X * scale
+	local offsetY = self._offset.Y * scale
+	local x = anchor.X + offsetX
+	local y = anchor.Y + offsetY
 	if x + width > viewport.X - EDGE_PAD then
-		x = anchor.X - width - offset.X
+		x = anchor.X - width - offsetX
 	end
 	if y + height > viewport.Y - EDGE_PAD then
-		y = anchor.Y - height - offset.Y
+		y = anchor.Y - height - offsetY
 	end
 	x = clamp(x, EDGE_PAD, math.max(EDGE_PAD, viewport.X - width - EDGE_PAD))
 	y = clamp(y, EDGE_PAD, math.max(EDGE_PAD, viewport.Y - height - EDGE_PAD))
 	local nextX = math.floor(x + 0.5)
 	local nextY = math.floor(y + 0.5)
-	if nextX ~= self._lastX or nextY ~= self._lastY then
-		self._lastX = nextX
-		self._lastY = nextY
-		self.Popup.Position = UDim2.fromOffset(nextX, nextY)
+	-- Position in scale space. The popover's UIScale multiplies offset
+	-- positions too, so fromOffset would render the card at x * scale.
+	local scaleX = if viewport.X > 0 then nextX / viewport.X else 0
+	local scaleY = if viewport.Y > 0 then nextY / viewport.Y else 0
+	if scaleX ~= self._lastScaleX or scaleY ~= self._lastScaleY then
+		self._lastScaleX = scaleX
+		self._lastScaleY = scaleY
+		self.Popup.Position = UDim2.fromScale(scaleX, scaleY)
 	end
 end
 
@@ -487,7 +523,6 @@ function Popover:Open()
 	end
 	Tween.Play(self.Popup, "Fast", { GroupTransparency = 0 })
 	Tween.Play(self._shadow, "Fast", { Transparency = 0.55 })
-	Tween.Play(self._scale, "HoverIn", { Scale = 1 })
 	return self
 end
 
@@ -509,6 +544,10 @@ function Popover:Close()
 		self._windowVisibleConn:Disconnect()
 		self._windowVisibleConn = nil
 	end
+	if self._windowScaleConn then
+		self._windowScaleConn:Disconnect()
+		self._windowScaleConn = nil
+	end
 	if self._destroyTimer then
 		task.cancel(self._destroyTimer)
 		self._destroyTimer = nil
@@ -519,7 +558,6 @@ function Popover:Close()
 	if self.Popup then
 		Tween.Play(self.Popup, "Fast", { GroupTransparency = 1 })
 		Tween.Play(self._shadow, "Fast", { Transparency = 1 })
-		Tween.Play(self._scale, "Fast", { Scale = 0.97 })
 		self._destroyTimer = task.delay(0.2, function()
 			self._destroyTimer = nil
 			self:Destroy()
@@ -554,6 +592,10 @@ function Popover:Destroy()
 	if self._windowVisibleConn then
 		self._windowVisibleConn:Disconnect()
 		self._windowVisibleConn = nil
+	end
+	if self._windowScaleConn then
+		self._windowScaleConn:Disconnect()
+		self._windowScaleConn = nil
 	end
 	if self._destroyTimer then
 		task.cancel(self._destroyTimer)

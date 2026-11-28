@@ -1236,6 +1236,7 @@ function Window.new(Settings)
 
 	self.Base = ScreenGui
 	self.MainFrame = MainFrame
+	self.MainFrameScale = MainFrameScale
 	self.Notifications = Notifications
 	self.ContentBackground = ContentBackground
 	self.Content = Content

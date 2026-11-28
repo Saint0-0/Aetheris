@@ -66,6 +66,8 @@ local popover = window:Popover({
 * Clicking outside it, pressing Escape, minimizing the window, hiding the window or calling `window:HidePopups()` closes it.
 * A moving anchor is followed while the popover is open. World anchors hide the popover when the point leaves the screen.
 * The popover follows the active theme, including live theme switches.
+* The popover follows the window's UI Scale setting, including live changes, so its card and text stay matched to the rest of the UI.
+* It renders in a screen-wide layer above the window, so it can extend past the window's bounds.
 
 ## Methods
 

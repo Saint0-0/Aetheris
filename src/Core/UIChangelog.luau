@@ -32,6 +32,12 @@ UIChangelog.Entries = {
 		Tint = "purple",
 	},
 	{
+		Title = "Popover scale and startup fixes",
+		Description = "Popovers now follow the UI Scale setting, including live changes, so the card and its text stay matched to the window. The demo no longer waits for the character before building, and key-screen asset preloads cap at 1.5 seconds so a cold cache cannot hold the UI back.",
+		Icon = "zap",
+		Tint = "orange",
+	},
+	{
 		Title = "UI performance pass",
 		Description = "Idle render loops stop off-page: graphs, carousels, viewport spin and stepper hovers sleep and wake with page awareness. Graphs decimate by width, the odometer uses two-label reels, toasts and dropdowns reuse their connections, and window resize, drag, search and fade paths were audited for wasted work.",
 		Icon = "gauge",

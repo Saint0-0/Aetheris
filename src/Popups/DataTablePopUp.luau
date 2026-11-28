@@ -854,6 +854,8 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 			self:_setQuery(text)
 		end)
 	end)
+
+	return self
 end
 
 -- Paints one row from its live state instead of a captured resting value, so

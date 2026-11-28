@@ -42,6 +42,10 @@ local FADE_IN = 0.25
 local FADE_OUT = 0.2
 local INTRO_HOLD = 0.85
 local SUCCESS_HOLD = 1.3
+-- Asset warm-up is a head start, not a gate. A cold cache can stall
+-- ContentProvider for seconds, so the loading step moves on after this deadline
+-- and the loader keeps running in the background.
+local PRELOAD_TIMEOUT = 1.5
 local HEADER_HEIGHT = 62
 local CONTENT_PAD = 18
 local HEADER_ROW_Y = HEADER_HEIGHT / 2 - 4
@@ -79,6 +83,32 @@ local PRELOAD_IMAGES = {
 local SUCCESS_COLOR = Color3.fromRGB(74, 200, 120)
 local WARN_COLOR = Color3.fromRGB(249, 115, 22)
 local ERROR_COLOR = Color3.fromRGB(226, 42, 42)
+
+-- Runs a preloader for at most PRELOAD_TIMEOUT seconds. Progress callbacks that
+-- arrive after the deadline are ignored so a finished step's bar cannot move.
+local function preloadWithDeadline(run, report)
+	local settled = false
+	local function safeReport(fraction, label)
+		if not settled then
+			report(fraction, label)
+		end
+	end
+	local done = false
+	task.spawn(function()
+		local ok, err = pcall(run, safeReport)
+		if not ok then
+			warn("[Aetheris] preload failed: " .. tostring(err))
+		end
+		done = true
+	end)
+	local deadline = os.clock() + PRELOAD_TIMEOUT
+	while not done and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	settled = true
+	report(1)
+	return done
+end
 
 local function new(className, props)
 	local inst = Instance.new(className)
@@ -2520,10 +2550,12 @@ function KeyScreen.Run(keyConfig, opts)
 					return
 				end
 				local loaded = 0
-				ContentProvider:PreloadAsync(list, function()
-					loaded += 1
-					report(loaded / #list)
-				end)
+				preloadWithDeadline(function(safeReport)
+					ContentProvider:PreloadAsync(list, function()
+						loaded += 1
+						safeReport(loaded / #list)
+					end)
+				end, report)
 			end,
 		},
 		{
@@ -2531,9 +2563,11 @@ function KeyScreen.Run(keyConfig, opts)
 			Icon = "volume-2",
 			Weight = 4,
 			Run = function(report)
-				Sound.Preload(function(loaded, total)
-					report(total > 0 and loaded / total or 1)
-				end)
+				preloadWithDeadline(function(safeReport)
+					Sound.Preload(function(loaded, total)
+						safeReport(total > 0 and loaded / total or 1)
+					end)
+				end, report)
 			end,
 		},
 		{
