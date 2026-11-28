@@ -284,6 +284,7 @@ function Keybind.new(parent, Settings, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Flag = Settings.Flag,
 		Methods = {
 			GetBind = function()
 				return currentKey

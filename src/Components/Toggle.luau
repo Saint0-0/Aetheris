@@ -231,6 +231,7 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Flag = Settings.Flag,
 		Methods = {
 			UpdateState = function(_self, newState)
 				if typeof(newState) ~= "boolean" then

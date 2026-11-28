@@ -27,6 +27,7 @@ section:Dropdown({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Name` | string | Label for the row, also the popup title. |
+| `Flag` | string | Stable config key that replaces `Name` when saving. |
 | `Items` | table | Array of `{ name, value }` tables. `icon` is optional. |
 | `Default` | table | Array of values to preselect. |
 | `MaxItemsChoosable` | number | Selection limit. `1` makes it single-select. |

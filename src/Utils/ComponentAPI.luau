@@ -31,6 +31,12 @@ function ComponentAPI.Apply(component, opts)
 		component._name = name
 	end
 
+	-- Optional stable config key. Keeps saved configs valid when a label is
+	-- renamed or translated.
+	if opts.Flag ~= nil and tostring(opts.Flag) ~= "" then
+		component._flag = tostring(opts.Flag)
+	end
+
 	-- SearchFilter treats every component root as an individual result.
 	local resolvedRoot = resolve(component, root)
 	if typeof(resolvedRoot) == "Instance" then

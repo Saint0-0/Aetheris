@@ -20,6 +20,7 @@ section:Stepper({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Name` | string | Label for the row. |
+| `Flag` | string | Stable config key that replaces `Name` when saving. |
 | `Min` | number | Lowest value. Defaults to `0`. |
 | `Max` | number | Highest value. Defaults to `100`. |
 | `Default` | number | Starting value. Defaults to `50`. |

@@ -156,6 +156,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Flag = Settings.Flag,
 		OnName = function(me, newName)
 			Locale.set(label, "Text", newName)
 			me._popupId = newName .. "ColorPicker"

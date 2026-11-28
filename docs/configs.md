@@ -30,6 +30,16 @@ Components created inside a section register automatically: Toggle, Slider, Step
 
 Each entry is keyed as `Section.Component`, so two toggles in different sections never collide, and renaming a section or component starts a fresh entry rather than restoring the old value.
 
+### Stable keys with `Flag`
+
+Pass `Flag = "my_stable_key"` on Toggle, Slider, Stepper, Keybind, TextInput, Dropdown, ColorPicker or RadioButtonGroup to fix the component's config key. The entry becomes `Section.my_stable_key` instead of `Section.<display name>`, so renaming or translating the visible label keeps existing saved values.
+
+```lua
+section:Toggle({ Name = "Auto farm", Flag = "autoFarm", Default = false })
+```
+
+Loading a config written before `Flag` was added still works: the library falls back to the component's old display name when the flagged key is absent. A `Flag` only affects configs; it does not change the label, search text or callbacks.
+
 Loading pushes each saved value back through the component's setter. Colors are stored as RGB triplets, dropdown selections as their `value`s, radio groups as the selected button's name.
 
 The active theme rides along too: saving records the window's current theme, and loading a config switches to it before the component values go back.

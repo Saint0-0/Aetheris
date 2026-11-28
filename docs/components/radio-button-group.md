@@ -23,7 +23,7 @@ group:RadioButton({
 
 ## Options
 
-The group itself takes no options. Each button added with `:RadioButton()` takes:
+The group itself takes optional `Name` and `Flag` values, which key its saved config. Each button added with `:RadioButton()` takes:
 
 | Key | Type | Description |
 | --- | --- | --- |

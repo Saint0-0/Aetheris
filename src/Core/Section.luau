@@ -220,9 +220,16 @@ function Section:TextInput(Settings)
 	Settings = self:_wrapCallback("TextInput", Settings)
 	return self:_register("TextInput", Settings, TextInput.new(self.Frame, Settings, self._theme))
 end
-function Section:RadioButtonGroup()
+function Section:RadioButtonGroup(Settings)
+	Settings = Settings or {}
 	local group = RadioButtonGroup.new(self.Frame, self._theme)
-	return self:_register("RadioButtonGroup", nil, group)
+	if Settings.Name ~= nil then
+		group._name = Settings.Name
+	end
+	if Settings.Flag ~= nil and tostring(Settings.Flag) ~= "" then
+		group._flag = tostring(Settings.Flag)
+	end
+	return self:_register("RadioButtonGroup", Settings, group)
 end
 function Section:Video(Settings)
 	return Video.new(self.Frame, Settings, self._theme)

@@ -18,6 +18,7 @@ section:ColorPicker({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Name` | string | Label for the row, also the popup title. |
+| `Flag` | string | Stable config key that replaces `Name` when saving. |
 | `Default` | Color3 | Starting colour. Red if omitted. |
 | `Alpha` | number | Starting opacity, `0`-`255`. Fully opaque if omitted. |
 | `Callback` | function | Fires with `(color, alpha)` after Confirm. `alpha` is `0`-`255`. |

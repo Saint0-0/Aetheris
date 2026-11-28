@@ -17,6 +17,7 @@ section:TextInput({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Name` | string | Label for the row. |
+| `Flag` | string | Stable config key that replaces `Name` when saving. |
 | `Placeholder` | string | Grey hint text. Defaults to `[...]`. |
 | `Default` | string | Starting text. |
 | `Numeric` | boolean | Digits only. Off by default. |

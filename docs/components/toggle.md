@@ -17,6 +17,7 @@ section:Toggle({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Name` | string | Label shown next to the switch. |
+| `Flag` | string | Stable config key that replaces `Name` when saving. |
 | `Default` | boolean | Starting state. Defaults to `false`. |
 | `Callback` | function | Runs with the new state whenever it flips. |
 | `Confirm` | table | Ask before changing. See below. |

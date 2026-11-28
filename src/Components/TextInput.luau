@@ -325,6 +325,7 @@ function TextInput.new(parent, Settings, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Flag = Settings.Flag,
 		OnName = function(_, newName)
 			Locale.set(label, "Text", newName)
 			sizeBox(false)

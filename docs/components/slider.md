@@ -20,6 +20,7 @@ section:Slider({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Name` | string | Label above the track. |
+| `Flag` | string | Stable config key that replaces `Name` when saving. |
 | `Min` | number | Low end of the range. Defaults to `0`. |
 | `Max` | number | High end of the range. Defaults to `100`. |
 | `Increment` | number | Amount per step. Defaults to `1`. |

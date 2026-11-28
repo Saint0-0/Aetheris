@@ -176,6 +176,7 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Flag = Settings.Flag,
 		Methods = {
 			GetSelected = function()
 				return selectedItems

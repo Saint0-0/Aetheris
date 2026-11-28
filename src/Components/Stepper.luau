@@ -62,6 +62,7 @@ function Stepper.new(parent, Settings, theme)
 	controlsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	controlsLayout.Parent = controls
 
+	local dimmed = false
 	local function makeStepButton(icon, order)
 		local btn = Instance.new("ImageButton")
 		btn.Name = UUID.Generate("StepButton")
@@ -77,19 +78,25 @@ function Stepper.new(parent, Settings, theme)
 		local scale = Instance.new("UIScale")
 		scale.Scale = 1
 		scale.Parent = btn
+		local hovered = false
 		btn.MouseEnter:Connect(function()
+			hovered = true
+			if dimmed then
+				return
+			end
 			Tween.Play(btn, "Fast", { ImageTransparency = 0 })
 			Tween.Play(scale, "HoverIn", { Scale = 1.08 })
 		end)
 		btn.MouseLeave:Connect(function()
-			Tween.Play(btn, "Fast", { ImageTransparency = 0.15 })
+			hovered = false
+			Tween.Play(btn, "Fast", { ImageTransparency = dimmed and 1 or 0.15 })
 			Tween.Play(scale, "HoverOut", { Scale = 1 })
 		end)
 		btn.MouseButton1Down:Connect(function()
 			Tween.Play(scale, "Fast", { Scale = 0.9 })
 		end)
 		btn.MouseButton1Up:Connect(function()
-			Tween.Play(scale, "HoverIn", { Scale = 1.08 })
+			Tween.Play(scale, "HoverIn", { Scale = hovered and 1.08 or 1 })
 		end)
 		return btn
 	end
@@ -134,6 +141,7 @@ function Stepper.new(parent, Settings, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Flag = Settings.Flag,
 		Methods = {
 			SetValue = function(me, value, noCallback)
 				local oldValue = me._currentValue
@@ -187,6 +195,7 @@ function Stepper.new(parent, Settings, theme)
 	PageAwareness.Register(row, {
 		Gate = "PageAnimations",
 		OnInactive = function(instant)
+			dimmed = true
 			readout:SetDimmed(true, instant)
 			if instant then
 				stepUp.ImageTransparency = 1
@@ -197,6 +206,7 @@ function Stepper.new(parent, Settings, theme)
 			end
 		end,
 		OnActive = function()
+			dimmed = false
 			readout:SetDimmed(false)
 			Tween.Play(stepUp, "Fast", { ImageTransparency = 0.15 })
 			Tween.Play(stepDown, "Fast", { ImageTransparency = 0.15 })

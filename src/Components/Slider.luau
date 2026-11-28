@@ -188,7 +188,7 @@ function Slider.new(parent, Settings, theme)
 	controlLayout.FillDirection = Enum.FillDirection.Horizontal
 	controlLayout.Padding = UDim.new(0, 5)
 	controlLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	controlLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	controlLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	controlLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	controlLayout.Parent = controlHolder
 
@@ -205,12 +205,15 @@ function Slider.new(parent, Settings, theme)
 	local percentLabel = Instance.new("TextLabel")
 	percentLabel.Name = UUID.Static("PercentageStat")
 	percentLabel.LayoutOrder = 2
-	percentLabel.TextWrapped = true
-	percentLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	-- A zero-width label with wrapping on renders one glyph per line; let the
+	-- automatic width hug the text and keep it on a single line.
+	percentLabel.TextWrapped = false
+	percentLabel.TextTruncate = Enum.TextTruncate.None
 	percentLabel.BorderSizePixel = 0
 	percentLabel.Size = UDim2.fromOffset(0, 16)
 	percentLabel.AutomaticSize = Enum.AutomaticSize.X
 	percentLabel.TextSize = 11
+	percentLabel.TextYAlignment = Enum.TextYAlignment.Center
 	percentLabel.TextTransparency = theme.SecondaryTextTransparency
 	percentLabel.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
 	percentLabel.FontFace = Constants.Font(Enum.FontWeight.Bold)
@@ -229,7 +232,8 @@ function Slider.new(parent, Settings, theme)
 	resetBtn.ImageColor3 = theme.AccentColor
 	resetBtn.Size = UDim2.fromOffset(13, 13)
 	resetBtn.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	resetBtn.AnchorPoint = Vector2.new(1, 0.5)
+	-- UIListLayout owns the slot position; anchoring would shift it out.
+	resetBtn.AnchorPoint = Vector2.new(0, 0)
 	resetBtn.Parent = controlHolder
 	local resetAspect = Instance.new("UIAspectRatioConstraint")
 	resetAspect.Parent = resetBtn
@@ -478,6 +482,7 @@ function Slider.new(parent, Settings, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Flag = Settings.Flag,
 		Methods = {
 			UpdateValue = function(_, newValue)
 				updateSlider(newValue, true)

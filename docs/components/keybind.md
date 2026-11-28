@@ -17,6 +17,7 @@ section:Keybind({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Name` | string | Label for the row. |
+| `Flag` | string | Stable config key that replaces `Name` when saving. |
 | `Default` | string | Starting key, as an `Enum.KeyCode` name. Empty by default. |
 | `Callback` | function | Fires when the key is pressed during play. |
 | `OnRebind` | function | Fires with the new key whenever the bind changes. |

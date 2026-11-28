@@ -222,16 +222,23 @@ function ConfigManager:_ensureFolders()
 	ensureFolder(self.Folder)
 end
 
--- Keys are "Section.ComponentName", with a numeric suffix on collisions.
+-- Keys are "Section.ComponentName", with a numeric suffix on collisions. A
+-- component Flag replaces its display name, so renaming a label does not
+-- orphan an existing saved config.
 function ConfigManager:Register(kind, sectionName, component)
 	local parser = Parsers[kind]
 	if not parser then
 		return
 	end
-	local base = component._name or kind
-	if sectionName and sectionName ~= "" then
-		base = sectionName .. "." .. base
+	local displayName = component._name or kind
+	local primaryName = component._flag or displayName
+	local function compose(name)
+		if sectionName and sectionName ~= "" then
+			return sectionName .. "." .. name
+		end
+		return name
 	end
+	local base = compose(primaryName)
 	local key = base
 	local n = 2
 	while self._usedKeys[key] do
@@ -239,7 +246,9 @@ function ConfigManager:Register(kind, sectionName, component)
 		n += 1
 	end
 	self._usedKeys[key] = true
-	table.insert(self._entries, { key = key, parser = parser, comp = component })
+	-- Older files were written with the display name; keep reading them.
+	local legacyKey = if primaryName ~= displayName then compose(displayName) else nil
+	table.insert(self._entries, { key = key, legacyKey = legacyKey, parser = parser, comp = component })
 end
 
 function ConfigManager:Serialize()
@@ -323,6 +332,9 @@ function ConfigManager:_applyData(data, name)
 	end
 	for _, entry in ipairs(self._entries) do
 		local value = data[entry.key]
+		if value == nil and entry.legacyKey ~= nil then
+			value = data[entry.legacyKey]
+		end
 		if value ~= nil then
 			pcall(entry.parser.Load, entry.comp, value)
 		end
