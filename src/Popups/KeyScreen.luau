@@ -15,6 +15,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ContentProvider = game:GetService("ContentProvider")
+local TextService = game:GetService("TextService")
 
 local Tween = require("../Utils/Tween")
 local UUID = require("../Utils/UUID")
@@ -36,7 +37,7 @@ KeyScreen.__index = KeyScreen
 
 local CARD_WIDTH = 460
 local LOADING_HEIGHT = 274
-local KEY_HEIGHT = 300
+local KEY_HEIGHT = 370
 local FADE_IN = 0.25
 local FADE_OUT = 0.2
 local INTRO_HOLD = 0.85
@@ -627,9 +628,11 @@ local function buildIntro(self)
 		Parent = ring,
 	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = halo })
-	Tween.Play(halo, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, -1, true), {
-		BackgroundTransparency = 0.95,
-	})
+	self._introHaloTween = Tween.Play(
+		halo,
+		TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, -1, true),
+		{ BackgroundTransparency = 0.95 }
+	)
 
 	local tile = new("Frame", {
 		Name = UUID.Static("IntroTile"),
@@ -1124,8 +1127,18 @@ local function copyLink(self, url)
 	end
 end
 
+local function chipWidth(text)
+	local ok, size =
+		pcall(TextService.GetTextSize, TextService, text, 10, Enum.Font.GothamMedium, Vector2.new(1000, 20))
+	local width = ok and size.X or (#text * 6)
+	return math.clamp(width + 34, 78, 148)
+end
+
 local function buildKeyPhase(self)
 	local theme = self._theme
+	local base = cardBase(theme)
+	local accent = theme.AccentColor or Color3.fromRGB(108, 140, 255)
+	local secondary = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
 
 	local body = new("CanvasGroup", {
 		Name = UUID.Static("KeyBody"),
@@ -1138,17 +1151,18 @@ local function buildKeyPhase(self)
 	})
 	self._keyBody = body
 
+	-- Key field: themed input with an inline paste action at its right edge.
 	local field = new("TextBox", {
 		Name = UUID.Static("KeyInput"),
-		Position = UDim2.fromOffset(CONTENT_PAD, 10),
-		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 40),
+		Position = UDim2.fromOffset(CONTENT_PAD, 12),
+		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 44),
 		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
 		BackgroundTransparency = theme.InputBackgroundTransparency or 0.9,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		PlaceholderText = Locale.resolve("Enter your key"),
-		PlaceholderColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		PlaceholderText = Locale.resolve("Paste or type your key"),
+		PlaceholderColor3 = secondary,
 		Text = "",
 		TextSize = 13,
 		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
@@ -1167,7 +1181,7 @@ local function buildKeyPhase(self)
 	})
 	fieldStroke:SetAttribute(UUID.Static("PageFadeBase"), fieldStroke.Transparency)
 	local fieldGlow = new("UIStroke", {
-		Color = theme.AccentColor or Color3.fromRGB(108, 140, 255),
+		Color = accent,
 		Transparency = 1,
 		Thickness = 1.5,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -1176,16 +1190,16 @@ local function buildKeyPhase(self)
 	local PAD = 12
 	local padding = new("UIPadding", { Parent = field })
 	padding.PaddingLeft = UDim.new(0, PAD + 26)
-	padding.PaddingRight = UDim.new(0, PAD)
+	padding.PaddingRight = UDim.new(0, 50)
 
-	new("ImageLabel", {
+	local keyIcon = new("ImageLabel", {
 		Name = UUID.Static("KeyIcon"),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, -25, 0.5, 0),
 		Size = UDim2.fromOffset(15, 15),
 		BackgroundTransparency = 1,
 		Image = Icons["key"] or Icons["link"],
-		ImageColor3 = theme.AccentColor or Color3.fromRGB(108, 140, 255),
+		ImageColor3 = accent,
 		ZIndex = 3,
 		Parent = field,
 	})
@@ -1196,33 +1210,99 @@ local function buildKeyPhase(self)
 	end)
 	field.FocusLost:Connect(function(enterPressed)
 		Tween.Play(fieldGlow, "Smooth", { Transparency = 1 })
-		Tween.Play(fieldStroke, "Smooth", { Transparency = math.max(theme.StrokeTransparency or 0.95, 0.85) })
+		-- Read the live theme: a switch must not restore the old stroke value.
+		local live = self._theme or theme
+		Tween.Play(fieldStroke, "Smooth", {
+			Transparency = math.max(live.StrokeTransparency or 0.95, 0.85),
+		})
 		if enterPressed then
 			self:_submitKey()
 		end
 	end)
 	self._field = field
 	self._fieldGlow = fieldGlow
+	self._fieldStroke = fieldStroke
+	self._keyIcon = keyIcon
 
-	new("TextLabel", {
-		Name = UUID.Static("Microcopy"),
-		Position = UDim2.fromOffset(CONTENT_PAD, 56),
-		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 13),
+	-- Paste action: a sibling so the TextBox padding never clips it.
+	local paste = new("TextButton", {
+		Name = UUID.Static("PasteKey"),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -(CONTENT_PAD + 7), 0, 12 + 22),
+		Size = UDim2.fromOffset(30, 30),
+		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 4,
+		Parent = body,
+	})
+	new("UICorner", { CornerRadius = UDim.new(0, 8), Parent = paste })
+	local pasteStroke = new("UIStroke", {
+		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
+		Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = paste,
+	})
+	local pasteIcon = new("ImageLabel", {
+		Name = UUID.Static("PasteIcon"),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(14, 14),
 		BackgroundTransparency = 1,
-		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = "Press enter to continue",
-		TextSize = 10,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
-		TextXAlignment = Enum.TextXAlignment.Left,
+		Image = Icons["clipboard-paste"] or Icons["clipboard"],
+		ImageColor3 = accent,
+		ImageTransparency = 0.15,
+		ZIndex = 4,
+		Parent = paste,
+	})
+	buttonMotion(paste)
+	paste.MouseEnter:Connect(function()
+		Tween.Play(pasteIcon, "Fast", { ImageTransparency = 0 })
+	end)
+	paste.MouseLeave:Connect(function()
+		Tween.Play(pasteIcon, "Fast", { ImageTransparency = 0.15 })
+	end)
+	paste.MouseButton1Click:Connect(function()
+		self:_pasteKey()
+	end)
+	self._paste = paste
+	self._pasteStroke = pasteStroke
+	self._pasteIcon = pasteIcon
+
+	-- Saved keys: newest first, click to fill, x to forget.
+	local savedHolder = new("ScrollingFrame", {
+		Name = UUID.Static("SavedKeys"),
+		Position = UDim2.fromOffset(CONTENT_PAD, 64),
+		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 24),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = 0,
+		ScrollBarImageTransparency = 1,
+		ClipsDescendants = true,
 		ZIndex = 3,
 		Parent = body,
 	})
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Parent = savedHolder,
+	})
+	self._savedHolder = savedHolder
+	self._savedChips = {}
 
 	local continue = new("TextButton", {
 		Name = UUID.Static("Continue"),
-		Position = UDim2.fromOffset(CONTENT_PAD, 78),
-		Size = UDim2.fromOffset(248, 40),
-		BackgroundColor3 = theme.AccentColor or Color3.fromRGB(14, 45, 178),
+		Position = UDim2.fromOffset(CONTENT_PAD, 96),
+		Size = UDim2.new(1, -(CONTENT_PAD * 2 + 136 + 8), 0, 42),
+		BackgroundColor3 = accent,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
@@ -1241,8 +1321,9 @@ local function buildKeyPhase(self)
 
 	local getKey = new("TextButton", {
 		Name = UUID.Static("GetKey"),
-		Position = UDim2.fromOffset(CONTENT_PAD + 258, 78),
-		Size = UDim2.new(1, -(CONTENT_PAD * 2 + 258), 0, 40),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -CONTENT_PAD, 0, 96),
+		Size = UDim2.fromOffset(136, 42),
 		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
 		BackgroundTransparency = theme.InputBackgroundTransparency or 0.9,
 		BorderSizePixel = 0,
@@ -1251,25 +1332,27 @@ local function buildKeyPhase(self)
 		Text = "Get a key",
 		TextSize = 12,
 		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = getKey })
-	new("UIStroke", {
+	local getKeyStroke = new("UIStroke", {
 		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
 		Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
 		Thickness = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = getKey,
 	})
-	new("ImageLabel", {
+	local getKeyIcon = new("ImageLabel", {
 		Name = UUID.Static("LinkIcon"),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 16, 0.5, 0),
 		Size = UDim2.fromOffset(14, 14),
 		BackgroundTransparency = 1,
 		Image = Icons["link"] or Icons["external-link"],
-		ImageColor3 = theme.AccentColor or Color3.fromRGB(108, 140, 255),
+		ImageColor3 = accent,
 		ZIndex = 3,
 		Parent = getKey,
 	})
@@ -1278,16 +1361,16 @@ local function buildKeyPhase(self)
 		local url = self._validator:GetKeyLink()
 		copyLink(self, url)
 	end)
+	self._getKey = getKey
+	self._getKeyStroke = getKeyStroke
+	self._getKeyIcon = getKeyIcon
 
-	local infoWidth = 168
-	local discordWidth = CARD_WIDTH - (CONTENT_PAD * 2) - infoWidth - 10
-	local cardsY = 134
-
+	-- Full-width Discord card: guild name, invite hint and live stats.
 	local discordCard = new("TextButton", {
 		Name = UUID.Static("DiscordCard"),
-		Position = UDim2.fromOffset(CONTENT_PAD, cardsY),
-		Size = UDim2.fromOffset(discordWidth, 74),
-		BackgroundColor3 = cardBase(theme),
+		Position = UDim2.fromOffset(CONTENT_PAD, 148),
+		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 84),
+		BackgroundColor3 = base,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -1299,15 +1382,21 @@ local function buildKeyPhase(self)
 	local dcGradient = new("UIGradient", { Parent = discordCard })
 	stampCardGradient(dcGradient, theme)
 	rememberGradient(self, dcGradient)
-	ThemeManager.BindColor(discordCard, "BackgroundColor3", "PopupNeutralColor")
+	local dcStroke = new("UIStroke", {
+		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
+		Transparency = 0.92,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = discordCard,
+	})
 	buttonMotion(discordCard)
 
 	local dcTile = new("Frame", {
 		Name = UUID.Static("IconTile"),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 12, 0.5, 0),
-		Size = UDim2.fromOffset(40, 40),
-		BackgroundColor3 = tileFill(theme.AccentColor or Color3.fromRGB(14, 45, 178), cardBase(theme)),
+		Size = UDim2.fromOffset(42, 42),
+		BackgroundColor3 = tileFill(accent, base),
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 3,
@@ -1315,142 +1404,239 @@ local function buildKeyPhase(self)
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = dcTile })
 	local dcGlyph = new("ImageLabel", {
+		Name = UUID.Static("DiscordGlyph"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(19, 19),
+		Size = UDim2.fromOffset(20, 20),
 		BackgroundTransparency = 1,
-		Image = Icons["link"] or Icons["external-link"],
-		ImageColor3 = accentText(theme.AccentColor or Color3.fromRGB(108, 140, 255), isDark(cardBase(theme))),
+		Image = Icons["message-circle"] or Icons["users"],
+		ImageColor3 = accentText(accent, isDark(base)),
 		ZIndex = 3,
 		Parent = dcTile,
 	})
 	rememberTile(self, dcTile, dcGlyph)
-	new("TextLabel", {
-		Name = UUID.Static("CardTitle"),
-		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.fromOffset(62, 18),
-		Size = UDim2.new(1, -70, 0, 15),
+
+	local dcTitle = new("TextLabel", {
+		Name = UUID.Static("DiscordTitle"),
+		Position = UDim2.fromOffset(66, 16),
+		Size = UDim2.new(1, -(66 + 48), 0, 15),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
 		Text = "Discord",
 		TextSize = 13,
 		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
 		Parent = discordCard,
 	})
 	local dcSub = new("TextLabel", {
-		Name = UUID.Static("CardSub"),
-		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.fromOffset(62, 40),
-		Size = UDim2.new(1, -70, 0, 13),
+		Name = UUID.Static("DiscordSub"),
+		Position = UDim2.fromOffset(66, 33),
+		Size = UDim2.new(1, -(66 + 48), 0, 13),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = "Tap to copy the invite",
 		TextSize = 11,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		TextColor3 = secondary,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
 		Parent = discordCard,
 	})
-	discordCard.MouseButton1Click:Connect(function()
-		copyLink(self, self._discordLink)
-	end)
-	self._dcSub = dcSub
+	local successHex = string.format(
+		"#%02X%02X%02X",
+		math.floor(SUCCESS_COLOR.R * 255 + 0.5),
+		math.floor(SUCCESS_COLOR.G * 255 + 0.5),
+		math.floor(SUCCESS_COLOR.B * 255 + 0.5)
+	)
+	local dcStats = new("TextLabel", {
+		Name = UUID.Static("DiscordStats"),
+		Position = UDim2.fromOffset(66, 51),
+		Size = UDim2.new(1, -(66 + 48), 0, 13),
+		BackgroundTransparency = 1,
+		FontFace = Constants.Font(Enum.FontWeight.Medium),
+		RichText = true,
+		Text = self._discordGuildId and "Connecting…" or "",
+		TextSize = 10,
+		TextColor3 = secondary,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 3,
+		Parent = discordCard,
+	})
 
-	local infoCard = new("TextButton", {
-		Name = UUID.Static("InfoCard"),
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -CONTENT_PAD, 0, cardsY),
-		Size = UDim2.fromOffset(infoWidth, 74),
-		BackgroundColor3 = cardBase(theme),
-		BackgroundTransparency = 0,
+	local dcRefresh = new("TextButton", {
+		Name = UUID.Static("DiscordRefresh"),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(28, 28),
+		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
-		ZIndex = 3,
-		Parent = body,
+		Visible = self._discordGuildId ~= nil,
+		ZIndex = 4,
+		Parent = discordCard,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = infoCard })
-	local infoGradient = new("UIGradient", { Parent = infoCard })
-	stampCardGradient(infoGradient, theme)
-	rememberGradient(self, infoGradient)
-	ThemeManager.BindColor(infoCard, "BackgroundColor3", "PopupNeutralColor")
-	buttonMotion(infoCard)
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dcRefresh })
+	local dcRefreshStroke = new("UIStroke", {
+		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
+		Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = dcRefresh,
+	})
+	local dcRefreshIcon = new("ImageLabel", {
+		Name = UUID.Static("RefreshIcon"),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(13, 13),
+		BackgroundTransparency = 1,
+		Image = Icons["refresh-cw"] or Icons["rotate-cw"],
+		ImageColor3 = accent,
+		ImageTransparency = 0.2,
+		ZIndex = 4,
+		Parent = dcRefresh,
+	})
+	buttonMotion(dcRefresh)
+	dcRefresh.MouseEnter:Connect(function()
+		Tween.Play(dcRefreshIcon, "Fast", { ImageTransparency = 0 })
+	end)
+	dcRefresh.MouseLeave:Connect(function()
+		Tween.Play(dcRefreshIcon, "Fast", { ImageTransparency = 0.2 })
+	end)
+	dcRefresh.MouseButton1Click:Connect(function()
+		self:_refreshDiscord(true)
+	end)
+	discordCard.MouseButton1Click:Connect(function()
+		copyLink(self, self._discordLink)
+	end)
+	self._dcCard = discordCard
+	self._dcStroke = dcStroke
+	self._dcTitle = dcTitle
+	self._dcSub = dcSub
+	self._dcStats = dcStats
+	self._dcSuccessHex = successHex
+	self._dcRefresh = dcRefresh
+	self._dcRefreshStroke = dcRefreshStroke
+	self._dcRefreshIcon = dcRefreshIcon
 
-	local infoTile = new("Frame", {
-		Name = UUID.Static("IconTile"),
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.5, 0),
-		Size = UDim2.fromOffset(40, 40),
-		BackgroundColor3 = tileFill(theme.AccentColor or Color3.fromRGB(14, 45, 178), cardBase(theme)),
+	-- Compact key history: counts, last result and a clear action.
+	local historyCard = new("Frame", {
+		Name = UUID.Static("HistoryCard"),
+		Position = UDim2.fromOffset(CONTENT_PAD, 240),
+		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 58),
+		BackgroundColor3 = base,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 3,
-		Parent = infoCard,
+		Parent = body,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = infoTile })
-	local infoGlyph = new("ImageLabel", {
+	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = historyCard })
+	local historyGradient = new("UIGradient", { Parent = historyCard })
+	stampCardGradient(historyGradient, theme)
+	rememberGradient(self, historyGradient)
+	local historyStroke = new("UIStroke", {
+		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
+		Transparency = 0.92,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = historyCard,
+	})
+
+	local historyTile = new("Frame", {
+		Name = UUID.Static("IconTile"),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 12, 0.5, 0),
+		Size = UDim2.fromOffset(34, 34),
+		BackgroundColor3 = tileFill(accent, base),
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+		Parent = historyCard,
+	})
+	new("UICorner", { CornerRadius = UDim.new(0, 9), Parent = historyTile })
+	local historyGlyph = new("ImageLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(19, 19),
+		Size = UDim2.fromOffset(16, 16),
 		BackgroundTransparency = 1,
-		Image = Icons["info"] or Icons["badge-info"],
-		ImageColor3 = accentText(theme.AccentColor or Color3.fromRGB(108, 140, 255), isDark(cardBase(theme))),
+		Image = Icons["history"] or Icons["clock"],
+		ImageColor3 = accentText(accent, isDark(base)),
 		ZIndex = 3,
-		Parent = infoTile,
+		Parent = historyTile,
 	})
-	rememberTile(self, infoTile, infoGlyph)
-	local infoTitle = new("TextLabel", {
-		Name = UUID.Static("CardTitle"),
-		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.fromOffset(62, 18),
-		Size = UDim2.new(1, -70, 0, 15),
+	rememberTile(self, historyTile, historyGlyph)
+
+	local historyTitle = new("TextLabel", {
+		Name = UUID.Static("HistoryTitle"),
+		Position = UDim2.fromOffset(56, 12),
+		Size = UDim2.new(1, -(56 + 96), 0, 14),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
-		Text = "Information",
-		TextSize = 13,
+		Text = "Key history",
+		TextSize = 12,
 		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
-		Parent = infoCard,
+		Parent = historyCard,
 	})
-	local infoSub = new("TextLabel", {
-		Name = UUID.Static("CardSub"),
-		AnchorPoint = Vector2.new(0, 0),
-		Position = UDim2.fromOffset(62, 40),
-		Size = UDim2.new(1, -70, 0, 13),
+	local historySub = new("TextLabel", {
+		Name = UUID.Static("HistorySub"),
+		Position = UDim2.fromOffset(56, 29),
+		Size = UDim2.new(1, -(56 + 96), 0, 13),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = "Tap to view",
-		TextSize = 11,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		Text = "",
+		TextSize = 10,
+		TextColor3 = secondary,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
-		Parent = infoCard,
+		Parent = historyCard,
 	})
-	local statsExpanded = false
-	infoCard.MouseButton1Click:Connect(function()
-		statsExpanded = not statsExpanded
-		if statsExpanded then
-			local record = self._record or {}
-			local last = record.Last and (record.Last .. " " .. agoText(record.LastAt)) or "no checks yet"
-			infoSub.Text =
-				string.format("%d valid · %d rejected · last: %s", record.Valid or 0, record.Rejected or 0, last)
-			infoTitle.Text = Locale.resolve("Key history")
-		else
-			infoTitle.Text = Locale.resolve("Information")
-			infoSub.Text = Locale.resolve("Tap to view")
-		end
+
+	local clearSaved = new("TextButton", {
+		Name = UUID.Static("ClearSaved"),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(78, 26),
+		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		FontFace = Constants.Font(Enum.FontWeight.Medium),
+		Text = "Clear",
+		TextSize = 10,
+		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Visible = false,
+		ZIndex = 4,
+		Parent = historyCard,
+	})
+	new("UICorner", { CornerRadius = UDim.new(0, 8), Parent = clearSaved })
+	local clearStroke = new("UIStroke", {
+		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
+		Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = clearSaved,
+	})
+	buttonMotion(clearSaved)
+	clearSaved.MouseButton1Click:Connect(function()
+		self:_clearSavedKeys()
 	end)
-	self._infoTitle = infoTitle
-	self._infoSub = infoSub
+	self._historyCard = historyCard
+	self._historyStroke = historyStroke
+	self._historyTitle = historyTitle
+	self._historySub = historySub
+	self._clearSaved = clearSaved
+	self._clearSavedStroke = clearStroke
 
 	-- Toasts stack bottom-centre, as in the window.
-
 	local notifHolder = new("Frame", {
 		Name = UUID.Static("Notifications"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1474,8 +1660,101 @@ local function buildKeyPhase(self)
 	self._notifHolder = notifHolder
 
 	self._keyFadeTargets = captureFade(body)
+	self:_rebuildSavedKeys()
+	self:_updateHistory()
 end
 
+-- Re-derives every derived colour on the key phase after a live theme switch.
+local function restampKeyPhase(self, theme)
+	local base = cardBase(theme)
+	local accent = theme.AccentColor or Color3.fromRGB(108, 140, 255)
+	local secondary = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+	local primaryText = theme.PrimaryTextColor or Color3.new(1, 1, 1)
+
+	if self._field then
+		self._field.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		self._field.BackgroundTransparency = theme.InputBackgroundTransparency or 0.9
+		self._field.TextColor3 = primaryText
+		self._field.PlaceholderColor3 = secondary
+	end
+	if self._fieldStroke then
+		self._fieldStroke.Color = theme.StrokeColor or Color3.fromRGB(80, 80, 80)
+	end
+	if self._fieldGlow then
+		self._fieldGlow.Color = accent
+	end
+	if self._keyIcon then
+		self._keyIcon.ImageColor3 = accent
+	end
+	if self._paste then
+		self._paste.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+	end
+	if self._pasteStroke then
+		self._pasteStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	end
+	if self._pasteIcon then
+		self._pasteIcon.ImageColor3 = accent
+	end
+	if self._continue then
+		self._continue.BackgroundColor3 = accent
+	end
+	if self._getKey then
+		self._getKey.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		self._getKey.TextColor3 = primaryText
+	end
+	if self._getKeyStroke then
+		self._getKeyStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	end
+	if self._getKeyIcon then
+		self._getKeyIcon.ImageColor3 = accent
+	end
+	if self._dcCard then
+		self._dcCard.BackgroundColor3 = base
+	end
+	if self._dcStroke then
+		self._dcStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	end
+	if self._dcTitle then
+		self._dcTitle.TextColor3 = primaryText
+	end
+	if self._dcSub then
+		self._dcSub.TextColor3 = secondary
+	end
+	if self._dcStats then
+		self._dcStats.TextColor3 = secondary
+	end
+	if self._dcRefresh then
+		self._dcRefresh.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+	end
+	if self._dcRefreshStroke then
+		self._dcRefreshStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	end
+	if self._dcRefreshIcon then
+		self._dcRefreshIcon.ImageColor3 = accent
+	end
+	if self._historyCard then
+		self._historyCard.BackgroundColor3 = base
+	end
+	if self._historyStroke then
+		self._historyStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	end
+	if self._historyTitle then
+		self._historyTitle.TextColor3 = primaryText
+	end
+	if self._historySub then
+		self._historySub.TextColor3 = secondary
+	end
+	if self._clearSaved then
+		self._clearSaved.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		self._clearSaved.TextColor3 = primaryText
+	end
+	if self._clearSavedStroke then
+		self._clearSavedStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	end
+
+	restampTiles(self, theme)
+	self:_rebuildSavedKeys()
+end
 local function buildSuccess(self)
 	local theme = self._theme
 
@@ -1623,6 +1902,15 @@ function KeyScreen:_enterLoading()
 	if not body then
 		return
 	end
+	-- The intro is over, so its halo and ring sweep must stop now.
+	if self._introHaloTween then
+		Tween.Cancel(self._introHaloTween)
+		self._introHaloTween = nil
+	end
+	if self._introSpin then
+		Tween.StopSpin(self._introComet)
+		self._introSpin = nil
+	end
 	body.Visible = true
 	body.GroupTransparency = 1
 	local blocks = {
@@ -1652,6 +1940,266 @@ function KeyScreen:_showKeyPhase()
 	Tween.Play(self._card, "Smooth", { Size = UDim2.fromOffset(CARD_WIDTH, KEY_HEIGHT) })
 	self:_phaseOut(self._loadingBody)
 	self:_phaseIn(self._keyBody, self._keyFadeTargets)
+	self:_updateHistory()
+	self:_startDiscordPolling()
+end
+
+-- Fills the field from the executor clipboard when one is exposed.
+function KeyScreen:_pasteKey()
+	if not self._field or not self._card then
+		return
+	end
+	if type(getclipboard) ~= "function" then
+		Notification.new(self._notifHolder, {
+			Type = "Alert",
+			Title = "Clipboard unavailable",
+			Description = "Your executor doesn't expose the clipboard.",
+			Duration = 4,
+		}, self._theme):Show()
+		return
+	end
+	local ok, value = pcall(getclipboard)
+	local text = ok and type(value) == "string" and value:match("^%s*(.-)%s*$") or ""
+	if text == "" then
+		Notification.new(self._notifHolder, {
+			Type = "Alert",
+			Title = "Clipboard empty",
+			Description = "Copy a key first, then paste it here.",
+			Duration = 4,
+		}, self._theme):Show()
+		return
+	end
+	self._field.Text = text
+	self._field.CursorPosition = #text + 1
+end
+
+-- Saved keys render as chips; rebuilding also restamps them after a theme swap.
+function KeyScreen:_rebuildSavedKeys()
+	local holder = self._savedHolder
+	if not holder then
+		return
+	end
+	for _, chip in ipairs(self._savedChips or {}) do
+		chip:Destroy()
+	end
+	self._savedChips = {}
+
+	local theme = self._theme
+	local secondary = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+	local keys = KeyServices.GetSavedKeys(self._record)
+	if #keys == 0 then
+		local hint = new("TextLabel", {
+			Name = UUID.Static("SavedHint"),
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			FontFace = Constants.Font(Enum.FontWeight.Medium),
+			Text = "Keys you check are saved here",
+			TextSize = 10,
+			TextColor3 = secondary,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 3,
+			Parent = holder,
+		})
+		self._savedChips[1] = hint
+		return
+	end
+
+	for _, key in ipairs(keys) do
+		local chip = new("TextButton", {
+			Name = UUID.Static("SavedKey"),
+			Size = UDim2.fromOffset(chipWidth(key), 24),
+			BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			FontFace = Constants.Font(Enum.FontWeight.Medium),
+			Text = key,
+			TextSize = 10,
+			TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 3,
+			Parent = holder,
+		})
+		new("UICorner", { CornerRadius = UDim.new(0, 7), Parent = chip })
+		local chipStroke = new("UIStroke", {
+			Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
+			Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Parent = chip,
+		})
+		local chipPad = new("UIPadding", { Parent = chip })
+		chipPad.PaddingLeft = UDim.new(0, 9)
+		chipPad.PaddingRight = UDim.new(0, 22)
+		buttonMotion(chip)
+		chip.MouseButton1Click:Connect(function()
+			if self._field then
+				self._field.Text = key
+				self._field.CursorPosition = #key + 1
+			end
+		end)
+
+		local remove = new("TextButton", {
+			Name = UUID.Static("ForgetKey"),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -4, 0.5, 0),
+			Size = UDim2.fromOffset(16, 16),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Text = "",
+			ZIndex = 4,
+			Parent = chip,
+		})
+		local removeIcon = new("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(9, 9),
+			BackgroundTransparency = 1,
+			Image = Icons["x"] or Icons["circle-x"],
+			ImageColor3 = secondary,
+			ImageTransparency = 0.3,
+			ZIndex = 4,
+			Parent = remove,
+		})
+		remove.MouseEnter:Connect(function()
+			Tween.Play(removeIcon, "Fast", { ImageTransparency = 0 })
+		end)
+		remove.MouseLeave:Connect(function()
+			Tween.Play(removeIcon, "Fast", { ImageTransparency = 0.3 })
+		end)
+		remove.MouseButton1Click:Connect(function()
+			KeyServices.RemoveSavedKey(self._record, key)
+			KeyServices.SaveRecord(self._record)
+			self:_rebuildSavedKeys()
+			self:_updateHistory()
+			Notification.new(self._notifHolder, {
+				Type = "Variable",
+				Title = "Saved key removed",
+				Description = "That key won't be offered again.",
+				Duration = 3,
+			}, self._theme):Show()
+		end)
+
+		-- Keep the stroke variable referenced so the loop owns its instance.
+		chipStroke:SetAttribute(UUID.Static("SavedKeyChip"), true)
+		self._savedChips[#self._savedChips + 1] = chip
+	end
+end
+
+function KeyScreen:_updateHistory()
+	if not self._historySub then
+		return
+	end
+	local record = self._record or {}
+	local valid = tonumber(record.Valid) or 0
+	local rejected = tonumber(record.Rejected) or 0
+	local last = record.Last and (tostring(record.Last) .. " " .. agoText(record.LastAt)) or "never"
+	self._historySub.Text = string.format("%d valid · %d rejected · last: %s", valid, rejected, last)
+
+	-- Any pending confirm is stale once the counts or key list change.
+	self._clearToken = (self._clearToken or 0) + 1
+	self._clearSavedConfirm = nil
+	if self._clearSaved then
+		self._clearSaved.Text = Locale.resolve("Clear")
+		self._clearSaved.Visible = #KeyServices.GetSavedKeys(record) > 0
+	end
+end
+
+-- Two-step clear so a stray click cannot wipe saved keys.
+function KeyScreen:_clearSavedKeys()
+	if not self._clearSaved then
+		return
+	end
+	if not self._clearSavedConfirm then
+		self._clearSavedConfirm = true
+		self._clearSaved.Text = Locale.resolve("Confirm?")
+		self._clearToken = (self._clearToken or 0) + 1
+		local token = self._clearToken
+		task.delay(2.5, function()
+			if self._clearSaved and self._clearToken == token and self._clearSavedConfirm then
+				self._clearSavedConfirm = nil
+				self._clearSaved.Text = Locale.resolve("Clear")
+			end
+		end)
+		return
+	end
+	self._clearSavedConfirm = nil
+	self._record = KeyServices.ClearSavedKeys(self._record)
+	KeyServices.SaveRecord(self._record)
+	self:_rebuildSavedKeys()
+	self:_updateHistory()
+	Notification.new(self._notifHolder, {
+		Type = "Variable",
+		Title = "Saved keys cleared",
+		Description = "Stored keys were removed from this device.",
+		Duration = 4,
+	}, self._theme):Show()
+end
+
+-- Discord widget stats: fetched off-thread, refreshed while the phase is visible.
+function KeyScreen:_refreshDiscord(manual)
+	if self._discordBusy or not self._dcCard or not self._discordGuildId then
+		return
+	end
+	self._discordBusy = true
+	self._discordVersion = (self._discordVersion or 0) + 1
+	local version = self._discordVersion
+	if manual and self._dcRefreshIcon then
+		self._dcSpin = Tween.StartSpin(self._dcRefreshIcon, { Rotation = 360 }, "SpinBurst")
+	end
+	task.spawn(function()
+		local stats = KeyServices.FetchDiscordStats(self._discordGuildId)
+		if version ~= self._discordVersion then
+			return
+		end
+		self._discordBusy = nil
+		if self._dcSpin then
+			Tween.StopSpin(self._dcRefreshIcon)
+			self._dcSpin = nil
+			if self._dcRefreshIcon then
+				self._dcRefreshIcon.Rotation = 0
+			end
+		end
+		if not self._dcCard or not self._dcStats then
+			return
+		end
+		if stats then
+			self._discordStats = stats
+			if stats.Name and self._dcTitle then
+				self._dcTitle.Text = stats.Name
+			end
+			if stats.Invite then
+				self._discordLink = stats.Invite
+			end
+			local parts = {}
+			if stats.Online ~= nil then
+				parts[#parts + 1] = formatCount(stats.Online) .. " online"
+			end
+			if stats.Members ~= nil then
+				parts[#parts + 1] = formatCount(stats.Members) .. " members"
+			end
+			local body = #parts > 0 and table.concat(parts, " · ") or "Community"
+			self._dcStats.Text = '<font color="' .. tostring(self._dcSuccessHex) .. '">●</font> ' .. body
+		else
+			self._dcStats.Text = "Stats unavailable"
+		end
+	end)
+end
+
+function KeyScreen:_startDiscordPolling()
+	if self._discordPolling or not self._discordGuildId then
+		return
+	end
+	self._discordPolling = true
+	task.spawn(function()
+		while self._dcCard and self._keyBody and self._keyBody.Visible do
+			self:_refreshDiscord()
+			task.wait(60)
+		end
+		self._discordPolling = nil
+	end)
 end
 
 function KeyScreen:_showSuccess(message)
@@ -1672,8 +2220,9 @@ function KeyScreen:_submitKey()
 	if self._checking or not self._card then
 		return
 	end
-	local key = self._field.Text
-	if key == nil or key:match("^%s*(.-)%s*$") == "" then
+	local raw = self._field.Text
+	local key = raw and raw:match("^%s*(.-)%s*$") or ""
+	if key == "" then
 		Notification.new(self._notifHolder, {
 			Type = "Alert",
 			Title = "Empty key",
@@ -1686,28 +2235,33 @@ function KeyScreen:_submitKey()
 	self._checking = true
 	self._continue.Text = "..."
 	self._continue.TextTransparency = 0.4
+	self._field.TextEditable = false
 
 	task.spawn(function()
 		local valid, reason = self._validator:CheckKey(key)
 		self._checking = nil
-		self._continue.Text = Locale.resolve("Continue")
-		self._continue.TextTransparency = 0
 		if not self._card then
 			return
 		end
+		self._continue.Text = Locale.resolve("Continue")
+		self._continue.TextTransparency = 0
+		self._field.TextEditable = true
 
 		if valid then
-			self._record.Valid = (self._record.Valid or 0) + 1
+			self._record.Valid = (tonumber(self._record.Valid) or 0) + 1
 			self._record.Last = "valid"
 			self._record.LastAt = os.time()
 			self._record.Key = key
+			KeyServices.AddSavedKey(self._record, key)
 			KeyServices.SaveRecord(self._record)
+			self:_updateHistory()
 			self:_finish("Key accepted")
 		else
-			self._record.Rejected = (self._record.Rejected or 0) + 1
+			self._record.Rejected = (tonumber(self._record.Rejected) or 0) + 1
 			self._record.Last = "rejected"
 			self._record.LastAt = os.time()
 			KeyServices.SaveRecord(self._record)
+			self:_updateHistory()
 			Notification.new(self._notifHolder, {
 				Type = "Error",
 				Title = "Key rejected",
@@ -1768,11 +2322,22 @@ function KeyScreen:_destroy()
 		self._introSpin = nil
 		self._introComet = nil
 	end
+	if self._introHaloTween then
+		Tween.Cancel(self._introHaloTween)
+		self._introHaloTween = nil
+	end
 	if self._sheenSpin then
 		Tween.StopSpin(self._sheenGradient)
 		self._sheenSpin = nil
 		self._sheenGradient = nil
 	end
+	if self._dcSpin then
+		Tween.StopSpin(self._dcRefreshIcon)
+		self._dcSpin = nil
+	end
+	-- Invalidate any in-flight Discord request so it cannot touch the destroyed card.
+	self._discordVersion = (self._discordVersion or 0) + 1
+	self._discordBusy = nil
 	if self._dragConn then
 		self._dragConn:Disconnect()
 		self._dragConn = nil
@@ -1897,20 +2462,34 @@ function KeyScreen.Run(keyConfig, opts)
 		self._discordLink = discordConfig
 	elseif type(discordConfig) == "table" then
 		self._discordLink = discordConfig.Link
-		self._discordGuildId = discordConfig.Id
+		local guildId = discordConfig.Id
+		if guildId ~= nil and tostring(guildId) ~= "" then
+			self._discordGuildId = tostring(guildId)
+		end
 	end
 
 	local function savedKeyStep(report)
-		if keyConfig.SaveKey ~= true or type(self._record.Key) ~= "string" or self._record.Key == "" then
+		local record = self._record
+		local saved = type(record.Key) == "string" and record.Key:match("^%s*(.-)%s*$") or ""
+		if saved == "" then
+			-- Legacy records may only carry the Keys list; the first entry is newest.
+			saved = KeyServices.GetSavedKeys(record)[1] or ""
+		end
+		if keyConfig.SaveKey ~= true or saved == "" then
 			self._savedValid = nil
 			report(1)
 			return
 		end
-		local valid = self._validator:CheckKey(self._record.Key)
+		local valid = self._validator:CheckKey(saved)
 		self._savedValid = valid
-		if not valid then
-			self._record.Key = nil
-			KeyServices.SaveRecord(self._record)
+		if valid then
+			KeyServices.AddSavedKey(record, saved)
+			record.Key = saved
+			KeyServices.SaveRecord(record)
+		else
+			KeyServices.RemoveSavedKey(record, saved)
+			record.Key = nil
+			KeyServices.SaveRecord(record)
 		end
 		report(1)
 	end
@@ -2004,7 +2583,8 @@ function KeyScreen.Run(keyConfig, opts)
 		for _, gradient in ipairs(self._cardGradients or {}) do
 			stampCardGradient(gradient, theme)
 		end
-		restampTiles(self, theme)
+		-- Key phase colours are derived too; this also rebuilds saved-key chips.
+		restampKeyPhase(self, theme)
 		self._aurora:SetTheme(theme)
 		-- Loading phase: status row, step tiles, rail and chip all derive.
 		if self._statusTitle then
@@ -2056,21 +2636,6 @@ function KeyScreen.Run(keyConfig, opts)
 
 	Sound.Play("KeySystemOpen")
 	self:_fadeCard(0, FADE_IN)
-
-	if self._discordGuildId then
-		task.spawn(function()
-			local stats = KeyServices.FetchDiscordStats(self._discordGuildId)
-			if stats and self._dcSub then
-				local online = formatCount(stats.Online)
-				local members = formatCount(stats.Members)
-				if online and members then
-					self._dcSub.Text = string.format("%s online · %s members", online, members)
-				elseif online then
-					self._dcSub.Text = string.format("%s online", online)
-				end
-			end
-		end)
-	end
 
 	task.wait(INTRO_HOLD)
 	if not self._card then

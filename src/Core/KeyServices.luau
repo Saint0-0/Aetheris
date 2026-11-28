@@ -12,6 +12,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local SettingsStore = require("./Settings/SettingsStore")
 
 local KeyServices = {}
 
@@ -204,6 +205,34 @@ local PB_RATE_LIMIT = "you are being rate limited, please wait a moment and try 
 local PB_BAD_STATUS = "the key server returned a bad response, please try again later."
 local PB_LINK_CACHE_TIME = 600
 
+-- The working host is shared by every service instance and persisted, so a
+-- later session skips the three-host probe at startup.
+local cachedHost = nil
+
+local function rememberedHost()
+	if cachedHost then
+		return cachedHost
+	end
+	local saved = SettingsStore.Get("PlatoboostHost")
+	if type(saved) == "string" and saved:match("^https://") then
+		cachedHost = saved
+	end
+	return cachedHost
+end
+
+local function rememberHost(host)
+	if type(host) ~= "string" or host == "" then
+		return
+	end
+	cachedHost = host
+	SettingsStore.Set("PlatoboostHost", host)
+end
+
+local function forgetHost()
+	cachedHost = nil
+	SettingsStore.Set("PlatoboostHost", nil)
+end
+
 local function generateNonce()
 	local chars = table.create(16)
 	for i = 1, 16 do
@@ -230,18 +259,30 @@ function Platoboost:_host()
 	if self.host then
 		return self.host
 	end
+	local remembered = rememberedHost()
+	if remembered then
+		self.host = remembered
+		return self.host
+	end
 	local req = getRequestFunction()
 	if req then
 		for _, host in ipairs(PB_HOSTS) do
 			local ok, res = pcall(req, { Url = host .. "/public/connectivity", Method = "GET" })
 			if ok and type(res) == "table" and (res.StatusCode == 200 or res.StatusCode == 429) then
 				self.host = host
+				rememberHost(host)
 				return self.host
 			end
 		end
 	end
 	self.host = PB_HOSTS[1]
 	return self.host
+end
+
+-- A dead cached host falls back to a fresh probe on the next request.
+function Platoboost:_resetHost()
+	self.host = nil
+	forgetHost()
 end
 
 function Platoboost:_identifier()
@@ -289,6 +330,7 @@ function Platoboost:_verify(key)
 
 	local res, err = self:_send({ Url = url, Method = "GET" })
 	if not res then
+		self:_resetHost()
 		return false, err
 	end
 	if res.StatusCode == 429 then
@@ -335,6 +377,7 @@ function Platoboost:_redeem(key)
 		Headers = PB_JSON_HEADERS,
 	})
 	if not res then
+		self:_resetHost()
 		return false, err
 	end
 	if res.StatusCode == 429 then
@@ -414,6 +457,7 @@ function Platoboost:GetKeyLink()
 		Headers = PB_JSON_HEADERS,
 	})
 	if not res then
+		self:_resetHost()
 		return nil, err
 	end
 	if res.StatusCode == 429 then
@@ -783,6 +827,75 @@ function KeyServices.ClearRecord()
 	end
 end
 
+-- Newest first, trimmed, de-duplicated. Legacy records stored one key in
+-- record.Key, so that value seeds the list when record.Keys is absent.
+local MAX_SAVED_KEYS = 8
+
+function KeyServices.GetSavedKeys(record)
+	local out, seen = {}, {}
+	local function push(value)
+		if type(value) ~= "string" then
+			return
+		end
+		local key = trimKey(value)
+		if key == "" or seen[key] then
+			return
+		end
+		seen[key] = true
+		out[#out + 1] = key
+	end
+	if type(record) == "table" then
+		if type(record.Keys) == "table" then
+			for _, key in ipairs(record.Keys) do
+				push(key)
+			end
+		end
+		push(record.Key)
+	end
+	return out
+end
+
+-- Moves the key to the front and drops any duplicate, so re-entering an
+-- existing key never grows the list. Mutates and returns the record.
+function KeyServices.AddSavedKey(record, key)
+	record = type(record) == "table" and record or {}
+	key = trimKey(key or "")
+	if key == "" then
+		return record
+	end
+	local list = { key }
+	for _, existing in ipairs(KeyServices.GetSavedKeys(record)) do
+		if existing ~= key and #list < MAX_SAVED_KEYS then
+			list[#list + 1] = existing
+		end
+	end
+	record.Keys = list
+	return record
+end
+
+function KeyServices.RemoveSavedKey(record, key)
+	record = type(record) == "table" and record or {}
+	key = trimKey(key or "")
+	local list = {}
+	for _, existing in ipairs(KeyServices.GetSavedKeys(record)) do
+		if existing ~= key then
+			list[#list + 1] = existing
+		end
+	end
+	record.Keys = list
+	if trimKey(record.Key or "") == key then
+		record.Key = nil
+	end
+	return record
+end
+
+function KeyServices.ClearSavedKeys(record)
+	record = type(record) == "table" and record or {}
+	record.Keys = {}
+	record.Key = nil
+	return record
+end
+
 function KeyServices.CopyToClipboard(text)
 	if type(setclipboard) == "function" then
 		return pcall(setclipboard, text)
@@ -813,6 +926,8 @@ function KeyServices.FetchDiscordStats(guildId)
 	return {
 		Online = tonumber(data.presence_count) or tonumber(data.approximate_presence_count),
 		Members = members or tonumber(data.approximate_member_count),
+		Name = type(data.name) == "string" and data.name ~= "" and data.name or nil,
+		Invite = type(data.instant_invite) == "string" and data.instant_invite ~= "" and data.instant_invite or nil,
 		Icon = type(data.icon) == "string"
 				and ("https://cdn.discordapp.com/icons/" .. tostring(guildId) .. "/" .. data.icon .. ".png")
 			or nil,
