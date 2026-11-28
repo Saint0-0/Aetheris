@@ -50,7 +50,7 @@ Two shared rules hold everywhere:
 One theme table drives the whole window. Changing it repaints every component with a colour fade instead of a rebuild.
 
 ```lua
-window:SetTheme("Gruvbox")
+window:SetTheme("Riptide")
 ```
 
 Custom themes merge over `Base`, so you only define the keys you want to change. See [Theming](theming.md).

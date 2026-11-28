@@ -5,7 +5,7 @@ The window is the frame everything else lives in: title bar, sidebar, tabs, the 
 ```lua
 local window = Aetheris:CreateWindow({
 	Title = "My Script",
-	Theme = "Umbral",
+	Theme = "Basalt",
 	MinimizeKey = "LeftControl",
 })
 ```

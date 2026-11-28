@@ -113,9 +113,9 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		trackColorBinding:SetKey(onKey)
 		strokeColorBinding:SetKey(onKey)
 		local targetPos = state and onPos or offPos
-		local targetBgTransparency = state and 0 or 1
-		local targetStrokeTransparency = state and 0 or 0.7
-		local targetTrackTransparency = state and 0 or 0.9
+		local targetBgTransparency = state and 0 or 0.55
+		local targetStrokeTransparency = state and 0 or 0.25
+		local targetTrackTransparency = state and 0 or 0.7
 		local targetLabelTransparency = state and 0.1 or 0.45
 		-- The state apply changes the stroke, so keep the PageFade base in sync.
 		stroke:SetAttribute(UUID.Static("PageFadeBase"), targetStrokeTransparency)

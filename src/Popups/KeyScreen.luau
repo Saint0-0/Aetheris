@@ -25,6 +25,7 @@ local Odometer = require("../Utils/Odometer")
 local Security = require("../Utils/Security")
 local ThemeManager = require("../Themes/ThemeManager")
 local ThemeDefinitions = require("../Themes/ThemeDefinitions")
+local WallpaperManager = require("../Utils/WallpaperManager")
 local KeyServices = require("../Core/KeyServices")
 local SettingsStore = require("../Core/Settings/SettingsStore")
 local Notification = require("./Notification")
@@ -2547,6 +2548,13 @@ function KeyScreen.Run(keyConfig, opts)
 				-- Warming wallpapers here keeps the Themes tab from hitching.
 				for _, def in pairs(ThemeDefinitions) do
 					local wallpaper = def.Wallpaper
+					if type(wallpaper) == "string" and not seen[wallpaper] then
+						seen[wallpaper] = true
+						table.insert(list, wallpaper)
+					end
+				end
+				-- Native themes resolve by name; their Studio fallbacks still warm here.
+				for _, wallpaper in pairs(WallpaperManager.FallbackRegistry) do
 					if type(wallpaper) == "string" and not seen[wallpaper] then
 						seen[wallpaper] = true
 						table.insert(list, wallpaper)

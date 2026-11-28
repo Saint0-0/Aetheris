@@ -18,7 +18,7 @@ local ThemeManager = {}
 -- Must be a number before ApplyTheme runs; TweenInfo.new rejects a nil time.
 ThemeManager.ColorFadeTime = 0.6
 
-ThemeManager.DefaultTheme = "Umbral"
+ThemeManager.DefaultTheme = "Basalt"
 
 ThemeManager._components = setmetatable({}, { __mode = "k" })
 
@@ -515,8 +515,16 @@ function ThemeManager.GetTheme(themeInput)
 
 	local theme = {}
 	for k, v in pairs(ThemeDefinitions.Base) do
-		theme[k] = themeTable[k] ~= nil and themeTable[k] or v
+		-- `false` is a real value (notably WallpaperEnabled), so only nil falls back.
+		local value = themeTable[k]
+		if value ~= nil then
+			theme[k] = value
+		else
+			theme[k] = v
+		end
 	end
+	-- Named themes key their wallpaper by name; custom tables may carry their own.
+	theme.Name = themeTable.Name or key or "Base"
 
 	if key then
 		themeMemo[key] = theme

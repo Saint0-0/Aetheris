@@ -17,7 +17,7 @@ In Studio, drop the `Aetheris.rbxm` model into `ReplicatedStorage` instead and u
 ```lua
 local window = Aetheris:CreateWindow({
 	Title = "My Script",
-	Theme = "Umbral",
+	Theme = "Basalt",
 	MinimizeKey = "LeftControl",
 })
 
@@ -53,7 +53,7 @@ section:Button({
 
 - Icons are a table of asset ids: `Aetheris.Icons.home`, `Aetheris.Icons.sliders-horizontal`, and so on. Pass a raw `rbxassetid://` string if you want your own.
 - Sections take `Side = "Left"` (default) or `Side = "Right"` to fill two columns.
-- `window:SetTheme("Gruvbox")` repaints everything live, mid-session.
+- `window:SetTheme("Dahlia")` repaints everything live, mid-session.
 - `window:Toast({ Title = "Ready" })` shows a small self-dismissing message.
 
 From here, [Core Concepts](core-concepts.md) explains how the window, tabs and sections fit together, and [Components](components.md) covers every row you can add.

@@ -24,7 +24,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | Key | Type | Description |
 | --- | --- | --- |
 | `Title` | string | Window title, also used to name the close prompt. |
-| `Theme` | string | Theme name, defaults to `Umbral`. A theme saved by the user wins over this. |
+| `Theme` | string | Theme name, defaults to `Basalt`. A theme saved by the user wins over this. |
 | `AnimationStyle` | string | `"Smooth"` (default) or `"Snappy"`, chooses the minimize preset and the close fade. |
 | `DragStyle` | string | `"Smooth"` or `"Instant"` (default), how the window follows the mouse. |
 | `MinimizeKey` | string | Key that minimizes the window. A single letter is uppercased, anything else must match `Enum.KeyCode.Name`. Defaults to `"M"`. |

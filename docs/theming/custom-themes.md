@@ -30,7 +30,8 @@ Tables work anywhere a name does: `CreateWindow({ Theme = ... })`, `window:SetTh
 | `StrokeColor` / `StrokeTransparency` | Borders around the frame and inputs. |
 | `PrimaryTextColor` / `SecondaryTextColor` | Main text and dimmer text. |
 | `PopupBackgroundColor`, `PopupTextColor` | Popups, dialogs and tooltips. |
-| `Wallpaper` | An image id used as a background wash where enabled. |
+| `Wallpaper` | An image id, file name or URL. Leave it `nil` to resolve by theme name. |
+| `WallpaperEnabled` | Set `false` to hide the wallpaper without changing the palette. |
 
 The full list lives in `ThemeDefinitions.Base` — every key there is a key you can set. Notification surfaces and section cards are derived from the colours you provide, so most themes need only a dozen or so keys.
 
@@ -39,7 +40,7 @@ The full list lives in `ThemeDefinitions.Base` — every key there is a key you 
 `Aetheris.ThemeDefinitions` is exposed, so you can start from one and tweak:
 
 ```lua
-local mine = table.clone(Aetheris.ThemeDefinitions.Umbral)
+local mine = table.clone(Aetheris.ThemeDefinitions.Basalt)
 mine.AccentColor = Color3.fromRGB(255, 120, 90)
 
 window:SetTheme(mine)

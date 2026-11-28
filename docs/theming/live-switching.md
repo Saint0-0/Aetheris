@@ -14,7 +14,7 @@ What happens on a switch:
 Components hold their on/off state across a switch — a toggle that was on stays on and keeps its "on" colour under the new theme.
 
 ```lua
-window:SetTheme("Ember")
+window:SetTheme("Kiln")
 
 -- or a custom table, same call
 window:SetTheme(myThemeTable)

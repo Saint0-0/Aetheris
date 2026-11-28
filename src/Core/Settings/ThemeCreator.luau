@@ -185,7 +185,7 @@ function ThemeCreator.Build(window, tab)
 		end,
 	})
 
-	local presetChoices = { "Base", "Umbral", "Ember", "Vesper", "Canopy", "Solace", "Gruvbox", "Void" }
+	local presetChoices = { "Base", "Basalt", "Carmine", "Kiln", "Murex", "Malachite", "Glacier", "Alabaster" }
 	local presetItems = {}
 	for _, pName in ipairs(presetChoices) do
 		table.insert(presetItems, { name = pName, value = pName })
@@ -273,7 +273,7 @@ function ThemeCreator.Build(window, tab)
 
 	wpInput = wpSection:TextInput({
 		Name = "Wallpaper Name or Asset ID",
-		Placeholder = "filename.png, Vesper, or rbxassetid://...",
+		Placeholder = "filename.png, Murex, or rbxassetid://...",
 		Default = draft.Wallpaper,
 		NoSave = true,
 		Callback = function(val)

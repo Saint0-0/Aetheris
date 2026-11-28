@@ -89,7 +89,7 @@ local window, windowError = Aetheris:CreateWindow({
 			AccentColor = Color3.fromRGB(149, 255, 188),
 		},
 	},
-	Theme = "Linen", -- any name from ThemeDefinitions ("Default" still aliases the launch theme)
+	Theme = "Alabaster", -- any name from ThemeDefinitions ("Default" still aliases the launch theme)
 	-- Shown in the changelog popup; the stored ChangelogVersion decides whether
 	-- the popup auto-opens (it stamps itself the first time it actually shows).
 	Version = "1.2.0",
@@ -1160,7 +1160,7 @@ end)
 themeSection:Dropdown({
 	Name = "Theme",
 	Items = themeItems,
-	Default = { window._themeName or "Umbral" },
+	Default = { window._themeName or "Basalt" },
 	MaxItemsChoosable = 1,
 	Placeholder = "Select theme...",
 	Callback = function(selected)
@@ -1661,8 +1661,8 @@ local function runBenchmark()
 	)
 
 	-- Theme changes restamp bindings; the table must not rebuild any rows.
-	local originalTheme = window._themeName or "Linen"
-	local otherTheme = if originalTheme == "Linen" then "Umbral" else "Linen"
+	local originalTheme = window._themeName or "Alabaster"
+	local otherTheme = if originalTheme == "Alabaster" then "Basalt" else "Alabaster"
 	before = benchStats()
 	local themeMs = benchElapsedMs(function()
 		window:SetTheme(otherTheme)

@@ -26,7 +26,7 @@ local Aetheris = loadstring(game:HttpGet("https://github.com/Saint0-0/Aetheris/r
 
 local window = Aetheris:CreateWindow({
 	Title = "My Script",
-	Theme = "Umbral",
+	Theme = "Basalt",
 	MinimizeKey = "LeftControl", -- press to minimize / restore
 })
 
@@ -57,7 +57,7 @@ window:Toast({ Title = "Ready", Description = "Everything loaded.", Duration = 4
 
 ## What's inside
 
-**Window** - tabs and sections with optional left/right columns, sidebar search that filters the active page, compact mode (sidebar collapses into a pill row), a minimize pill with per-tab buttons and tooltips, drag, resize, maximize, tag pills, sounds, and live theme switching with `window:SetTheme("Nocturne")`.
+**Window** - tabs and sections with optional left/right columns, sidebar search that filters the active page, compact mode (sidebar collapses into a pill row), a minimize pill with per-tab buttons and tooltips, drag, resize, maximize, tag pills, sounds, and live theme switching with `window:SetTheme("Dahlia")`.
 
 **Components** - Button, Toggle, Slider, Stepper, Keybind, TextInput, Dropdown, ColorPicker, RadioButton / RadioButtonGroup, Label, Paragraph, Divider, Status, ProgressBar, ValueReadout, LiveStat, Console, CodeView, Video, Viewport, Carousel, DataTable, Graph.
 

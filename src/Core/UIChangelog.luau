@@ -14,6 +14,30 @@ UIChangelog.Version = "1.9.0"
 
 UIChangelog.Entries = {
 	{
+		Title = "Thirty-theme overhaul",
+		Description = "The native roster is rebuilt around six neutrals, eleven vibrant darks, four warm darks, four transparency studies and five lights. Basalt is the new default, every theme has a fresh name and description, and the gallery follows the new groups.",
+		Icon = "palette",
+		Tint = "purple",
+	},
+	{
+		Title = "Silk-ribbon wallpapers",
+		Description = "Every theme ships a 2560x1440 silk wallpaper: a dark tinted ground, broad translucent ribbons, bright rim light and film grain. Names resolve local files and GitHub JPGs first, then a matching Studio fallback asset.",
+		Icon = "wallpaper",
+		Tint = "teal",
+	},
+	{
+		Title = "Tinted surfaces and visible toggles",
+		Description = "Component cards blend each theme's surface toward its accent instead of washing white, so dark themes keep their colour. Toggle-off now uses SecondaryColor with a visible track, thumb and stroke instead of disappearing into the card.",
+		Icon = "sliders-horizontal",
+		Tint = "blue",
+	},
+	{
+		Title = "Transparency studies",
+		Description = "Mist clears the content area, Haze clears the sidebar, Lucent clears both and Plinth stays fully opaque, giving each transparency style a dedicated theme to compare side by side.",
+		Icon = "layers",
+		Tint = "orange",
+	},
+	{
 		Title = "Data Table action capacity",
 		Description = "Rows now render four action buttons by default and up to eight with MaxActions; extra entries are dropped once with a warning that names the table. ActionWidth and MinColumnWidth keep buttons legible, and the popup body scrolls on both axes instead of crushing columns.",
 		Icon = "table",

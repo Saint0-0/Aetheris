@@ -9,7 +9,7 @@
 
 local Tween = require("../Utils/Tween")
 local Section = require("./Section")
-local FallbackImage = require("../Constants").FallbackImage
+local WallpaperManager = require("../Utils/WallpaperManager")
 local ThemeManager = require("../Themes/ThemeManager")
 local SearchFilter = require("./SearchFilter")
 local PageFade = require("../Utils/PageFade")
@@ -110,8 +110,14 @@ function TabGroup:Tab(Settings)
 	BackImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	BackImage.ImageTransparency = 1
 	BackImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	local imageId = theme.Wallpaper or FallbackImage
-	BackImage.Image = imageId
+	-- Native themes key their art by name; custom themes may set an explicit id.
+	local wallpaperKey = theme.Wallpaper or theme.Name or "Base"
+	BackImage:SetAttribute(UUID.Static("WallpaperKey"), wallpaperKey)
+	BackImage.Image = WallpaperManager.GetAsset(wallpaperKey, function(resolved)
+		if BackImage.Parent and BackImage:GetAttribute(UUID.Static("WallpaperKey")) == wallpaperKey then
+			BackImage.Image = resolved
+		end
+	end)
 	BackImage.Size = UDim2.fromScale(1, 1)
 	BackImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	BackImage.BackgroundTransparency = 1
@@ -532,7 +538,13 @@ function TabGroup:ApplyTheme(newTheme)
 			t._iconTransHandle:SetState((t == self.ActiveTab) and "Active" or "Inactive")
 		end
 		-- Wallpaper image and visibility are not color bindings, so they stay here.
-		t.BackImage.Image = theme.Wallpaper or FallbackImage
+		local wallpaperKey = theme.Wallpaper or theme.Name or "Base"
+		t.BackImage:SetAttribute(UUID.Static("WallpaperKey"), wallpaperKey)
+		t.BackImage.Image = WallpaperManager.GetAsset(wallpaperKey, function(resolved)
+			if t.BackImage.Parent and t.BackImage:GetAttribute(UUID.Static("WallpaperKey")) == wallpaperKey then
+				t.BackImage.Image = resolved
+			end
+		end)
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end
 	for _, child in ipairs(self.Window.TabList:GetChildren()) do
