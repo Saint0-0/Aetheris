@@ -37,7 +37,6 @@ local KeyScreen = {}
 KeyScreen.__index = KeyScreen
 
 local CARD_WIDTH = 460
-local LOADING_HEIGHT = 274
 local KEY_HEIGHT = 370
 local FADE_IN = 0.25
 local FADE_OUT = 0.2
@@ -48,6 +47,18 @@ local SUCCESS_HOLD = 1.3
 -- and the loader keeps running in the background.
 local PRELOAD_TIMEOUT = 1.5
 local HEADER_HEIGHT = 62
+-- Loading body geometry: the step list grows with the number of steps.
+local STEPS_ROW_H = 25
+local STEPS_PAD = 12
+local STEPS_TOP = 72
+local HINT_GAP = 8
+local HINT_H = 12
+local LOADING_BOTTOM_PAD = 12
+
+local function loadingCardHeight(stepCount)
+	local steps = STEPS_PAD + stepCount * STEPS_ROW_H
+	return HEADER_HEIGHT + STEPS_TOP + steps + HINT_GAP + HINT_H + LOADING_BOTTOM_PAD
+end
 local CONTENT_PAD = 18
 local HEADER_ROW_Y = HEADER_HEIGHT / 2 - 4
 local HEADER_CHIP = 24
@@ -75,6 +86,7 @@ local PRELOAD_IMAGES = {
 	Icons["check"],
 	Icons["x"],
 	Icons["image"],
+	Icons["wallpaper"],
 	Icons["volume-2"],
 	Icons["shield-check"],
 	Icons["key-round"],
@@ -283,6 +295,21 @@ local function restampTiles(self, theme)
 	end
 end
 
+-- The window is viewport-relative, so a fixed 460px card reads tiny beside it.
+-- Give the key screen a steady share of the screen instead, then let the UI
+-- Scale setting and the fit clamp fine-tune it.
+local function cardScaleFor(size, uiScale)
+	local x = size and size.X or 1200
+	local y = size and size.Y or 800
+	local compact = x < 1000
+	local widthShare = compact and 0.86 or 0.42
+	local heightShare = compact and 0.62 or 0.66
+	local raw = math.min(x * widthShare / CARD_WIDTH, y * heightShare / KEY_HEIGHT)
+	local base = math.min(raw, 1.8)
+	local fit = math.min((x - 32) / CARD_WIDTH, (y - 32) / KEY_HEIGHT)
+	return math.clamp(base * uiScale, 0.55, math.max(0.55, fit))
+end
+
 local function buildCard(self)
 	local theme = self._theme
 
@@ -305,21 +332,18 @@ local function buildCard(self)
 	end
 	self._gui = gui
 
-	local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-	local viewportX = viewport and viewport.X or 1200
-	local viewportY = viewport and viewport.Y or 800
-	-- Mirror the window's UI Scale so the key screen never reads smaller than
-	-- the shell it unlocks, while still fitting inside small viewports.
+	local camera = workspace.CurrentCamera
+	local viewport = camera and camera.ViewportSize
 	local uiScale = tonumber(SettingsStore.Get("UIScale")) or 1
-	local fitScale = math.min((viewportX - 32) / CARD_WIDTH, (viewportY - 32) / KEY_HEIGHT)
-	local maxScale = math.max(0.6, math.min(fitScale, 1.25))
-	local cardScale = math.clamp(uiScale, 0.6, maxScale)
+	local cardScale = cardScaleFor(viewport, uiScale)
+	local loadingHeight = loadingCardHeight(#self._steps)
+	self._loadingHeight = loadingHeight
 
 	local card = new("CanvasGroup", {
 		Name = UUID.Static("Card"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(CARD_WIDTH, LOADING_HEIGHT),
+		Size = UDim2.fromOffset(CARD_WIDTH, loadingHeight),
 		BackgroundColor3 = theme.WindowColor or Color3.fromRGB(15, 15, 16),
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
@@ -328,7 +352,16 @@ local function buildCard(self)
 	})
 	self._card = card
 
-	new("UIScale", { Scale = cardScale, Parent = card })
+	local cardScaleObject = new("UIScale", { Scale = cardScale, Parent = card })
+	self._cardScaleObject = cardScaleObject
+	-- Studio resizes the viewport constantly; keep the modal proportional.
+	if camera then
+		self._viewportConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			if card.Parent then
+				cardScaleObject.Scale = cardScaleFor(camera.ViewportSize, uiScale)
+			end
+		end)
+	end
 	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = card }) -- Shell radius.
 	-- Top-down static multiplier so the fill never reads flat.
 	new("UIGradient", {
@@ -899,10 +932,11 @@ local function buildLoading(self)
 	})
 
 	-- Step list: one tinted tile per task, filled as the run advances.
+	local stepsHeight = STEPS_PAD + #self._steps * STEPS_ROW_H
 	local stepsCard = new("Frame", {
 		Name = UUID.Static("Steps"),
-		Position = UDim2.fromOffset(CONTENT_PAD, 72),
-		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 112),
+		Position = UDim2.fromOffset(CONTENT_PAD, STEPS_TOP),
+		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, stepsHeight),
 		BackgroundColor3 = base,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
@@ -937,7 +971,7 @@ local function buildLoading(self)
 	for index, step in ipairs(self._steps) do
 		local row = new("Frame", {
 			Name = UUID.Static("StepRow"),
-			Size = UDim2.new(1, 0, 0, 25),
+			Size = UDim2.new(1, 0, 0, STEPS_ROW_H),
 			BackgroundTransparency = 1,
 			LayoutOrder = index,
 			Parent = stepsCard,
@@ -1007,8 +1041,8 @@ local function buildLoading(self)
 
 	new("TextLabel", {
 		Name = UUID.Static("LoadingHint"),
-		Position = UDim2.fromOffset(CONTENT_PAD, 192),
-		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 12),
+		Position = UDim2.fromOffset(CONTENT_PAD, STEPS_TOP + stepsHeight + HINT_GAP),
+		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, HINT_H),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = Locale.resolve("This only takes a moment."),
@@ -2380,6 +2414,10 @@ function KeyScreen:_destroy()
 		self._dragConn:Disconnect()
 		self._dragConn = nil
 	end
+	if self._viewportConn then
+		self._viewportConn:Disconnect()
+		self._viewportConn = nil
+	end
 	if self._aurora then
 		self._aurora:Destroy()
 		self._aurora = nil
@@ -2533,6 +2571,36 @@ function KeyScreen.Run(keyConfig, opts)
 	end
 
 	self._steps = {
+		{
+			Label = Locale.resolve("Preparing wallpapers"),
+			Icon = "wallpaper",
+			Weight = 2,
+			Run = function(report)
+				local names = {}
+				for name in pairs(ThemeDefinitions) do
+					if name ~= "Base" then
+						names[#names + 1] = name
+					end
+				end
+				table.sort(names)
+				local total = #names
+				if total == 0 then
+					report(1)
+					return
+				end
+				local done = 0
+				preloadWithDeadline(function(safeReport)
+					WallpaperManager.Prefetch(names, function(finished, count)
+						done = finished
+						safeReport(count > 0 and finished / count or 1)
+					end)
+					local deadline = os.clock() + PRELOAD_TIMEOUT
+					while done < total and os.clock() < deadline do
+						task.wait(0.05)
+					end
+				end, report)
+			end,
+		},
 		{
 			Label = Locale.resolve("Loading assets"),
 			Icon = "image",

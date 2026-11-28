@@ -26,6 +26,9 @@ local FALLBACK_WALLPAPERS = {
 	Flint = "rbxassetid://123969479560901",
 	Obsidian = "rbxassetid://74675854421559",
 	Marl = "rbxassetid://126475867393987",
+	Onyx = "rbxassetid://108134687422467",
+	Graphite = "rbxassetid://98569091830887",
+	Sable = "rbxassetid://88171125327716",
 	Abyss = "rbxassetid://108134687422467",
 	Riptide = "rbxassetid://135568871834704",
 	Lazuli = "rbxassetid://98569091830887",
@@ -37,10 +40,12 @@ local FALLBACK_WALLPAPERS = {
 	Malachite = "rbxassetid://116321051235221",
 	Lagoon = "rbxassetid://123969479560901",
 	Chartreuse = "rbxassetid://117265363863813",
+	Umbra = "rbxassetid://74675854421559",
 	Bordeaux = "rbxassetid://84448785488489",
 	Cognac = "rbxassetid://88171125327716",
 	Sienna = "rbxassetid://131979800493713",
 	Rosewood = "rbxassetid://107522899082679",
+	Cinder = "rbxassetid://88171125327716",
 	Mist = "rbxassetid://92445107726358",
 	Haze = "rbxassetid://114699504726298",
 	Lucent = "rbxassetid://78613064348772",
@@ -205,7 +210,8 @@ local function httpGet(url)
 	return nil
 end
 
-local REMOTE_EXTENSIONS = { "", ".png", ".jpg", ".jpeg" }
+-- Repository art is JPG, so try that first and avoid two guaranteed 404s.
+local REMOTE_EXTENSIONS = { ".jpg", ".png", ".jpeg", "" }
 
 local function downloadFromGitHub(name)
 	if not hasFileAPI or typeof(writefile) ~= "function" then
@@ -232,19 +238,55 @@ end
 local cache = {}
 local pending = {}
 
+-- Downloads are throttled so a cold Themes tab or the loading prefetch does not
+-- open one HTTP request per theme at once.
+local MAX_ACTIVE_DOWNLOADS = 3
+local downloadQueue = {}
+local activeDownloads = 0
+
 function WallpaperManager.ClearCache()
 	cache = {}
 end
 
+local function pumpDownloads()
+	while activeDownloads < MAX_ACTIVE_DOWNLOADS and #downloadQueue > 0 do
+		local job = table.remove(downloadQueue, 1)
+		activeDownloads += 1
+		task.spawn(function()
+			local downloadedPath = downloadFromGitHub(job.name)
+			local asset
+			if downloadedPath then
+				local ok, resolved = pcall(customAssetFn, downloadedPath)
+				if ok and resolved then
+					asset = resolved
+					cache[job.name] = resolved
+				end
+			end
+			if asset then
+				for _, fn in ipairs(job.callbacks) do
+					if type(fn) == "function" then
+						pcall(fn, asset)
+					end
+				end
+			end
+			pending[job.name] = nil
+			activeDownloads -= 1
+			pumpDownloads()
+		end)
+	end
+end
+
+-- Returns the best asset available now and whether that answer is final. A
+-- queued download reports false so callers can wait for the callback.
 local function assetFor(str, callback)
 	if cache[str] then
-		return cache[str]
+		return cache[str], true
 	end
 
 	local fallback = FALLBACK_WALLPAPERS[str] or Constants.FallbackImage
 
 	if not customAssetFn then
-		return fallback
+		return fallback, true
 	end
 
 	local localPath = findLocalFile(str)
@@ -252,36 +294,63 @@ local function assetFor(str, callback)
 		local ok, asset = pcall(customAssetFn, localPath)
 		if ok and asset then
 			cache[str] = asset
-			return asset
+			return asset, true
 		end
 	end
 
-	if hasFileAPI then
-		local entry = pending[str]
-		if entry then
+	if not hasFileAPI then
+		return fallback, true
+	end
+
+	local entry = pending[str]
+	if entry then
+		if type(callback) == "function" then
 			table.insert(entry.callbacks, callback)
-			return fallback
 		end
-		entry = { callbacks = { callback } }
-		pending[str] = entry
-		task.spawn(function()
-			local downloadedPath = downloadFromGitHub(str)
-			if downloadedPath then
-				local ok, asset = pcall(customAssetFn, downloadedPath)
-				if ok and asset then
-					cache[str] = asset
-					for _, fn in ipairs(entry.callbacks) do
-						if type(fn) == "function" then
-							pcall(fn, asset)
-						end
-					end
-				end
-			end
-			pending[str] = nil
-		end)
+		return fallback, false
 	end
+	entry = { callbacks = {} }
+	if type(callback) == "function" then
+		table.insert(entry.callbacks, callback)
+	end
+	pending[str] = entry
+	downloadQueue[#downloadQueue + 1] = { name = str, callbacks = entry.callbacks }
+	pumpDownloads()
 
-	return fallback
+	return fallback, false
+end
+
+-- Warms every named wallpaper and reports progress as each one resolves. Local
+-- and cached art counts immediately; downloads call back when they land.
+function WallpaperManager.Prefetch(names, onProgress)
+	local seen = {}
+	local queue = {}
+	for _, name in ipairs(names or {}) do
+		if type(name) == "string" and name ~= "" and not seen[name] then
+			seen[name] = true
+			queue[#queue + 1] = name
+		end
+	end
+	local total = #queue
+	if total == 0 then
+		if onProgress then
+			onProgress(1, 1)
+		end
+		return
+	end
+	local done = 0
+	local function advance()
+		done += 1
+		if onProgress then
+			onProgress(done, total)
+		end
+	end
+	for _, name in ipairs(queue) do
+		local _, resolved = assetFor(name, advance)
+		if resolved then
+			advance()
+		end
+	end
 end
 
 function WallpaperManager.GetAsset(wallpaperInput, callback)

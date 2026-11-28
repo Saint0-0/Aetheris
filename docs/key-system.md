@@ -62,10 +62,11 @@ Without a file API the record can't be stored, so the key is asked for every lau
 
 The loading phase does real work and reports it on the progress bar:
 
-1. **Loading assets** — preloads the icons, images and theme wallpapers the UI paints with, so opening the Themes tab later doesn't hitch.
-2. **Loading sounds** — preloads every UI sound.
-3. **Starting key services** — initialises each entry in `API`.
-4. **Checking saved key** — re-validates a stored key, if any.
+1. **Preparing wallpapers** — resolves each theme's silk art (local file, GitHub JPG, then fallback) and warms it before the gallery opens.
+2. **Loading assets** — preloads the icons, images and fallback wallpapers the UI paints with, so opening the Themes tab later doesn't hitch.
+3. **Loading sounds** — preloads every UI sound.
+4. **Starting key services** — initialises each entry in `API`.
+5. **Checking saved key** — re-validates a stored key, if any.
 
 The card shows the running step in a status row (step icon, title, step counter and a live percent chip), a thin progress rail with a moving highlight, and a task list whose rows fill in as each step finishes: a tinted tile and `Working`, then a check and `Done`. The list is built from the same steps, so it always matches what is actually running.
 
