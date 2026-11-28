@@ -59,9 +59,9 @@ window:Toast({ Title = "Ready", Description = "Everything loaded.", Duration = 4
 
 **Window** - tabs and sections with optional left/right columns, sidebar search that filters the active page, compact mode (sidebar collapses into a pill row), a minimize pill with per-tab buttons and tooltips, drag, resize, maximize, tag pills, sounds, and live theme switching with `window:SetTheme("Nocturne")`.
 
-**Components** - Button, Toggle, Slider, Stepper, Keybind, TextInput, Dropdown, ColorPicker, RadioButton / RadioButtonGroup, Label, Paragraph, Divider, Status, ProgressBar, ValueReadout, LiveStat, Console, CodeView, Video, Viewport.
+**Components** - Button, Toggle, Slider, Stepper, Keybind, TextInput, Dropdown, ColorPicker, RadioButton / RadioButtonGroup, Label, Paragraph, Divider, Status, ProgressBar, ValueReadout, LiveStat, Console, CodeView, Video, Viewport, Carousel, DataTable, Graph.
 
-**Notifications** - self-dismissing toasts via `window:Alert()` / `window:Error()` / `window:Toast()` (with action buttons), and modal confirm dialogs via `window:UINotification()`.
+**Notifications** - self-dismissing toasts via `window:Alert()` / `window:Error()` / `window:Toast()` (with action buttons), modal confirm dialogs via `window:UINotification()`, and anchored non-modal menus via `window:Popover()`.
 
 **Key system** - optional gate in `CreateWindow` with a loading screen. Supports static keys, Platoboost and panda auth, per-place key saving, and a Discord card with live member counts:
 
@@ -84,7 +84,7 @@ Setup, theming, the component API and examples all live in the docs:
 
 **[Aetheris documentation ->](https://saint-3.gitbook.io/aetheris)**
 
-A full component showcase ships in this repo: [`example/Aetheris_Test.client.luau`](example/Aetheris_Test.client.luau).
+A full component showcase ships in this repo: [`example/Aetheris_Test.client.luau`](example/Aetheris_Test.client.luau). A DataTable performance benchmark lives in [`example/Benchmark.client.luau`](example/Benchmark.client.luau).
 
 ## Credits
 

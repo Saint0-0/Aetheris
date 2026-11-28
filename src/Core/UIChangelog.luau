@@ -10,9 +10,51 @@
 local UIChangelog = {}
 
 -- Compared against the stored UIChangeLogVersion to gate the auto-show.
-UIChangelog.Version = "1.8.0"
+UIChangelog.Version = "1.9.0"
 
 UIChangelog.Entries = {
+	{
+		Title = "Data Table action capacity",
+		Description = "Rows now render four action buttons by default and up to eight with MaxActions; extra entries are dropped once with a warning that names the table. ActionWidth and MinColumnWidth keep buttons legible, and the popup body scrolls on both axes instead of crushing columns.",
+		Icon = "table",
+		Tint = "teal",
+	},
+	{
+		Title = "Incremental Data Table updates",
+		Description = "UpdateRow, SetRowColor and SetSelected now patch only the affected live rows, SetRows diffs by id and reuses every frame, and identical data is a no-op. Search debounces at 0.12s over pooled rows, sorting reuses frames, scroll survives updates, and GetDebugStats reports row and column-bar creation counts.",
+		Icon = "zap",
+		Tint = "blue",
+	},
+	{
+		Title = "Popover menus",
+		Description = "window:Popover(settings) opens a small non-modal menu anchored to a point, a GuiObject or a world position. It flips and clamps at screen edges, follows a moving anchor, closes on an outside click or Escape, and follows the active theme. One is open at a time and the window takes it down when hidden.",
+		Icon = "layers",
+		Tint = "purple",
+	},
+	{
+		Title = "UI performance pass",
+		Description = "Idle render loops stop off-page: graphs, carousels, viewport spin and stepper hovers sleep and wake with page awareness. Graphs decimate by width, the odometer uses two-label reels, toasts and dropdowns reuse their connections, and window resize, drag, search and fade paths were audited for wasted work.",
+		Icon = "gauge",
+		Tint = "orange",
+	},
+	{
+		Title = "Key system refresh",
+		Description = "The key card gains saved-key chips with inline removal, a paste button, a full-width Discord card with live member stats refreshed every minute, a compact history card and a two-step saved-key clear. The Platoboost host is cached across sessions and re-probed when a request fails.",
+		Icon = "key-round",
+		Tint = "teal",
+	},
+	{
+		Title = "Stable config keys",
+		Description = "Every configurable component accepts Flag, a stable key that replaces its display name in saved configs. Renaming or translating a label no longer orphans saved values, and loading older files still falls back to the previous name-based key.",
+		Icon = "sliders-horizontal",
+		Tint = "blue",
+	},
+	{
+		Title = "Fade and theme fixes",
+		Description = "Search transitions now use the window fade and restore matching components without flashes, first visits fade in instead of popping, page dimming captures a clean base, and Stepper, Toggle, Slider, key screen and popup surfaces restamp correctly after a theme switch.",
+		Icon = "sparkles",
+		Tint = "yellow",
+	},
 	{
 		Title = "Data Table row selection",
 		Description = "DataTable gains Selectable, SelectedColor, OnRowClick and OnSelectionChanged, plus SetSelected, GetSelected and ClearSelected. Selection follows the stable row id, survives sorting and searching, clears when the row is removed, and updates live while the popup is open.",
@@ -21,7 +63,7 @@ UIChangelog.Entries = {
 	},
 	{
 		Title = "Multiple row actions",
-		Description = "A new Actions list renders up to three right-aligned buttons per row, with Action kept as a one-item shorthand. When both are supplied Actions wins, and SetActions replaces the list live without closing the popup.",
+		Description = "A new Actions list renders right-aligned buttons per row, with Action kept as a one-item shorthand. When both are supplied Actions wins, and SetActions replaces the list live without closing the popup.",
 		Icon = "list-checks",
 		Tint = "teal",
 	},
