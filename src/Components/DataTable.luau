@@ -26,33 +26,63 @@ DataTable.__index = DataTable
 local CARD_HEIGHT = 58
 local CARD_CORNER = 8
 local MAX_MAX_ROWS = 200
-local MAX_ACTIONS = 3
+local DEFAULT_MAX_ACTIONS = 4
+local HARD_MAX_ACTIONS = 8
+local DEFAULT_ACTION_W = 56
+local ACTION_MIN_W = 44
+local ACTION_MAX_W = 80
+local DEFAULT_MIN_COLUMN_W = 86
+
+-- Warn once per table when actions are dropped, never silently truncate.
+local warnedActionTables = {}
+local function warnDroppedActions(name, total, max)
+	local key = tostring(name or "Data Table")
+	if warnedActionTables[key] then
+		return
+	end
+	warnedActionTables[key] = true
+	warn(
+		string.format(
+			"[Aetheris] DataTable '%s' has %d actions but MaxActions is %d; dropping %d.",
+			key,
+			total,
+			max,
+			total - max
+		)
+	)
+end
 
 -- Actions is the multi-button form; Action stays as a one-item shorthand.
 -- A present Actions table wins, even when empty, so callers can clear buttons
 -- without removing the key.
-local function compileActions(settings)
+local function collectActions(settings)
 	local list = {}
 	if type(settings.Actions) == "table" then
 		for _, entry in ipairs(settings.Actions) do
-			if type(entry) == "table" and #list < MAX_ACTIONS then
+			if type(entry) == "table" then
 				list[#list + 1] = entry
 			end
 		end
-		return list
-	end
-	if type(settings.Action) == "table" then
+	elseif type(settings.Action) == "table" then
 		list[1] = settings.Action
 	end
 	return list
 end
 
-local function clampActions(actions)
+local function clampActions(actions, maxActions, name)
+	maxActions = math.clamp(tonumber(maxActions) or DEFAULT_MAX_ACTIONS, 1, HARD_MAX_ACTIONS)
 	local list = {}
+	local total = 0
 	for _, entry in ipairs(actions or {}) do
-		if type(entry) == "table" and #list < MAX_ACTIONS then
-			list[#list + 1] = entry
+		if type(entry) == "table" then
+			total += 1
+			if #list < maxActions then
+				list[#list + 1] = entry
+			end
 		end
+	end
+	if total > maxActions then
+		warnDroppedActions(name, total, maxActions)
 	end
 	return list
 end
@@ -62,6 +92,25 @@ local function copyRow(source)
 	-- Internal insertion order; never part of the public row shape.
 	row._seq = nil
 	return row
+end
+
+local function isInternalRowKey(key)
+	return key == "_id" or key == "_seq" or key == "_color"
+end
+
+-- Compares the caller-facing fields so SetRows can skip a no-op refresh.
+local function rowDataMatches(existing, incoming)
+	for key, value in pairs(incoming) do
+		if not isInternalRowKey(key) and existing[key] ~= value then
+			return false
+		end
+	end
+	for key in pairs(existing) do
+		if not isInternalRowKey(key) and incoming[key] == nil then
+			return false
+		end
+	end
+	return true
 end
 
 local function rowId(row, index)
@@ -131,6 +180,7 @@ function DataTable.new(parent, Settings, theme, window)
 	self._window = window
 
 	local name = Settings.Name or "Data Table"
+	self._name = name
 	self._columns = compileColumns(Settings.Columns)
 	self._rows = {}
 	self._rowsById = {}
@@ -144,7 +194,12 @@ function DataTable.new(parent, Settings, theme, window)
 	self._striped = Settings.Striped ~= false
 	self._emptyText = Settings.EmptyText or "No rows yet"
 	self._rowColorTransparency = Settings.RowColorTransparency or 0.82
-	self._actions = compileActions(Settings)
+	self._maxActions = math.clamp(tonumber(Settings.MaxActions) or DEFAULT_MAX_ACTIONS, 1, HARD_MAX_ACTIONS)
+	self._actionWidth = math.clamp(tonumber(Settings.ActionWidth) or DEFAULT_ACTION_W, ACTION_MIN_W, ACTION_MAX_W)
+	self._minColumnWidth = math.clamp(tonumber(Settings.MinColumnWidth) or DEFAULT_MIN_COLUMN_W, 60, 240)
+	self._actions = {}
+	self._allActions = collectActions(Settings)
+	self._actions = clampActions(self._allActions, self._maxActions, name)
 	self._selectable = Settings.Selectable == true
 	self._onRowClick = Settings.OnRowClick
 	self._onSelectionChanged = Settings.OnSelectionChanged
@@ -305,6 +360,9 @@ function DataTable.new(parent, Settings, theme, window)
 			MaxRows = self._maxRows,
 			RowHeight = self._rowHeight,
 			RowGap = self._rowGap,
+			MaxActions = self._maxActions,
+			ActionWidth = self._actionWidth,
+			MinColumnWidth = self._minColumnWidth,
 		}
 	end
 
@@ -420,22 +478,78 @@ function DataTable.new(parent, Settings, theme, window)
 		Name = name,
 		Methods = {
 			SetRows = function(me, rows)
-				me._rows = {}
-				me._rowsById = {}
-				me._order = 0
-				for _, source in ipairs(rows or {}) do
-					local row = copyRow(source)
-					me._order += 1
-					row._id = rowId(row, me._order)
-					row._seq = me._order
-					me._rows[#me._rows + 1] = row
-					me._rowsById[row._id] = row
+				local incoming = rows or {}
+				local previous = me._rowsById
+				local nextRows = {}
+				local nextById = {}
+				local seen = {}
+				local changed = false
+				for index, source in ipairs(incoming) do
+					local candidate = copyRow(source)
+					local id = rowId(candidate, index)
+					if seen[id] then
+						changed = true
+					else
+						seen[id] = true
+						candidate._id = id
+						local existing = previous[id]
+						if existing then
+							if not rowDataMatches(existing, candidate) then
+								for key, value in pairs(candidate) do
+									if not isInternalRowKey(key) then
+										existing[key] = value
+									end
+								end
+								for key in pairs(existing) do
+									if not isInternalRowKey(key) and candidate[key] == nil then
+										existing[key] = nil
+									end
+								end
+								changed = true
+							end
+							nextRows[#nextRows + 1] = existing
+							nextById[id] = existing
+						else
+							me._order += 1
+							candidate._seq = me._order
+							if typeof(candidate._color) ~= "Color3" then
+								candidate._color = nil
+							end
+							nextRows[#nextRows + 1] = candidate
+							nextById[id] = candidate
+							changed = true
+						end
+					end
 				end
+
+				-- Same ids and same order: nothing to repaint.
+				if #nextRows ~= #me._rows then
+					changed = true
+				else
+					for index, row in ipairs(nextRows) do
+						if me._rows[index] ~= row then
+							changed = true
+							break
+						end
+					end
+				end
+				for id in pairs(previous) do
+					if not nextById[id] then
+						changed = true
+						break
+					end
+				end
+
+				me._rows = nextRows
+				me._rowsById = nextById
 				-- Keep the selection only while its id survives the replacement.
 				if me._selectedId ~= nil and not me._rowsById[me._selectedId] then
 					setSelection(nil, nil)
+					changed = true
 				end
-				render()
+				if changed then
+					render()
+				end
 				return me
 			end,
 			GetRows = function(me)
@@ -469,7 +583,15 @@ function DataTable.new(parent, Settings, theme, window)
 						row[key] = value
 					end
 				end
-				render()
+				if popup and popup.IsOpen then
+					-- A sort-key change moves the row; anything else repaints the
+					-- one live row frame without touching the rest of the table.
+					if me._sortBy ~= nil and patch[me._sortBy] ~= nil then
+						render()
+					else
+						popup:UpdateRow(id, patch)
+					end
+				end
 				return true
 			end,
 			RemoveRow = function(me, id)
@@ -513,7 +635,9 @@ function DataTable.new(parent, Settings, theme, window)
 				else
 					return false
 				end
-				render()
+				if popup and popup.IsOpen then
+					popup:SetRowColor(id, row._color)
+				end
 				return true
 			end,
 			GetRowColor = function(me, id)
@@ -536,6 +660,15 @@ function DataTable.new(parent, Settings, theme, window)
 				render()
 				return me
 			end,
+			-- Applies the popup filter immediately instead of waiting for the
+			-- typing debounce. Returns false until the popup exists.
+			SetSearchQuery = function(_, text)
+				if not popup then
+					return false
+				end
+				popup:SetSearchQuery(text)
+				return true
+			end,
 			SetEmptyText = function(me, text)
 				me._emptyText = tostring(text or "")
 				render()
@@ -547,12 +680,30 @@ function DataTable.new(parent, Settings, theme, window)
 				return me
 			end,
 			SetAction = function(me, action)
-				me._actions = type(action) == "table" and { action } or {}
+				me._allActions = type(action) == "table" and { action } or {}
+				me._actions = clampActions(me._allActions, me._maxActions, me._name)
 				render()
 				return me
 			end,
 			SetActions = function(me, actions)
-				me._actions = clampActions(actions)
+				me._allActions = collectActions({ Actions = actions })
+				me._actions = clampActions(me._allActions, me._maxActions, me._name)
+				render()
+				return me
+			end,
+			SetMaxActions = function(me, value)
+				me._maxActions = math.clamp(tonumber(value) or me._maxActions, 1, HARD_MAX_ACTIONS)
+				me._actions = clampActions(me._allActions, me._maxActions, me._name)
+				render()
+				return me
+			end,
+			SetActionWidth = function(me, value)
+				me._actionWidth = math.clamp(tonumber(value) or me._actionWidth, ACTION_MIN_W, ACTION_MAX_W)
+				render()
+				return me
+			end,
+			SetMinColumnWidth = function(me, value)
+				me._minColumnWidth = math.clamp(tonumber(value) or me._minColumnWidth, 60, 240)
 				render()
 				return me
 			end,
@@ -563,7 +714,9 @@ function DataTable.new(parent, Settings, theme, window)
 				end
 				if me._selectedId ~= id then
 					setSelection(id, row)
-					render()
+					if popup and popup.IsOpen then
+						popup:SetSelected(id)
+					end
 				end
 				return true
 			end,
@@ -574,7 +727,18 @@ function DataTable.new(parent, Settings, theme, window)
 			ClearSelected = function(me)
 				if me._selectedId ~= nil then
 					setSelection(nil, nil)
-					render()
+					if popup and popup.IsOpen then
+						popup:SetSelected(nil)
+					end
+				end
+				return me
+			end,
+			GetDebugStats = function()
+				return popup and popup:GetDebugStats() or nil
+			end,
+			ResetDebugStats = function(me)
+				if popup then
+					popup:ResetDebugStats()
 				end
 				return me
 			end,

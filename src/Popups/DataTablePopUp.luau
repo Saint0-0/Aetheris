@@ -3,7 +3,8 @@
 
 	Modal data table used by Components/DataTable. The inline component is a
 	compact field card; this popup carries the searchable, sortable rows and
-	the optional per-row action. Styling follows the colour picker shell.
+	the optional per-row actions. Rows are virtualised into a small view pool,
+	so a large table only ever builds the rows around the viewport.
 
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
@@ -23,6 +24,8 @@ DataTablePopUp.__index = DataTablePopUp
 local CORNER_SHELL = 12
 local CORNER_CARD = 8
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
+local FALLBACK_ROW = Color3.fromRGB(46, 46, 46)
+local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
 
 -- Close button hover, matching the changelog's icon timing.
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -46,32 +49,67 @@ local BODY_TOP = HEADER_TOP + HEADER_H + 6
 local BODY_BOTTOM = 16
 local ROW_H = 34
 local ROW_GAP = 2
-local ACTION_W = 64
 local ACTION_GAP = 6
-local MAX_ACTIONS = 3
+local DEFAULT_ACTION_W = 56
+local ACTION_MIN_W = 44
+local ACTION_MAX_W = 80
+local DEFAULT_MAX_ACTIONS = 4
+local HARD_MAX_ACTIONS = 8
+local DEFAULT_MIN_COLUMN_W = 86
+local MIN_COLUMN_W = 60
+local MAX_COLUMN_W = 240
+local CELL_GAP = 6
+local OVERSCAN = 3
+local SEARCH_DEBOUNCE = 0.12
 
--- Right-aligned action strip: N buttons plus the gaps between them and the
--- row padding. The N=1 case is the original ACTION_W + 18 inset.
-local function actionInset(count)
+-- Right-aligned action strip: N buttons, their gaps and the row padding.
+local function actionInset(count, actionWidth)
 	if count <= 0 then
 		return 16
 	end
-	return 18 + count * ACTION_W + (count - 1) * ACTION_GAP
+	return 14 + count * actionWidth + (count - 1) * ACTION_GAP
+end
+
+-- Warn once per table when actions are dropped, never silently truncate.
+local warnedActionTables = {}
+
+local function warnDroppedActions(name, total, max)
+	local key = tostring(name or "Data Table")
+	if warnedActionTables[key] then
+		return
+	end
+	warnedActionTables[key] = true
+	warn(
+		string.format(
+			"[Aetheris] DataTable '%s' has %d actions but MaxActions is %d; dropping %d.",
+			key,
+			total,
+			max,
+			total - max
+		)
+	)
 end
 
 -- Actions is the multi-button form; Action stays as a one-item shorthand.
-local function compileActions(content)
+local function compileActions(content, maxActions, name)
+	maxActions = math.clamp(tonumber(maxActions) or DEFAULT_MAX_ACTIONS, 1, HARD_MAX_ACTIONS)
 	local list = {}
+	local total = 0
 	if type(content.Actions) == "table" then
 		for _, entry in ipairs(content.Actions) do
-			if type(entry) == "table" and #list < MAX_ACTIONS then
-				list[#list + 1] = entry
+			if type(entry) == "table" then
+				total += 1
+				if #list < maxActions then
+					list[#list + 1] = entry
+				end
 			end
 		end
-		return list
-	end
-	if type(content.Action) == "table" then
+	elseif type(content.Action) == "table" then
+		total = 1
 		list[1] = content.Action
+	end
+	if total > maxActions then
+		warnDroppedActions(name or content.Title, total, maxActions)
 	end
 	return list
 end
@@ -187,19 +225,58 @@ local function resolveColor(column, value, row, fallback)
 	return fallback
 end
 
--- Weighted cells laid out at explicit scale offsets, same as the old inline
--- table so behaviour is unchanged.
-local function layoutCells(columns, makeCell)
-	local total = 0
-	for _, column in ipairs(columns) do
-		total += column.Weight
+local function columnsSignature(columns)
+	local parts = {}
+	for index, column in ipairs(columns) do
+		parts[index] = table.concat({
+			tostring(column.Key),
+			tostring(column.Label),
+			tostring(column.Weight),
+			tostring(column.Align),
+			tostring(column.Format),
+			tostring(column.Color),
+			tostring(column.EmptyText),
+		}, "|")
 	end
-	local offset = 0
-	for _, column in ipairs(columns) do
-		local fraction = column.Weight / total
-		makeCell(column, UDim2.fromScale(offset, 0), fraction)
-		offset += fraction
+	return table.concat(parts, ";")
+end
+
+local function actionsSignature(actions)
+	local parts = {}
+	for index, entry in ipairs(actions) do
+		parts[index] = tostring(entry.Label) .. "|" .. tostring(entry.Callback)
 	end
+	return table.concat(parts, ";")
+end
+
+-- Absolute column geometry inside the horizontally scrollable content.
+local function computeLayouts(columns, viewportWidth, actionCount, actionWidth, minColumnWidth)
+	local inset = actionInset(actionCount, actionWidth)
+	local available = math.max(viewportWidth - inset, 0)
+	local totalWeight = 0
+	for _, column in ipairs(columns) do
+		totalWeight += column.Weight
+	end
+	local widths = {}
+	local sum = 0
+	for index, column in ipairs(columns) do
+		local fraction = if totalWeight > 0 then column.Weight / totalWeight else 0
+		local width = math.max(minColumnWidth, available * fraction)
+		widths[index] = width
+		sum += width
+	end
+	local contentWidth = math.max(viewportWidth, sum + inset)
+	local cells = {}
+	local x = 0
+	for index, column in ipairs(columns) do
+		cells[index] = { Column = column, X = x, Width = widths[index] }
+		x += widths[index]
+	end
+	return {
+		Cells = cells,
+		ContentWidth = contentWidth,
+		Inset = inset,
+	}
 end
 
 local function unbindTree(root)
@@ -217,12 +294,33 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._parent = parent
 	self._window = Settings.Window
 	self._query = ""
+	self._needle = ""
 	self._columns = {}
 	self._rows = {}
-	self._renderedRows = {}
+	self._rowById = {}
+	self._visibleRows = {}
 	self._actions = {}
 	self._selectedId = nil
 	self._selectedColor = nil
+	self._maxActions = DEFAULT_MAX_ACTIONS
+	self._actionWidth = DEFAULT_ACTION_W
+	self._minColumnWidth = DEFAULT_MIN_COLUMN_W
+	self._rowHeight = ROW_H
+	self._rowGap = ROW_GAP
+	self._rowColorTransparency = 0.82
+	self._striped = true
+	self._showHeader = true
+	self._emptyText = "No rows yet"
+	self._layouts = computeLayouts({}, POPUP_WIDTH - SIDE_PAD * 2, 0, DEFAULT_ACTION_W, DEFAULT_MIN_COLUMN_W)
+	self._activeViews = {}
+	self._viewByFrame = {}
+	self._pool = {}
+	self._structureKey = nil
+	self._structureDirty = true
+	self._contentDirty = true
+	self._debugRowsCreated = 0
+	self._debugRowRebinds = 0
+	self._debugColumnBarsBuilt = 0
 
 	local popup = Instance.new("CanvasGroup")
 	popup.Name = UUID.Generate("DataTablePopup")
@@ -290,7 +388,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	header.TextTruncate = Enum.TextTruncate.AtEnd
 	header.BackgroundTransparency = 1
 	header.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-	header.TextColor3 = (theme and theme.PopupTextColor)
+	header.TextColor3 = (theme and theme.PopupTextColor) or FALLBACK_TEXT
 	header.Size = UDim2.new(1, -(56 + HEADER_INSET), 0, 18)
 	header.Position = UDim2.fromOffset(56, 10)
 	header.Parent = popup
@@ -307,7 +405,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	subtitle.TextYAlignment = Enum.TextYAlignment.Center
 	subtitle.TextTruncate = Enum.TextTruncate.AtEnd
 	subtitle.FontFace = Constants.Font(Enum.FontWeight.Medium)
-	subtitle.TextColor3 = (theme and theme.SecondaryTextColor)
+	subtitle.TextColor3 = (theme and theme.SecondaryTextColor) or Color3.fromRGB(200, 200, 200)
 	subtitle.TextTransparency = 0.35
 	subtitle.Size = UDim2.new(1, -(56 + HEADER_INSET), 0, 14)
 	subtitle.Position = UDim2.fromOffset(56, 28)
@@ -320,7 +418,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	local searchBox = Instance.new("Frame")
 	searchBox.Name = UUID.Static("SearchBox")
 	searchBox.BorderSizePixel = 0
-	searchBox.BackgroundColor3 = (theme and theme.PopupNeutralColor) or Color3.fromRGB(46, 46, 46)
+	searchBox.BackgroundColor3 = (theme and theme.PopupNeutralColor) or FALLBACK_ROW
 	searchBox.BackgroundTransparency = 0.55
 	searchBox.AnchorPoint = Vector2.new(1, 0)
 	searchBox.Position = UDim2.new(1, -SEARCH_INSET, 0, 16)
@@ -337,7 +435,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	searchIcon.Position = UDim2.new(0, 9, 0.5, 0)
 	searchIcon.Size = UDim2.fromOffset(12, 12)
 	searchIcon.Image = Icons["search"]
-	searchIcon.ImageColor3 = (theme and theme.TertiaryColor)
+	searchIcon.ImageColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(150, 150, 150)
 	searchIcon.Parent = searchBox
 	ThemeManager.BindColor(searchIcon, "ImageColor3", "TertiaryColor")
 
@@ -349,7 +447,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	searchField.Text = ""
 	searchField.PlaceholderText = "Search rows"
 	searchField.PlaceholderColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(150, 150, 150)
-	searchField.TextColor3 = (theme and theme.PopupTextColor) or Color3.fromRGB(255, 255, 255)
+	searchField.TextColor3 = (theme and theme.PopupTextColor) or FALLBACK_TEXT
 	searchField.TextSize = 11
 	searchField.TextXAlignment = Enum.TextXAlignment.Left
 	searchField.FontFace = Constants.Font(Enum.FontWeight.Medium)
@@ -360,8 +458,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	ThemeManager.BindColor(searchField, "PlaceholderColor3", "TertiaryColor")
 	self._searchField = searchField
 
-	-- Close button mirrors the changelog's: a soft white circle with no stroke,
-	-- so every popup's dismiss control reads the same.
+	-- Close button mirrors the changelog's: a soft white circle with no stroke.
 	local closeBtn = Instance.new("ImageButton")
 	closeBtn.Name = UUID.Static("Close")
 	closeBtn.BorderSizePixel = 0
@@ -382,7 +479,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	closeIcon.Position = UDim2.fromScale(0.5, 0.5)
 	closeIcon.Size = UDim2.fromOffset(16, 16)
 	closeIcon.Image = CLOSE_ICON
-	closeIcon.ImageColor3 = (theme and theme.PopupTextColor)
+	closeIcon.ImageColor3 = (theme and theme.PopupTextColor) or FALLBACK_TEXT
 	closeIcon.ImageTransparency = 0.35
 	closeIcon.Parent = closeBtn
 	ThemeManager.BindColor(closeIcon, "ImageColor3", "PopupTextColor")
@@ -399,18 +496,23 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		self:Close()
 	end)
 
-	-- Column header bar; rebuilt whenever the column set changes.
-	local columnBar = Instance.new("Frame")
+	-- Column header bar; a horizontal scroller synced to the body.
+	local columnBar = Instance.new("ScrollingFrame")
 	columnBar.Name = UUID.Static("ColumnBar")
 	columnBar.BorderSizePixel = 0
-	columnBar.BackgroundColor3 = (theme and theme.PopupNeutralColor) or Color3.fromRGB(46, 46, 46)
+	columnBar.BackgroundColor3 = (theme and theme.PopupNeutralColor) or FALLBACK_ROW
 	columnBar.BackgroundTransparency = 0.7
 	columnBar.Position = UDim2.fromOffset(SIDE_PAD, HEADER_TOP)
 	columnBar.Size = UDim2.new(1, -SIDE_PAD * 2, 0, HEADER_H)
+	columnBar.CanvasSize = UDim2.fromOffset(POPUP_WIDTH - SIDE_PAD * 2, HEADER_H)
+	columnBar.ScrollingDirection = Enum.ScrollingDirection.X
+	columnBar.ScrollBarThickness = 0
+	columnBar.Active = false
 	columnBar.Parent = popup
 	addCorner(columnBar, UDim.new(0, 7))
 	ThemeManager.BindColor(columnBar, "BackgroundColor3", "PopupNeutralColor")
 	self._columnBar = columnBar
+	self._headerViews = {}
 
 	local bodyHeight = POPUP_HEIGHT - BODY_TOP - BODY_BOTTOM
 	local body = Instance.new("ScrollingFrame")
@@ -418,11 +520,11 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	body.BorderSizePixel = 0
 	body.BackgroundTransparency = 1
 	body.Active = true
-	body.CanvasSize = UDim2.fromScale(0, 0)
-	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	body.ScrollingDirection = Enum.ScrollingDirection.Y
+	body.CanvasSize = UDim2.fromOffset(POPUP_WIDTH - SIDE_PAD * 2, 0)
+	body.AutomaticCanvasSize = Enum.AutomaticSize.None
+	body.ScrollingDirection = Enum.ScrollingDirection.XY
 	-- Thin library scrollbar: hidden at rest, revealed while scrolling.
-	body.ScrollBarThickness = 1
+	body.ScrollBarThickness = 2
 	body.ScrollBarImageTransparency = 1
 	body.ScrollBarImageColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(150, 150, 150)
 	body.Position = UDim2.fromOffset(SIDE_PAD, BODY_TOP)
@@ -430,13 +532,16 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	body.Parent = popup
 	ThemeManager.BindColor(body, "ScrollBarImageColor3", "TertiaryColor")
 	self._body = body
-	local bodyLayout = Instance.new("UIListLayout")
-	bodyLayout.Padding = UDim.new(0, ROW_GAP)
-	bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	bodyLayout.Parent = body
-	self._bodyLayout = bodyLayout
+	self._bodyHeight = bodyHeight
 
 	self._scrollConn = body:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		if self._syncingScroll then
+			return
+		end
+		local position = body.CanvasPosition
+		self._syncingScroll = true
+		columnBar.CanvasPosition = Vector2.new(position.X, 0)
+		self._syncingScroll = false
 		Tween.Play(body, "Fast", { ScrollBarImageTransparency = 0.5 })
 		if self._scrollbarTimer then
 			task.cancel(self._scrollbarTimer)
@@ -445,6 +550,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 			Tween.Play(body, "Fast", { ScrollBarImageTransparency = 1 })
 			self._scrollbarTimer = nil
 		end)
+		self:_updateVisibleRows(false)
 	end)
 
 	local emptyLabel = Instance.new("TextLabel")
@@ -454,7 +560,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	emptyLabel.Text = "No rows yet"
 	emptyLabel.TextSize = 12
 	emptyLabel.FontFace = Constants.Font(Enum.FontWeight.Medium)
-	emptyLabel.TextColor3 = (theme and theme.SecondaryTextColor)
+	emptyLabel.TextColor3 = (theme and theme.SecondaryTextColor) or Color3.fromRGB(200, 200, 200)
 	emptyLabel.TextTransparency = 0.4
 	emptyLabel.Position = UDim2.fromOffset(SIDE_PAD, BODY_TOP + bodyHeight / 2 - 10)
 	emptyLabel.Size = UDim2.new(1, -SIDE_PAD * 2, 0, 20)
@@ -464,19 +570,14 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	ThemeManager.BindTransparency(emptyLabel, "TextTransparency", "SecondaryTextTransparency")
 	self._emptyLabel = emptyLabel
 
-	-- Derived values follow theme switches without rebuilding the popup; the
-	-- bindings only cover plain properties, these are computed from the theme.
+	-- Derived values follow theme switches without rebuilding the popup.
 	local function applyTheme(newTheme)
 		local t = ThemeManager.GetTheme(newTheme)
 		self._theme = t
 		stampShellGradient(shellGradient, t)
 		stampHeaderTile(headTile, headGlyph, t)
 		shadow.Color = t.PopupShadowColor or shadow.Color
-		-- The default selected fill and row text derive from the theme, so a
-		-- switch must repaint the selected row while the popup is open.
-		if self.IsOpen and self._selectedId ~= nil and self._renderRows then
-			self._renderRows()
-		end
+		self:_paintAllActive()
 	end
 	self.ApplyTheme = function(_me, newTheme)
 		applyTheme(newTheme)
@@ -493,11 +594,10 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	end
 
 	local function filteredRows()
-		local query = self._query
-		if query == "" then
+		if self._query == "" then
 			return self._rows
 		end
-		local needle = string.lower(query)
+		local needle = self._needle
 		local matches = {}
 		for _, row in ipairs(self._rows) do
 			local hit = false
@@ -526,393 +626,870 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 			self._subtitle.Text = rowsText .. " \u{00B7} " .. columnsText
 		end
 	end
+	self._updateSubtitle = updateSubtitle
 
-	self._renderRows = function()
-		for _, row in ipairs(self._renderedRows) do
-			unbindTree(row)
-			row:Destroy()
+	local function resetActionState(state)
+		state.Hovered = false
+		state.Epoch = (state.Epoch or 0) + 1
+		-- A recycled row may still have a click or hover tween in flight; cancel
+		-- both before snapping the resting shade or it re-sticks.
+		Tween.CancelAll(state.Scale)
+		Tween.CancelAll(state.Button)
+		state.Scale.Scale = 1
+		if state.Button.Parent then
+			state.Button.BackgroundTransparency = state.Base
 		end
-		table.clear(self._renderedRows)
-
-		local rows = filteredRows()
-		local themeNow = self._theme or ThemeManager.GetTheme(nil)
-		local fallbackText = (themeNow and themeNow.PopupTextColor) or Color3.fromRGB(255, 255, 255)
-		local actions = self._actions or {}
-		local actionCount = #actions
-		local cellsInset = actionInset(actionCount)
-		local rowHeight = self._rowHeight or ROW_H
-		local selectedId = self._selectedId
-		local selectedFill = self._selectedColor or (themeNow and themeNow.AccentColor) or Color3.fromRGB(96, 165, 250)
-		-- Only tables that opted into clicks get a hit target, so a plain
-		-- table keeps its previous non-interactive rows.
-		local clicksEnabled = self.OnRowClick ~= nil
-
-		for index, row in ipairs(rows) do
-			local rowFrame = Instance.new("Frame")
-			rowFrame.Name = UUID.Generate("DataTablePopupRow")
-			rowFrame.BorderSizePixel = 0
-			rowFrame.BackgroundColor3 = (themeNow and themeNow.PopupNeutralColor) or Color3.fromRGB(46, 46, 46)
-			local stripedBase = (self._striped and index % 2 == 0) and 0.93 or 1
-			rowFrame.BackgroundTransparency = stripedBase
-			rowFrame.Size = UDim2.new(1, 0, 0, rowHeight)
-			rowFrame.LayoutOrder = index
-			rowFrame.Parent = body
-			addCorner(rowFrame, UDim.new(0, CORNER_CARD))
-
-			if clicksEnabled then
-				-- First child so the action buttons layered above swallow their
-				-- own clicks before they reach the row.
-				local hit = Instance.new("TextButton")
-				hit.Name = UUID.Generate("DataTablePopupRowHit")
-				hit.BorderSizePixel = 0
-				hit.AutoButtonColor = false
-				hit.BackgroundTransparency = 1
-				hit.Text = ""
-				hit.Size = UDim2.fromScale(1, 1)
-				hit.Parent = rowFrame
-				hit.MouseButton1Click:Connect(function()
-					if self.OnRowClick then
-						self.OnRowClick(row._id, row)
-					end
-				end)
-			end
-
-			local cells = Instance.new("Frame")
-			cells.Name = UUID.Static("RowCells")
-			cells.BorderSizePixel = 0
-			cells.BackgroundTransparency = 1
-			cells.Position = UDim2.fromOffset(8, 0)
-			cells.Size = UDim2.new(1, -cellsInset, 1, 0)
-			cells.Parent = rowFrame
-
-			layoutCells(self._columns, function(column, position, fraction)
-				local cell = Instance.new("TextLabel")
-				cell.Name = UUID.Generate("DataTablePopupCell")
-				cell.BackgroundTransparency = 1
-				cell.BorderSizePixel = 0
-				cell.FontFace = Constants.Font(Enum.FontWeight.Medium)
-				cell.Text = formatValue(column, row[column.Key])
-				cell.TextSize = 12
-				cell.TextTruncate = Enum.TextTruncate.AtEnd
-				cell.TextXAlignment = textAlignment(column.Align)
-				cell.TextColor3 = resolveColor(column, row[column.Key], row, fallbackText)
-				cell.TextTransparency = 0.15
-				cell.Position = position
-				cell.Size = UDim2.new(fraction, -6, 1, 0)
-				cell.Parent = cells
-				local pad = Instance.new("UIPadding")
-				pad.PaddingLeft = UDim.new(0, 3)
-				pad.PaddingRight = UDim.new(0, 3)
-				pad.Parent = cell
-				if column.Color == nil then
-					ThemeManager.BindColor(cell, "TextColor3", "PopupTextColor")
-				end
-			end)
-
-			local selected = selectedId ~= nil and row._id == selectedId
-			local color = row._color
-			local boundBackground = false
-			if selected then
-				rowFrame.BackgroundColor3 = selectedFill
-				rowFrame.BackgroundTransparency = self._rowColorTransparency
-			elseif typeof(color) == "Color3" then
-				rowFrame.BackgroundColor3 = color
-				rowFrame.BackgroundTransparency = self._rowColorTransparency
-			else
-				ThemeManager.BindColor(rowFrame, "BackgroundColor3", "PopupNeutralColor")
-				boundBackground = true
-			end
-
-			local buttonWidth = ACTION_W - 8
-			for actionIndex, entry in ipairs(actions) do
-				local button = Instance.new("TextButton")
-				button.Name = UUID.Generate("DataTablePopupAction")
-				button.BorderSizePixel = 0
-				button.AutoButtonColor = false
-				button.AnchorPoint = Vector2.new(1, 0.5)
-				-- Last action keeps the original -6 inset; earlier ones step
-				-- left by one button plus the shared gap.
-				local rightOffset = 6 + (actionCount - actionIndex) * (buttonWidth + ACTION_GAP)
-				button.Position = UDim2.new(1, -rightOffset, 0.5, 0)
-				button.Size = UDim2.fromOffset(buttonWidth, rowHeight - 10)
-				button.BackgroundColor3 = (themeNow and themeNow.AccentColor) or Color3.fromRGB(96, 165, 250)
-				button.BackgroundTransparency = 0.8
-				button.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-				button.Text = entry.Label or "Action"
-				button.TextSize = 11
-				button.TextColor3 = (themeNow and themeNow.PopupTextColor) or Color3.fromRGB(255, 255, 255)
-				button.TextTransparency = 0.05
-				button.Parent = rowFrame
-				addCorner(button, UDim.new(0, 7))
-				ThemeManager.BindColor(button, "BackgroundColor3", "AccentColor")
-				ThemeManager.BindColor(button, "TextColor3", "PopupTextColor")
-				button.MouseEnter:Connect(function()
-					Tween.Play(button, "Fast", { BackgroundTransparency = 0.68 })
-				end)
-				button.MouseLeave:Connect(function()
-					Tween.Play(button, "Fast", { BackgroundTransparency = 0.8 })
-				end)
-				button.MouseButton1Click:Connect(function()
-					if type(entry.Callback) == "function" then
-						entry.Callback(row._id, row)
-					elseif self.OnAction then
-						self.OnAction(row._id, row)
-					end
-				end)
-			end
-
-			if boundBackground then
-				rowFrame.MouseEnter:Connect(function()
-					Tween.Play(rowFrame, "Fast", { BackgroundTransparency = 0.86 })
-				end)
-				rowFrame.MouseLeave:Connect(function()
-					Tween.Play(rowFrame, "Fast", { BackgroundTransparency = stripedBase })
-				end)
-			end
-
-			self._renderedRows[#self._renderedRows + 1] = rowFrame
-		end
-
-		emptyLabel.Text = if self._query ~= "" then "No matches" else self._emptyText
-		emptyLabel.Visible = #rows == 0
-		updateSubtitle(#rows)
 	end
 
-	local function buildColumnBar()
-		clearChildren(columnBar)
-		local cellsInset = actionInset(#(self._actions or {}))
+	local function animateAction(button, entry)
+		local buttonScale = Instance.new("UIScale")
+		buttonScale.Scale = 1
+		buttonScale.Parent = button
+		local state = {
+			Button = button,
+			Scale = buttonScale,
+			Base = 0.8,
+			Hovered = false,
+			Epoch = 0,
+		}
+		local function restore()
+			Tween.Play(buttonScale, "HoverOut", { Scale = 1 })
+			Tween.Play(button, "Fast", { BackgroundTransparency = state.Base })
+		end
+		button.MouseEnter:Connect(function()
+			state.Hovered = true
+			Tween.Play(buttonScale, "HoverIn", { Scale = 1.03 })
+			Tween.Play(button, "Fast", { BackgroundTransparency = 0.68 })
+		end)
+		button.MouseLeave:Connect(function()
+			state.Hovered = false
+			restore()
+		end)
+		button.MouseButton1Down:Connect(function()
+			Tween.Play(buttonScale, "PressIn", { Scale = 0.95 })
+			Tween.Play(button, "Fast", { BackgroundTransparency = 0.55 })
+		end)
+		button.MouseButton1Up:Connect(function()
+			Tween.Play(buttonScale, "PressOut", { Scale = state.Hovered and 1.03 or 1 })
+			Tween.Play(button, "Fast", { BackgroundTransparency = state.Hovered and 0.68 or state.Base })
+		end)
+		button.MouseButton1Click:Connect(function()
+			-- Click flash: in fast, back to the resting/hover shade.
+			Tween.Play(button, "Click", { BackgroundTransparency = 0.45 })
+			local epoch = state.Epoch
+			task.delay(0.12, function()
+				if not button.Parent or state.Epoch ~= epoch then
+					return
+				end
+				Tween.Play(button, "Release", {
+					BackgroundTransparency = state.Hovered and 0.68 or state.Base,
+				})
+			end)
+			local id = button:GetAttribute(UUID.Static("RowId"))
+			local row = id ~= nil and self._rowById[id] or nil
+			if type(entry.Callback) == "function" then
+				entry.Callback(id, row)
+			elseif self.OnAction then
+				self.OnAction(id, row)
+			end
+		end)
+		return state
+	end
+
+	local function createRowView()
+		local rowHeight = self._rowHeight
+		local contentWidth = self._layouts.ContentWidth
+		local frame = Instance.new("Frame")
+		frame.Name = UUID.Generate("DataTablePopupRow")
+		frame.BorderSizePixel = 0
+		frame.BackgroundColor3 = (self._theme and self._theme.PopupNeutralColor) or FALLBACK_ROW
+		frame.BackgroundTransparency = 1
+		frame.Size = UDim2.fromOffset(contentWidth, rowHeight)
+		frame.Position = UDim2.fromOffset(0, 0)
+		frame.Visible = false
+		frame.Parent = body
+		addCorner(frame, UDim.new(0, CORNER_CARD))
+
+		local hit
+		if self.OnRowClick then
+			hit = Instance.new("TextButton")
+			hit.Name = UUID.Generate("DataTablePopupRowHit")
+			hit.BorderSizePixel = 0
+			hit.AutoButtonColor = false
+			hit.BackgroundTransparency = 1
+			hit.Text = ""
+			hit.Size = UDim2.fromScale(1, 1)
+			hit.Parent = frame
+			hit.MouseButton1Click:Connect(function()
+				local id = frame:GetAttribute(UUID.Static("RowId"))
+				local row = id ~= nil and self._rowById[id] or nil
+				if row and self.OnRowClick then
+					self.OnRowClick(id, row)
+				end
+			end)
+		end
+
 		local cells = Instance.new("Frame")
-		cells.Name = UUID.Static("ColumnCells")
+		cells.Name = UUID.Static("RowCells")
 		cells.BorderSizePixel = 0
 		cells.BackgroundTransparency = 1
 		cells.Position = UDim2.fromOffset(8, 0)
-		cells.Size = UDim2.new(1, -cellsInset, 1, 0)
-		cells.Parent = columnBar
-		layoutCells(self._columns, function(column, position, fraction)
+		cells.Size = UDim2.new(1, -self._layouts.Inset, 1, 0)
+		cells.Parent = frame
+
+		local cellViews = {}
+		for _, layout in ipairs(self._layouts.Cells) do
+			local column = layout.Column
+			local cell = Instance.new("TextLabel")
+			cell.Name = UUID.Generate("DataTablePopupCell")
+			cell.BackgroundTransparency = 1
+			cell.BorderSizePixel = 0
+			cell.FontFace = Constants.Font(Enum.FontWeight.Medium)
+			cell.Text = ""
+			cell.TextSize = 12
+			cell.TextTruncate = Enum.TextTruncate.AtEnd
+			cell.TextXAlignment = textAlignment(column.Align)
+			cell.TextColor3 = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
+			cell.TextTransparency = 0.15
+			cell.Position = UDim2.fromOffset(layout.X, 0)
+			cell.Size = UDim2.fromOffset(math.max(layout.Width - CELL_GAP, 10), rowHeight)
+			cell.Parent = cells
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft = UDim.new(0, 3)
+			pad.PaddingRight = UDim.new(0, 3)
+			pad.Parent = cell
+			if column.Color == nil then
+				ThemeManager.BindColor(cell, "TextColor3", "PopupTextColor")
+			end
+			cellViews[#cellViews + 1] = { Label = cell, Column = column, Width = layout.Width }
+		end
+
+		local actionStates = {}
+		local actionCount = #self._actions
+		for actionIndex, entry in ipairs(self._actions) do
 			local button = Instance.new("TextButton")
-			button.Name = UUID.Generate("DataTableSortHeader")
+			button.Name = UUID.Generate("DataTablePopupAction")
 			button.BorderSizePixel = 0
 			button.AutoButtonColor = false
-			button.BackgroundTransparency = 1
-			button.Text = ""
-			button.Position = position
-			button.Size = UDim2.new(fraction, -2, 1, 0)
-			button.Parent = cells
+			button.AnchorPoint = Vector2.new(1, 0.5)
+			button.Position =
+				UDim2.new(1, -(6 + (actionCount - actionIndex) * (self._actionWidth + ACTION_GAP)), 0.5, 0)
+			button.Size = UDim2.fromOffset(self._actionWidth, rowHeight - 10)
+			button.BackgroundColor3 = (self._theme and self._theme.AccentColor) or Color3.fromRGB(96, 165, 250)
+			button.BackgroundTransparency = 0.8
+			button.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
+			button.Text = entry.Label or "Action"
+			button.TextSize = 11
+			button.TextColor3 = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
+			button.TextTransparency = 0.05
+			button.TextTruncate = Enum.TextTruncate.AtEnd
+			button.Parent = frame
+			addCorner(button, UDim.new(0, 7))
+			ThemeManager.BindColor(button, "BackgroundColor3", "AccentColor")
+			ThemeManager.BindColor(button, "TextColor3", "PopupTextColor")
+			actionStates[#actionStates + 1] = animateAction(button, entry)
+		end
 
-			local label = Instance.new("TextLabel")
-			label.Name = UUID.Static("Label")
-			label.BorderSizePixel = 0
-			label.BackgroundTransparency = 1
-			label.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-			label.Text = string.upper(tostring(column.Label))
-			label.TextSize = 10
-			label.TextTruncate = Enum.TextTruncate.AtEnd
-			label.TextXAlignment = textAlignment(column.Align)
-			label.TextColor3 = (self._theme and self._theme.SecondaryTextColor)
-			label.TextTransparency = 0.3
-			label.Size = UDim2.new(1, -14, 1, 0)
-			label.Parent = button
-			ThemeManager.BindColor(label, "TextColor3", "SecondaryTextColor")
-			ThemeManager.BindTransparency(label, "TextTransparency", "SecondaryTextTransparency")
-
-			if self._sortBy == column.Key then
-				local arrow = Instance.new("ImageLabel")
-				arrow.Name = UUID.Static("SortArrow")
-				arrow.BorderSizePixel = 0
-				arrow.BackgroundTransparency = 1
-				arrow.AnchorPoint = Vector2.new(1, 0.5)
-				arrow.Position = UDim2.new(1, -2, 0.5, 0)
-				arrow.Size = UDim2.fromOffset(10, 10)
-				arrow.Image = if self._sortDescending then Icons["arrow-down"] else Icons["arrow-up"]
-				arrow.ImageColor3 = (self._theme and self._theme.AccentColor) or Color3.fromRGB(96, 165, 250)
-				arrow.Parent = button
-				ThemeManager.BindColor(arrow, "ImageColor3", "AccentColor")
+		frame.MouseEnter:Connect(function()
+			local view = self._viewByFrame[frame]
+			if not view then
+				return
 			end
-
-			button.MouseEnter:Connect(function()
-				Tween.Play(button, "Fast", { BackgroundTransparency = 0.9 })
-			end)
-			button.MouseLeave:Connect(function()
-				Tween.Play(button, "Fast", { BackgroundTransparency = 1 })
-			end)
-			button.MouseButton1Click:Connect(function()
-				if self.OnSort then
-					self.OnSort(column.Key)
-				end
-			end)
+			local row = self._rowById[view.Id]
+			local selected = view.Id ~= nil and self._selectedId == view.Id
+			if selected or (row and typeof(row._color) == "Color3") then
+				return
+			end
+			view.Hovered = true
+			self:_paintRow(view)
 		end)
+		frame.MouseLeave:Connect(function()
+			local view = self._viewByFrame[frame]
+			if not view or not view.Hovered then
+				return
+			end
+			view.Hovered = false
+			self:_paintRow(view)
+		end)
+
+		self._debugRowsCreated += 1
+		return {
+			Frame = frame,
+			Hit = hit,
+			Cells = cellViews,
+			ActionStates = actionStates,
+			Hovered = false,
+			Id = nil,
+			Index = 0,
+			Striped = false,
+			BoundBackground = false,
+		}
 	end
 
+	local function destroyView(view)
+		if view and view.Frame then
+			unbindTree(view.Frame)
+			view.Frame:Destroy()
+			self._viewByFrame[view.Frame] = nil
+		end
+	end
+	self._destroyView = destroyView
+	self._createRowView = createRowView
+	self._resetActionState = resetActionState
+	self._clearChildren = clearChildren
+	self._filteredRows = filteredRows
+
+	-- Search updates are debounced; visibility flips on pooled row frames, so a
+	-- keystroke never destroys or rebuilds the table.
 	searchField:GetPropertyChangedSignal("Text"):Connect(function()
-		self._query = searchField.Text
-		self:_renderRows()
+		if self._suppressSearch then
+			return
+		end
+		if self._searchTimer then
+			task.cancel(self._searchTimer)
+		end
+		local text = searchField.Text
+		self._searchTimer = task.delay(SEARCH_DEBOUNCE, function()
+			self._searchTimer = nil
+			self:_setQuery(text)
+		end)
 	end)
+end
 
-	self.SetContent = function(me, content)
-		content = content or {}
-		me._title = content.Title or "Data"
-		me._columns = content.Columns or {}
-		me._rows = content.Rows or {}
-		me._sortBy = content.SortBy
-		me._sortDescending = content.SortDescending == true
-		me._actions = compileActions(content)
-		me._selectedId = content.SelectedId
-		me._selectedColor = typeof(content.SelectedColor) == "Color3" and content.SelectedColor or nil
-		me._emptyText = content.EmptyText or "No rows yet"
-		me._rowColorTransparency = content.RowColorTransparency or 0.82
-		me._striped = content.Striped ~= false
-		me._rowHeight = clamp(tonumber(content.RowHeight) or ROW_H, 20, 60)
-		me._rowGap = clamp(tonumber(content.RowGap) or ROW_GAP, 0, 16)
-		me.Header.Text = me._title
-		me._columnBar.Visible = content.ShowHeader ~= false
-		me._bodyLayout.Padding = UDim.new(0, me._rowGap)
-		buildColumnBar()
-		me:_renderRows()
+-- Paints one row from its live state instead of a captured resting value, so
+-- hover/selection/theme changes can never leave a stale shade behind.
+function DataTablePopUp:_paintRow(view)
+	if not view or not view.Frame then
+		return
+	end
+	local frame = view.Frame
+	local row = view.Id ~= nil and self._rowById[view.Id] or nil
+	local selected = view.Id ~= nil and self._selectedId == view.Id
+	local color = row and row._color
+	local theme = self._theme
 
-		-- The card grows with the row count up to the caller's MaxRows, then
-		-- the body scrolls. The window height caps it too, so a long table
-		-- never shrinks the whole popup to unreadable text.
-		local step = me._rowHeight + me._rowGap
-		local chrome = BODY_TOP + BODY_BOTTOM
-		local areaHeight = parent.AbsoluteSize.Y
-		local authoredBudget = if areaHeight > 0 then (areaHeight - 40) / BASE_SCALE else POPUP_HEIGHT
-		local fitRows = math.max(1, math.floor((authoredBudget - chrome) / step))
-		local maxRows = tonumber(content.MaxRows) or 10
-		local visibleRows = clamp(math.min(#me._rows, maxRows), 1, fitRows)
-		local height = chrome + visibleRows * step
-		local cardBodyHeight = height - chrome
+	if selected then
+		if view.BoundBackground then
+			ThemeManager.Unbind(frame, "BackgroundColor3")
+			view.BoundBackground = false
+		end
+		frame.BackgroundColor3 = self._selectedColor or (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
+		frame.BackgroundTransparency = self._rowColorTransparency
+	elseif typeof(color) == "Color3" then
+		if view.BoundBackground then
+			ThemeManager.Unbind(frame, "BackgroundColor3")
+			view.BoundBackground = false
+		end
+		frame.BackgroundColor3 = color
+		frame.BackgroundTransparency = self._rowColorTransparency
+	else
+		if not view.BoundBackground then
+			ThemeManager.BindColor(frame, "BackgroundColor3", "PopupNeutralColor")
+			view.BoundBackground = true
+		end
+		if theme and theme.PopupNeutralColor then
+			frame.BackgroundColor3 = theme.PopupNeutralColor
+		end
+		frame.BackgroundTransparency = if view.Hovered then 0.86 elseif view.Striped then 0.93 else 1
+	end
+end
+
+function DataTablePopUp:_paintAllActive()
+	for _, view in pairs(self._activeViews) do
+		self:_paintRow(view)
+	end
+end
+
+function DataTablePopUp:_bindView(view, row, index)
+	view.Id = row._id
+	view.Index = index
+	view.Striped = self._striped and index % 2 == 0
+	view.Hovered = false
+	view.Frame.Visible = true
+	view.Frame:SetAttribute(UUID.Static("RowId"), row._id)
+	view.Frame.Position = UDim2.fromOffset(0, (index - 1) * (self._rowHeight + self._rowGap))
+	view.Frame.Size = UDim2.fromOffset(self._layouts.ContentWidth, self._rowHeight)
+	view.Frame.BackgroundTransparency = 1
+	if view.Hit then
+		view.Hit.Size = UDim2.fromScale(1, 1)
+	end
+
+	local fallbackText = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
+	for _, cellView in ipairs(view.Cells) do
+		local column = cellView.Column
+		local value = row[column.Key]
+		local text = formatValue(column, value)
+		if cellView.Label.Text ~= text then
+			cellView.Label.Text = text
+		end
+		cellView.Label.Size = UDim2.fromOffset(math.max(cellView.Width or 10, 10), self._rowHeight)
+		if column.Color ~= nil then
+			cellView.Label.TextColor3 = resolveColor(column, value, row, fallbackText)
+		end
+	end
+	for _, state in ipairs(view.ActionStates) do
+		state.Button.Size = UDim2.fromOffset(self._actionWidth, self._rowHeight - 10)
+		self._resetActionState(state)
+	end
+	self:_paintRow(view)
+	self._debugRowRebinds += 1
+end
+
+function DataTablePopUp:_acquireView(id)
+	local view = table.remove(self._pool)
+	if not view then
+		view = self._createRowView()
+		self._viewByFrame[view.Frame] = view
+	end
+	self._activeViews[id] = view
+	return view
+end
+
+function DataTablePopUp:_recycleView(view)
+	if not view then
+		return
+	end
+	if view.Id ~= nil then
+		self._activeViews[view.Id] = nil
+	end
+	view.Id = nil
+	view.Index = 0
+	view.Hovered = false
+	if view.Frame then
+		view.Frame.Visible = false
+		view.Frame:SetAttribute(UUID.Static("RowId"), nil)
+	end
+	for _, state in ipairs(view.ActionStates) do
+		self._resetActionState(state)
+	end
+	self._pool[#self._pool + 1] = view
+end
+
+function DataTablePopUp:_updateVisibleRows(force)
+	local rows = self._visibleRows
+	local step = self._rowHeight + self._rowGap
+	local viewport = self._bodyHeight
+	if not self._body or viewport <= 0 then
+		return
+	end
+	local y = self._body.CanvasPosition.Y
+	local first = math.max(1, math.floor(y / step) + 1 - OVERSCAN)
+	local last = math.min(#rows, math.ceil((y + viewport) / step) + OVERSCAN)
+	local desired = {}
+	for index = first, last do
+		local row = rows[index]
+		local id = row._id
+		desired[id] = true
+		local view = self._activeViews[id]
+		if not view then
+			view = self:_acquireView(id)
+		end
+		if force or view.Index ~= index then
+			self:_bindView(view, row, index)
+		else
+			view.Frame.Visible = true
+		end
+	end
+
+	local stale = {}
+	for id, view in pairs(self._activeViews) do
+		if not desired[id] then
+			stale[#stale + 1] = view
+		end
+	end
+	for _, view in ipairs(stale) do
+		self:_recycleView(view)
+	end
+end
+
+function DataTablePopUp:_refreshRows()
+	self._rowById = {}
+	for index, row in ipairs(self._rows) do
+		if row._id == nil then
+			row._id = "row_" .. tostring(index)
+		end
+		self._rowById[row._id] = row
+	end
+	self._visibleRows = self._filteredRows()
+	local count = #self._visibleRows
+	local total = if count > 0 then count * self._rowHeight + (count - 1) * self._rowGap else 0
+	local contentWidth = self._layouts.ContentWidth
+	self._body.CanvasSize = UDim2.fromOffset(contentWidth, math.max(total, 1))
+	self._columnBar.CanvasSize = UDim2.fromOffset(contentWidth, HEADER_H)
+	self._emptyLabel.Text = if self._query ~= "" then "No matches" else self._emptyText
+	self._emptyLabel.Visible = count == 0
+	self._updateSubtitle(count)
+	self:_updateSortIndicators()
+	self:_updateVisibleRows(true)
+end
+
+function DataTablePopUp:_rebuildColumnBar()
+	self._debugColumnBarsBuilt += 1
+	self._headerViews = {}
+	self._clearChildren(self._columnBar)
+	local cellsInset = self._layouts.Inset
+	local cells = Instance.new("Frame")
+	cells.Name = UUID.Static("ColumnCells")
+	cells.BorderSizePixel = 0
+	cells.BackgroundTransparency = 1
+	cells.Position = UDim2.fromOffset(8, 0)
+	cells.Size = UDim2.fromOffset(math.max(self._layouts.ContentWidth - cellsInset, 10), HEADER_H)
+	cells.Parent = self._columnBar
+
+	for _, layout in ipairs(self._layouts.Cells) do
+		local column = layout.Column
+		local button = Instance.new("TextButton")
+		button.Name = UUID.Generate("DataTableSortHeader")
+		button.BorderSizePixel = 0
+		button.AutoButtonColor = false
+		button.BackgroundTransparency = 1
+		button.Text = ""
+		button.Position = UDim2.fromOffset(layout.X, 0)
+		button.Size = UDim2.fromOffset(math.max(layout.Width - 4, 10), HEADER_H)
+		button.Parent = cells
+
+		local label = Instance.new("TextLabel")
+		label.Name = UUID.Static("Label")
+		label.BorderSizePixel = 0
+		label.BackgroundTransparency = 1
+		label.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
+		label.Text = string.upper(tostring(column.Label))
+		label.TextSize = 10
+		label.TextTruncate = Enum.TextTruncate.AtEnd
+		label.TextXAlignment = textAlignment(column.Align)
+		label.TextColor3 = (self._theme and self._theme.SecondaryTextColor) or Color3.fromRGB(200, 200, 200)
+		label.TextTransparency = 0.3
+		label.Size = UDim2.new(1, -14, 1, 0)
+		label.Parent = button
+		ThemeManager.BindColor(label, "TextColor3", "SecondaryTextColor")
+		ThemeManager.BindTransparency(label, "TextTransparency", "SecondaryTextTransparency")
+
+		local arrow = Instance.new("ImageLabel")
+		arrow.Name = UUID.Static("SortArrow")
+		arrow.BorderSizePixel = 0
+		arrow.BackgroundTransparency = 1
+		arrow.AnchorPoint = Vector2.new(1, 0.5)
+		arrow.Position = UDim2.new(1, -2, 0.5, 0)
+		arrow.Size = UDim2.fromOffset(10, 10)
+		arrow.Image = Icons["arrow-up"]
+		arrow.ImageColor3 = (self._theme and self._theme.AccentColor) or Color3.fromRGB(96, 165, 250)
+		arrow.Visible = false
+		arrow.Parent = button
+		ThemeManager.BindColor(arrow, "ImageColor3", "AccentColor")
+
+		button.MouseEnter:Connect(function()
+			Tween.Play(button, "Fast", { BackgroundTransparency = 0.9 })
+		end)
+		button.MouseLeave:Connect(function()
+			Tween.Play(button, "Fast", { BackgroundTransparency = 1 })
+		end)
+		button.MouseButton1Click:Connect(function()
+			if self.OnSort then
+				self.OnSort(column.Key)
+			end
+		end)
+
+		self._headerViews[column.Key] = { Button = button, Arrow = arrow }
+	end
+	self:_updateSortIndicators()
+end
+
+function DataTablePopUp:_updateSortIndicators()
+	for key, view in pairs(self._headerViews) do
+		local active = key == self._sortBy
+		view.Arrow.Visible = active
+		if active then
+			view.Arrow.Image = if self._sortDescending then Icons["arrow-down"] else Icons["arrow-up"]
+		end
+	end
+end
+
+function DataTablePopUp:_ensureBuilt()
+	local refreshed = false
+	if self._structureDirty then
+		self._structureDirty = false
+		for _, view in pairs(self._activeViews) do
+			self:_destroyView(view)
+		end
+		table.clear(self._activeViews)
+		for _, view in ipairs(self._pool) do
+			self:_destroyView(view)
+		end
+		table.clear(self._pool)
+		self:_rebuildColumnBar()
+		self._contentDirty = true
+	end
+	if self._contentDirty then
+		self._contentDirty = false
+		self:_refreshRows()
+		refreshed = true
+	end
+	return refreshed
+end
+
+function DataTablePopUp:_setQuery(text)
+	local query = text or ""
+	if query == self._query then
+		return
+	end
+	self._query = query
+	self._needle = string.lower(query)
+	if self.IsOpen then
+		self._body.CanvasPosition = Vector2.new(self._body.CanvasPosition.X, 0)
+		self:_refreshRows()
+	end
+end
+
+-- Applies a query immediately, bypassing the typing debounce. The search box
+-- is kept in sync so the visible field always matches the active filter.
+function DataTablePopUp:SetSearchQuery(text)
+	local query = text or ""
+	if self._searchTimer then
+		task.cancel(self._searchTimer)
+		self._searchTimer = nil
+	end
+	if self._searchField and self._searchField.Text ~= query then
+		self._suppressSearch = true
+		self._searchField.Text = query
+		self._suppressSearch = false
+	end
+	self:_setQuery(query)
+end
+
+function DataTablePopUp:UpdateRow(id, patch)
+	local row = self._rowById[id]
+	if not row or type(patch) ~= "table" then
+		return false
+	end
+	for key, value in pairs(patch) do
+		if key ~= "id" and key ~= "Id" and key ~= "_id" and key ~= "_seq" then
+			row[key] = value
+		end
+	end
+	if self.IsOpen then
+		if self._query ~= "" then
+			self:_refreshRows()
+		else
+			local view = self._activeViews[id]
+			if view then
+				self:_bindView(view, row, view.Index)
+			end
+		end
+	end
+	return true
+end
+
+function DataTablePopUp:SetRowColor(id, color)
+	local row = self._rowById[id]
+	if not row then
+		return false
+	end
+	if color == nil then
+		row._color = nil
+	elseif typeof(color) == "Color3" then
+		row._color = color
+	else
+		return false
+	end
+	local view = self._activeViews[id]
+	if view then
+		self:_paintRow(view)
+	end
+	return true
+end
+
+function DataTablePopUp:SetSelected(id)
+	if id ~= nil and not self._rowById[id] then
+		return false
+	end
+	local previous = self._selectedId
+	self._selectedId = id
+	if previous ~= nil then
+		local view = self._activeViews[previous]
+		if view then
+			self:_paintRow(view)
+		end
+	end
+	if id ~= nil then
+		local view = self._activeViews[id]
+		if view then
+			self:_paintRow(view)
+		end
+	end
+	return true
+end
+
+function DataTablePopUp:SetSort(key, descending)
+	self._sortBy = key
+	if descending ~= nil then
+		self._sortDescending = descending == true
+	end
+	self:_updateSortIndicators()
+	if self.IsOpen then
+		self._body.CanvasPosition = Vector2.new(self._body.CanvasPosition.X, 0)
+		self:_refreshRows()
+	end
+end
+
+function DataTablePopUp:GetDebugStats()
+	local active = 0
+	for _ in pairs(self._activeViews) do
+		active += 1
+	end
+	return {
+		RowsCreated = self._debugRowsCreated,
+		RowRebinds = self._debugRowRebinds,
+		ColumnBarsBuilt = self._debugColumnBarsBuilt,
+		PoolSize = #self._pool,
+		ActiveRows = active,
+		RowCount = #self._rows,
+		VisibleRows = #self._visibleRows,
+	}
+end
+
+function DataTablePopUp:ResetDebugStats()
+	self._debugRowsCreated = 0
+	self._debugRowRebinds = 0
+	self._debugColumnBarsBuilt = 0
+end
+
+function DataTablePopUp:SetContent(content)
+	content = content or {}
+	local me = self
+	me._title = content.Title or "Data"
+	me._columns = content.Columns or {}
+	me._rows = content.Rows or {}
+	me._sortBy = content.SortBy
+	me._sortDescending = content.SortDescending == true
+	me._maxActions = clamp(tonumber(content.MaxActions) or DEFAULT_MAX_ACTIONS, 1, HARD_MAX_ACTIONS)
+	me._actions = compileActions(content, me._maxActions, me._title)
+	me._actionWidth = clamp(tonumber(content.ActionWidth) or DEFAULT_ACTION_W, ACTION_MIN_W, ACTION_MAX_W)
+	me._minColumnWidth = clamp(tonumber(content.MinColumnWidth) or DEFAULT_MIN_COLUMN_W, MIN_COLUMN_W, MAX_COLUMN_W)
+	me._selectedId = content.SelectedId
+	me._selectedColor = typeof(content.SelectedColor) == "Color3" and content.SelectedColor or nil
+	me._emptyText = content.EmptyText or "No rows yet"
+	me._rowColorTransparency = content.RowColorTransparency or 0.82
+	me._striped = content.Striped ~= false
+	me._rowHeight = clamp(tonumber(content.RowHeight) or ROW_H, 20, 60)
+	me._rowGap = clamp(tonumber(content.RowGap) or ROW_GAP, 0, 16)
+	me._showHeader = content.ShowHeader ~= false
+	me.Header.Text = me._title
+	me._columnBar.Visible = me._showHeader
+	me._layouts =
+		computeLayouts(me._columns, POPUP_WIDTH - SIDE_PAD * 2, #me._actions, me._actionWidth, me._minColumnWidth)
+
+	local structureKey = table.concat({
+		columnsSignature(me._columns),
+		actionsSignature(me._actions),
+		tostring(me._actionWidth),
+		tostring(me._minColumnWidth),
+		tostring(me._rowHeight),
+		tostring(me._rowGap),
+		tostring(me._maxActions),
+	}, "||")
+	if structureKey ~= me._structureKey then
+		me._structureKey = structureKey
+		me._structureDirty = true
+	end
+
+	-- The card grows with the row count up to the caller's MaxRows, then the
+	-- body scrolls. The window height caps it too, so a long table never
+	-- shrinks the whole popup to unreadable text.
+	local step = me._rowHeight + me._rowGap
+	local chrome = BODY_TOP + BODY_BOTTOM
+	local areaHeight = self._parent and self._parent.AbsoluteSize.Y or 0
+	local authoredBudget = if areaHeight > 0 then (areaHeight - 40) / BASE_SCALE else POPUP_HEIGHT
+	local fitRows = math.max(1, math.floor((authoredBudget - chrome + me._rowGap) / step))
+	local maxRows = tonumber(content.MaxRows) or 10
+	local visibleRows = clamp(math.min(#me._rows, maxRows), 1, fitRows)
+	local cardBodyHeight = visibleRows * me._rowHeight + math.max(0, visibleRows - 1) * me._rowGap
+	local height = chrome + cardBodyHeight
+	if me.Popup.Size.Y.Offset ~= height then
 		me.Popup.Size = UDim2.fromOffset(POPUP_WIDTH, height)
+	end
+	if me._bodyHeight ~= cardBodyHeight then
 		me._body.Size = UDim2.new(1, -SIDE_PAD * 2, 0, cardBodyHeight)
+		me._bodyHeight = cardBodyHeight
 		me._emptyLabel.Position = UDim2.fromOffset(SIDE_PAD, BODY_TOP + cardBodyHeight / 2 - 10)
 	end
 
-	self._connectOutsideClick = function(me)
-		if me._outsideConn then
+	if me.IsOpen then
+		local refreshed = me:_ensureBuilt()
+		if not refreshed then
+			me:_refreshRows()
+		end
+		me:_paintAllActive()
+	else
+		me._contentDirty = true
+		me._updateSubtitle(nil)
+		me._emptyLabel.Text = if me._query ~= "" then "No matches" else me._emptyText
+		me._emptyLabel.Visible = #me._rows == 0
+	end
+end
+
+function DataTablePopUp:_connectOutsideClick()
+	if self._outsideConn then
+		return
+	end
+	self._outsideConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed then
 			return
 		end
-		me._outsideConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-			if gameProcessed then
-				return
-			end
-			local inputType = input.UserInputType
-			if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
-				return
-			end
-			if not me.IsOpen or not me.Popup or not me.Popup.Visible then
-				return
-			end
-			local p = input.Position
-			local pos = me.Popup.AbsolutePosition
-			local size = me.Popup.AbsoluteSize
-			local inside = p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
-			if not inside then
-				me:Close()
-			end
-		end)
-	end
-
-	self._disconnectOutsideClick = function(me)
-		if me._outsideConn then
-			me._outsideConn:Disconnect()
-			me._outsideConn = nil
-		end
-	end
-
-	self.Open = function(me)
-		if not me.Popup then
+		local inputType = input.UserInputType
+		if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
 			return
 		end
-		-- Claiming here covers direct popup use as well as the DataTable card
-		-- path, so two tables can never stack on screen.
-		if me._window and me._window._claimPopup then
-			me._window:_claimPopup(me)
-		end
-		if me._hideTimer then
-			task.cancel(me._hideTimer)
-			me._hideTimer = nil
-		end
-		me.IsOpen = true
-		-- Each open starts from an unfiltered list, since the query only lives
-		-- inside the popup.
-		if me._query ~= "" then
-			me._query = ""
-			me._searchField.Text = ""
-		end
-		local area = parent.AbsoluteSize
-		local fit = BASE_SCALE
-		if area.X > 0 and area.Y > 0 then
-			local cardHeight = me.Popup.Size.Y.Offset
-			fit = clamp(
-				math.min((area.X - 24) / (POPUP_WIDTH * BASE_SCALE), (area.Y - 24) / (cardHeight * BASE_SCALE)),
-				0.35,
-				1
-			) * BASE_SCALE
-		end
-		-- The scale is applied while the popup is still hidden. Animating it
-		-- re-rasterises the labels, which reads as text snapping to a new size.
-		me._scale.Scale = fit
-		me.Popup.Visible = true
-		me.Popup.GroupTransparency = 1
-		Tween.Play(me.Popup, "Fast", { GroupTransparency = 0 })
-		Tween.Play(me._shadow, "Fast", { Transparency = 0.5 })
-		me:_connectOutsideClick()
-	end
-
-	self.Close = function(me)
-		if not me.Popup or not me.IsOpen then
+		if not self.IsOpen or not self.Popup or not self.Popup.Visible then
 			return
 		end
-		me.IsOpen = false
-		if me._window and me._window._activePopUp == me then
-			me._window._activePopUp = nil
-		end
-		me:_disconnectOutsideClick()
-		if me._searchField then
-			me._searchField:ReleaseFocus()
-		end
-		if me._hideTimer then
-			task.cancel(me._hideTimer)
-		end
-		Tween.Play(me.Popup, "Fast", { GroupTransparency = 1 })
-		Tween.Play(me._shadow, "Fast", { Transparency = 1 })
-		me._hideTimer = task.delay(0.35, function()
-			if not me.IsOpen and me.Popup then
-				me.Popup.Visible = false
+		local p = input.Position
+		local pos = self.Popup.AbsolutePosition
+		local size = self.Popup.AbsoluteSize
+		local inside = p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
+		if not inside then
+			local playerGui = self.Popup:FindFirstAncestorOfClass("PlayerGui")
+			if playerGui then
+				for _, obj in ipairs(playerGui:GetGuiObjectsAtPosition(p.X, p.Y)) do
+					if obj == self.Popup or obj:IsDescendantOf(self.Popup) then
+						inside = true
+						break
+					end
+				end
 			end
-			me._hideTimer = nil
-		end)
-	end
-
-	self.Hide = function(me)
-		me:Close()
-	end
-
-	self.Dismiss = function(me)
-		me:Close()
-	end
-
-	self.Destroy = function(me)
-		me:_disconnectOutsideClick()
-		if me._scrollConn then
-			me._scrollConn:Disconnect()
-			me._scrollConn = nil
 		end
-		if me._scrollbarTimer then
-			task.cancel(me._scrollbarTimer)
-			me._scrollbarTimer = nil
+		if not inside then
+			self:Close()
 		end
-		if me._hideTimer then
-			task.cancel(me._hideTimer)
-			me._hideTimer = nil
-		end
-		if me.Popup then
-			unbindTree(me.Popup)
-			me.Popup:Destroy()
-			me.Popup = nil
-		end
-	end
+	end)
+end
 
-	return self
+function DataTablePopUp:_disconnectOutsideClick()
+	if self._outsideConn then
+		self._outsideConn:Disconnect()
+		self._outsideConn = nil
+	end
+end
+
+function DataTablePopUp:Open()
+	local me = self
+	if not me.Popup then
+		return
+	end
+	if me._window and me._window._claimPopup then
+		me._window:_claimPopup(me)
+	end
+	if me._hideTimer then
+		task.cancel(me._hideTimer)
+		me._hideTimer = nil
+	end
+	me.IsOpen = true
+	-- Each open starts from an unfiltered list and the top-left corner.
+	if me._searchTimer then
+		task.cancel(me._searchTimer)
+		me._searchTimer = nil
+	end
+	if me._query ~= "" then
+		me._query = ""
+		me._needle = ""
+		me._suppressSearch = true
+		me._searchField.Text = ""
+		me._suppressSearch = false
+	end
+	me:_ensureBuilt()
+	me._body.CanvasPosition = Vector2.new(0, 0)
+	me._columnBar.CanvasPosition = Vector2.new(0, 0)
+
+	local area = me._parent and me._parent.AbsoluteSize or Vector2.new(0, 0)
+	local fit = BASE_SCALE
+	if area.X > 0 and area.Y > 0 then
+		local cardHeight = me.Popup.Size.Y.Offset
+		fit = clamp(
+			math.min((area.X - 24) / (POPUP_WIDTH * BASE_SCALE), (area.Y - 24) / (cardHeight * BASE_SCALE)),
+			0.35,
+			1
+		) * BASE_SCALE
+	end
+	-- The scale is applied while the popup is still hidden. Animating it
+	-- re-rasterises the labels, which reads as text snapping to a new size.
+	me._scale.Scale = fit
+	me.Popup.Visible = true
+	me.Popup.GroupTransparency = 1
+	me:_updateVisibleRows(true)
+	Tween.Play(me.Popup, "Fast", { GroupTransparency = 0 })
+	Tween.Play(me._shadow, "Fast", { Transparency = 0.5 })
+	me:_connectOutsideClick()
+end
+
+function DataTablePopUp:Close()
+	local me = self
+	if not me.Popup or not me.IsOpen then
+		return
+	end
+	me.IsOpen = false
+	if me._searchTimer then
+		task.cancel(me._searchTimer)
+		me._searchTimer = nil
+	end
+	if me._window and me._window._activePopUp == me then
+		me._window._activePopUp = nil
+	end
+	me:_disconnectOutsideClick()
+	if me._searchField then
+		me._searchField:ReleaseFocus()
+	end
+	if me._hideTimer then
+		task.cancel(me._hideTimer)
+	end
+	Tween.Play(me.Popup, "Fast", { GroupTransparency = 1 })
+	Tween.Play(me._shadow, "Fast", { Transparency = 1 })
+	me._hideTimer = task.delay(0.35, function()
+		if not me.IsOpen and me.Popup then
+			me.Popup.Visible = false
+		end
+		me._hideTimer = nil
+	end)
+end
+
+function DataTablePopUp:Hide()
+	self:Close()
+end
+
+function DataTablePopUp:Dismiss()
+	self:Close()
+end
+
+function DataTablePopUp:Destroy()
+	local me = self
+	me:_disconnectOutsideClick()
+	if me._scrollConn then
+		me._scrollConn:Disconnect()
+		me._scrollConn = nil
+	end
+	if me._scrollbarTimer then
+		task.cancel(me._scrollbarTimer)
+		me._scrollbarTimer = nil
+	end
+	if me._hideTimer then
+		task.cancel(me._hideTimer)
+		me._hideTimer = nil
+	end
+	if me._searchTimer then
+		task.cancel(me._searchTimer)
+		me._searchTimer = nil
+	end
+	for _, view in pairs(me._activeViews) do
+		me:_destroyView(view)
+	end
+	table.clear(me._activeViews)
+	for _, view in ipairs(me._pool) do
+		me:_destroyView(view)
+	end
+	table.clear(me._pool)
+	if me.Popup then
+		unbindTree(me.Popup)
+		me.Popup:Destroy()
+		me.Popup = nil
+	end
 end
 
 return DataTablePopUp

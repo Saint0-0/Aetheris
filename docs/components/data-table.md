@@ -45,17 +45,22 @@ table:SetRows({
 | `SortBy` | string | Column key to sort by on creation. |
 | `SortDescending` | boolean | Sort high to low. |
 | `Action` | table | Optional per-row action button: `{ Label, Callback(id, row) }`. |
-| `Actions` | table | Array of up to three per-row buttons: `{ { Label = "Edit", Callback = function(id, row) end }, ... }`. Takes priority over `Action`; when supplied, `Action` is ignored. |
+| `Actions` | table | Array of per-row buttons: `{ { Label = "Edit", Callback = function(id, row) end }, ... }`. Takes priority over `Action`; when supplied, `Action` is ignored. |
+| `MaxActions` | number | Maximum buttons rendered per row. Default `4`, capped at `8`. Extra actions are dropped with a one-time warning naming the table. |
+| `ActionWidth` | number | Pixel width of each action button. Default `56`, clamped to `44..80`. |
+| `MinColumnWidth` | number | Minimum pixel width of a data column. Default `86`, clamped to `60..240`. The body scrolls horizontally when the weighted columns cannot fit. |
 | `Selectable` | boolean | Clicking a row selects it. Off by default. |
 | `SelectedColor` | Color3 | Fill for the selected row. Defaults to a subtle accent tint built from the theme. |
 | `OnRowClick` | function | `function(id, row)`, fired on every row click whether `Selectable` is on or off. Action-button clicks do not fire it. |
 | `OnSelectionChanged` | function | `function(id, row)`, fired only when the selected id actually changes. `id` and `row` are `nil` when the selection clears. |
 
-Clicking a column label in the popup sorts by it; clicking the active column again flips the direction. The search field filters across every column's formatted text. A close button in the header (the same circle as the changelog and key screen), click-off and the tab switch all dismiss the popup; the body uses the same thin scrollbar as the rest of the library, and opening the popup plays the shared popup sound.
+Clicking a column label in the popup sorts by it; clicking the active column again flips the direction. The search field filters across every column's formatted text after a short debounce. A close button in the header (the same circle as the changelog and key screen), click-off and the tab switch all dismiss the popup; the body scrolls on both axes, the column bar stays synced to the horizontal position, and opening the popup plays the shared popup sound.
 
 ### Actions
 
-`Action` is shorthand for a one-item `Actions` list. Both forms render right-aligned in each row using the same button style, and callbacks receive `(id, row)` exactly like `Action` always has. `Actions` renders up to three buttons; a missing or empty list renders none. If both options are supplied, `Actions` wins and `Action` is ignored, so a table never shows duplicate buttons. Use `:SetActions(actions)` to replace the list live and `:SetAction(action)` to go back to a single button.
+`Action` is shorthand for a one-item `Actions` list. Both forms render right-aligned in each row using the same button style, and callbacks receive `(id, row)` exactly like `Action` always has. `Actions` renders up to `MaxActions` buttons (four by default); a missing or empty list renders none. If both options are supplied, `Actions` wins and `Action` is ignored, so a table never shows duplicate buttons. When more actions are supplied than the cap allows, the extra entries are dropped with a single warning that names the table and the dropped count. Use `:SetActions(actions)` to replace the list live and `:SetAction(action)` to go back to a single button.
+
+Four actions fit at the default width; five need either `MaxActions = 5` or an overflow design supplied by the caller. `ActionWidth` can shrink buttons to `44` px when space is tight, and the table body scrolls horizontally rather than crushing the columns.
 
 ### Columns
 
@@ -69,13 +74,13 @@ Clicking a column label in the popup sorts by it; clicking the active column aga
 | `Color` | Color3, string or function | Static colour, hex string, or a function `(value, row) -> Color3`. |
 | `EmptyText` | string | Text for a `nil` value. Defaults to an em dash. |
 
-Columns are weighted, never pixel-sized: every row is divided by the total weight, so the popup scales with the window instead of overflowing it.
+Columns are weighted, never pixel-sized: every row is divided by the total weight, so the popup scales with the window instead of overflowing it. If the weighted result would fall below `MinColumnWidth`, columns keep that minimum and the body scrolls horizontally.
 
 ## Rows
 
 Each row is a plain table with one field per column `Key`. Every row needs a stable unique identifier in `id` (or `Id`); if neither is present the library uses its position, which can change when rows are added or removed.
 
-The popup re-renders live: `:UpdateRow()`, `:AddRow()` and `:RemoveRow()` all refresh an open table without closing it.
+The popup updates incrementally. `:UpdateRow()` patches only the live row frame, `:SetRowColor()` repaints only that row, and `:SetSelected()` repaints only the old and new selection. `:SetRows()` diffs by id, reuses row frames and preserves the scroll position; identical data is a no-op. A sort-key change is the only `:UpdateRow()` case that re-sorts the table. When the popup is closed these methods update internal state only, so a background data refresh does not build rows.
 
 ### Selection
 
@@ -116,26 +121,32 @@ local id, row = records:GetSelected()
 | --- | --- |
 | `:Open()` | Open the table popup. |
 | `:Close()` | Close the table popup. |
-| `:SetRows(rows)` | Replace every row. Duplicate identifiers overwrite each other. |
+| `:SetRows(rows)` | Replace every row, reusing row frames and preserving scroll. Identical data is a no-op; duplicate identifiers keep the first row. |
 | `:GetRows()` | Returns a copy of the rows. |
 | `:GetRow(id)` | Returns a copy of one row, or `nil`. |
 | `:AddRow(row)` | Append a row and return its identifier. |
-| `:UpdateRow(id, patch)` | Merge fields into a row. The table re-sorts immediately. |
+| `:UpdateRow(id, patch)` | Merge fields into a row. Re-sorts only when the patch changes the active sort key. |
 | `:RemoveRow(id)` | Delete a row. Returns whether it existed. |
 | `:ClearRows()` | Remove every row. |
-| `:SetRowColor(id, colour)` | Highlight one row. Pass `nil` to clear it. |
+| `:SetRowColor(id, colour)` | Highlight one row. Pass `nil` to clear it. Repaints only that row while open. |
 | `:GetRowColor(id)` | Returns that row's highlight, or `nil`. |
 | `:SetSort(key, descending)` | Change the sort column. Leave `descending` off to keep the current direction. |
 | `:GetSort()` | Returns the sort key and direction. |
 | `:SetMaxRows(number)` | Change the visible row cap. |
+| `:SetSearchQuery(text)` | Apply the popup filter immediately, bypassing the typing debounce. Returns `false` until the popup exists. |
 | `:SetEmptyText(string)` | Change the empty-state text. |
 | `:SetColumns(columns)` | Replace the columns and rebuild the header. |
 | `:SetAction(action)` | Replace the row buttons with one action, or clear them with `nil`. |
-| `:SetActions(actions)` | Replace the row buttons with a list of up to three actions. |
+| `:SetActions(actions)` | Replace the row buttons with a list of up to `MaxActions` actions. |
+| `:SetMaxActions(number)` | Change the per-row button cap and re-apply it to the stored action list. |
+| `:SetActionWidth(number)` | Change the pixel width of action buttons. |
+| `:SetMinColumnWidth(number)` | Change the horizontal-scroll threshold for data columns. |
 | `:SetSelected(id)` | Select a row by id. Returns `false` for an unknown id and leaves the current selection alone. |
 | `:GetSelected()` | Returns the selected id and a copy of its row, or `nil`. |
 | `:ClearSelected()` | Clear the selection and fire `OnSelectionChanged(nil)`. |
 | `:SetHeaderVisible(bool)` | Show or hide the header. |
+| `:GetDebugStats()` | Returns row/column build counters for profiling: `RowsCreated`, `RowRebinds`, `ColumnBarsBuilt`, `PoolSize`, `ActiveRows`, `RowCount`, `VisibleRows`. Returns `nil` before the popup is first opened. |
+| `:ResetDebugStats()` | Zero the build counters. |
 | `:SetName(string)` | Change the heading. |
 | `:SetVisible(bool)` | Show or hide. |
 | `:GetVisible()` | Returns whether it is showing. |
