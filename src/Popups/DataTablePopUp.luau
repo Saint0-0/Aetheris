@@ -208,11 +208,17 @@ local function formatValue(column, value)
 	return tostring(value)
 end
 
--- Lowercased display text for one row, used by the search index.
-local function rowSearchText(columns, row)
+-- Lowercased display text for one row, used by the search index. The optional
+-- display map collects the same formatted strings so row binding can skip a
+-- second formatValue pass over every cell.
+local function rowSearchText(columns, row, display)
 	local parts = {}
-	for _, column in ipairs(columns) do
-		parts[#parts + 1] = string.lower(formatValue(column, row[column.Key]))
+	for index, column in ipairs(columns) do
+		local text = formatValue(column, row[column.Key])
+		parts[index] = string.lower(text)
+		if display then
+			display[column.Key] = text
+		end
 	end
 	return table.concat(parts, "\0")
 end
@@ -313,6 +319,10 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	-- Search then costs one string.find per row instead of formatting every
 	-- cell on each debounced keystroke.
 	self._searchIndex = {}
+	-- Formatted cell text per row id, built with the search index. Rebinding a
+	-- pooled row after a filter swap reuses these strings instead of calling
+	-- formatValue again for every visible cell.
+	self._displayIndex = {}
 	self._searchIndexDirty = true
 	-- Recent query results are memoized until the row set or its text changes,
 	-- so backspacing and retyping the same query skips the full scan.
@@ -967,10 +977,11 @@ function DataTablePopUp:_bindView(view, row, index)
 	end
 
 	local fallbackText = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
+	local display = self._displayIndex[row._id]
 	for _, cellView in ipairs(view.Cells) do
 		local column = cellView.Column
 		local value = row[column.Key]
-		local text = formatValue(column, value)
+		local text = display and display[column.Key] or formatValue(column, value)
 		if cellView.Label.Text ~= text then
 			cellView.Label.Text = text
 		end
@@ -1085,10 +1096,14 @@ function DataTablePopUp:_refreshRows(force)
 	if self._searchIndexDirty then
 		self._searchIndexDirty = false
 		local index = {}
+		local displayIndex = {}
 		for _, row in ipairs(self._rows) do
-			index[row._id] = rowSearchText(self._columns, row)
+			local display = {}
+			index[row._id] = rowSearchText(self._columns, row, display)
+			displayIndex[row._id] = display
 		end
 		self._searchIndex = index
+		self._displayIndex = displayIndex
 		table.clear(self._queryCache)
 		self._queryCacheCount = 0
 	end

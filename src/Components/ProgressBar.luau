@@ -164,6 +164,7 @@ function ProgressBar.new(parent, Settings, theme)
 	end, row)
 	ThemeManager.Bind(backImage, "Visible", "WallpaperEnabled")
 	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
+	ThemeManager.Register(row, self)
 	ComponentAPI.Apply(self, {
 		Root = row,
 		Label = label,
@@ -210,6 +211,20 @@ function ProgressBar.new(parent, Settings, theme)
 				else
 					stopSpin()
 				end
+			end,
+			ApplyTheme = function(me, newTheme)
+				theme = ThemeManager.GetTheme(newTheme)
+				me._theme = theme
+				WallpaperManager.ApplyTo(backImage, theme, "Base")
+				-- Restore state-owned alphas after a theme fade was cancelled.
+				holder.BackgroundTransparency = 0
+				visual.BackgroundTransparency = 0
+				backImage.ImageTransparency = 0.5
+				local value = me._currentValue or currentValue
+				local span = me.MaxValue - me.MinValue
+				local ratio = if span > 0 then math.clamp((value - me.MinValue) / span, 0, 1) else 0
+				me.Visual.Size = UDim2.fromScale(ratio, 1)
+				updateStats(value)
 			end,
 			Destroy = function(me)
 				stopSpin()

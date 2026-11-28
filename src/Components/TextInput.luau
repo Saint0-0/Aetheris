@@ -113,7 +113,7 @@ function TextInput.new(parent, Settings, theme)
 	field.TextTruncate = Enum.TextTruncate.AtEnd
 	field.TextWrapped = false
 	field.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(240, 240, 240)
-	field.PlaceholderColor3 = theme.PrimaryTextColor or Color3.fromRGB(240, 240, 240)
+	field.PlaceholderColor3 = theme.SecondaryTextColor or Color3.fromRGB(170, 170, 170)
 	field.PlaceholderText = placeholder
 	field.TextTransparency = REST_TEXT_TRANSPARENCY
 	field.ClearTextOnFocus = false
@@ -301,20 +301,26 @@ function TextInput.new(parent, Settings, theme)
 	ThemeManager.BindColor(field, "BackgroundColor3", "InputBackgroundColor")
 	ThemeManager.BindTransparency(field, "BackgroundTransparency", "InputBackgroundTransparency")
 	ThemeManager.BindColor(field, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindColor(field, "PlaceholderColor3", "PrimaryTextColor")
+	ThemeManager.BindColor(field, "PlaceholderColor3", "SecondaryTextColor")
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
 	-- Bound so PageFade reads the resting value and re-resolves on a switch.
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
 	ThemeManager.BindColor(glow, "Color", "AccentColor")
 
 	field.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(240, 240, 240)
-	field.PlaceholderColor3 = theme.PrimaryTextColor or Color3.fromRGB(240, 240, 240)
+	field.PlaceholderColor3 = theme.SecondaryTextColor or Color3.fromRGB(170, 170, 170)
 	field.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
 	field.BackgroundTransparency = restFieldTransparency()
 	stroke.Color = theme.StrokeColor or Color3.fromRGB(80, 80, 80)
 	stroke.Transparency = restStrokeTransparency()
 	glow.Color = theme.AccentColor or Color3.fromRGB(108, 140, 255)
 	glow.Transparency = 1
+
+	-- Focus owns the text alpha, so restamp it after a switch instead of
+	-- leaving a cancelled focus fade at whatever value it reached.
+	ThemeManager.OnThemeApplied(function()
+		field.TextTransparency = field:IsFocused() and 0 or REST_TEXT_TRANSPARENCY
+	end, field)
 
 	sizeBox(false) -- initial hug, no animation
 	task.defer(function()

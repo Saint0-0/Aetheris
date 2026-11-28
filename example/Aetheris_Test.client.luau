@@ -1486,6 +1486,20 @@ local function findPopup(title)
 	return nil
 end
 
+-- The popup body is the only scrolling frame that scrolls on both axes; the
+-- header strip only scrolls horizontally.
+local function findScrollingBody(popup)
+	if not popup then
+		return nil
+	end
+	for _, descendant in ipairs(popup:GetDescendants()) do
+		if descendant:IsA("ScrollingFrame") and descendant.ScrollingDirection == Enum.ScrollingDirection.XY then
+			return descendant
+		end
+	end
+	return nil
+end
+
 local function countActionLabels(popup, labels)
 	local counts = {}
 	for _, label in ipairs(labels) do
@@ -1519,7 +1533,7 @@ local function runBenchmark()
 	benchRunning = true
 	benchConsole:Clear()
 
-	benchReport(string.format("DataTable benchmark: %d rows, 6 columns, 3 actions", BENCH_ROW_COUNT))
+	benchReport(string.format("DataTable stress benchmark: %d rows, 6 columns, 3 actions", BENCH_ROW_COUNT))
 
 	benchTable:SetRows(makeBenchRows(0))
 	benchTable:ResetDebugStats()
@@ -1541,12 +1555,46 @@ local function runBenchmark()
 		)
 	)
 
+	-- Scroll sweep: moving the body must recycle and rebind pooled rows without
+	-- creating new ones. The signal runs synchronously, so the loop captures the
+	-- viewport work rather than just the property writes.
+	local before, after
+	local benchPopup = findPopup("Benchmark 200")
+	local benchBody = findScrollingBody(benchPopup)
+	if benchBody then
+		local stepCount = 40
+		local canvasY = benchBody.AbsoluteCanvasSize.Y
+		local viewportY = benchBody.AbsoluteSize.Y
+		local maxY = math.max(0, canvasY - viewportY)
+		if maxY <= 0 then
+			maxY = math.max(0, (BENCH_ROW_COUNT - 12) * 34)
+		end
+		before = benchStats()
+		local scrollTotal = benchElapsedMs(function(index)
+			benchBody.CanvasPosition = Vector2.new(0, maxY * (index / stepCount))
+		end, stepCount)
+		benchBody.CanvasPosition = Vector2.new(0, 0)
+		after = benchStats()
+		benchReport(
+			string.format(
+				"Scroll x%d         %8.2f ms total | %.3f ms avg | rows created +%d | rebinds +%d",
+				stepCount,
+				scrollTotal,
+				scrollTotal / stepCount,
+				benchDelta(before, after, "RowsCreated"),
+				benchDelta(before, after, "RowRebinds")
+			)
+		)
+	else
+		benchReport("Scroll             SKIP | popup body not found")
+	end
+
 	-- Identical data must be a no-op: no row rebuild, no column bar rebuild.
-	local before = benchStats()
+	before = benchStats()
 	local noopMs = benchElapsedMs(function()
 		benchTable:SetRows(makeBenchRows(0))
 	end, 5) / 5
-	local after = benchStats()
+	after = benchStats()
 	benchReport(
 		string.format(
 			"SetRows (no-op)    %8.2f ms | rows created +%d | column bars +%d",
@@ -1574,6 +1622,27 @@ local function runBenchmark()
 		)
 	)
 
+	-- Full replacement: fresh ids force new row objects, a search-index rebuild
+	-- and a complete viewport rebind on every pass.
+	before = benchStats()
+	local replaceTotal = benchElapsedMs(function(index)
+		local rows = makeBenchRows(index)
+		for rowIndex, row in ipairs(rows) do
+			row.id = string.format("swap_%d_%03d", index, rowIndex)
+		end
+		benchTable:SetRows(rows)
+	end, 5)
+	after = benchStats()
+	benchReport(
+		string.format(
+			"SetRows (replace)  %8.2f ms total | %.3f ms avg | rows created +%d",
+			replaceTotal,
+			replaceTotal / 5,
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+	benchTable:SetRows(makeBenchRows(0))
+
 	local ids = {}
 	for _, row in ipairs(makeBenchRows(0)) do
 		ids[#ids + 1] = row.id
@@ -1594,6 +1663,25 @@ local function runBenchmark()
 			benchDelta(before, after, "RowsCreated")
 		)
 	)
+
+	-- Updating the active sort key forces a re-sort and a full popup refresh,
+	-- which is the expensive update path; a short pass is enough to expose it.
+	local sortUpdateCount = 50
+	before = benchStats()
+	local sortUpdateTotal = benchElapsedMs(function(index)
+		benchTable:UpdateRow(ids[index], { Score = 1000 + index })
+	end, sortUpdateCount)
+	after = benchStats()
+	benchReport(
+		string.format(
+			"UpdateRow(sort) x%d %8.2f ms total | %.3f ms avg | rows created +%d",
+			sortUpdateCount,
+			sortUpdateTotal,
+			sortUpdateTotal / sortUpdateCount,
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+	benchTable:SetRows(makeBenchRows(0))
 
 	before = benchStats()
 	local colorTotal = benchElapsedMs(function(index)
@@ -1627,8 +1715,51 @@ local function runBenchmark()
 		)
 	)
 
-	-- Direct query application measures the work that happens after the
-	-- 0.12s typing debounce, with the pooled frames already in place.
+	-- Typing sweep: each keystroke narrows or widens the filter while the
+	-- viewport usually keeps the same top rows. This is the common path and
+	-- should stay well under the worst-case filter swap below.
+	local typingQueries = {
+		"P",
+		"Pl",
+		"Pla",
+		"Play",
+		"Playe",
+		"Player",
+		"Player ",
+		"Player 1",
+		"Player 12",
+		"Player 123",
+		"Player 12",
+		"Player 1",
+		"Player ",
+		"Player",
+		"Playe",
+		"Play",
+		"Pla",
+		"Pl",
+		"P",
+		"",
+	}
+	before = benchStats()
+	local typingTotal = benchElapsedMs(function(index)
+		local query = typingQueries[(index - 1) % #typingQueries + 1]
+		benchTable:ApplySearchQuery(query)
+	end, #typingQueries * 3)
+	after = benchStats()
+	benchTable:SetSearchQuery("")
+	benchReport(
+		string.format(
+			"Search typing x%d  %8.2f ms total | %.3f ms avg | rows created +%d",
+			#typingQueries * 3,
+			typingTotal,
+			typingTotal / (#typingQueries * 3),
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+
+	-- Worst case: every keystroke replaces the visible window with a disjoint
+	-- set, so all pooled views rebind. Kept as a separate line so a regression
+	-- in view rebinding cannot hide behind the cheap prefix cases.
 	before = benchStats()
 	local searchTotal = benchElapsedMs(function(index)
 		benchTable:ApplySearchQuery(if index % 2 == 0 then "" else "Player 1")
@@ -1637,7 +1768,7 @@ local function runBenchmark()
 	benchTable:SetSearchQuery("")
 	benchReport(
 		string.format(
-			"Search apply x20   %8.2f ms total | %.3f ms avg | rows created +%d",
+			"Search swap x20    %8.2f ms total | %.3f ms avg | rows created +%d",
 			searchTotal,
 			searchTotal / 20,
 			benchDelta(before, after, "RowsCreated")
@@ -1660,6 +1791,27 @@ local function runBenchmark()
 		)
 	)
 
+	-- Cold sort cycle: every call hits a key/direction pair that is not in the
+	-- per-version cache, so this measures the decorated sort itself.
+	local sortKeys = { "Name", "Score", "Ping", "Status", "Region", "Load" }
+	local sortCycleCount = #sortKeys * 2
+	before = benchStats()
+	local sortCycleTotal = benchElapsedMs(function(index)
+		local key = sortKeys[(index - 1) % #sortKeys + 1]
+		benchTable:SetSort(key, index % 2 == 0)
+	end, sortCycleCount)
+	after = benchStats()
+	benchTable:SetSort("Score", true)
+	benchReport(
+		string.format(
+			"Sort cold x%d      %8.2f ms total | %.3f ms avg | rows created +%d",
+			sortCycleCount,
+			sortCycleTotal,
+			sortCycleTotal / sortCycleCount,
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+
 	-- Theme changes restamp bindings; the table must not rebuild any rows.
 	local originalTheme = window._themeName or "Alabaster"
 	local otherTheme = if originalTheme == "Alabaster" then "Basalt" else "Alabaster"
@@ -1679,6 +1831,36 @@ local function runBenchmark()
 			benchDelta(before, after, "ColumnBarsBuilt")
 		)
 	)
+
+	-- Rapid re-theme cycle: tagged cancellation must stop the old fades without
+	-- leaving a binding stuck on a cancelled tween. No waits between calls, so
+	-- every switch interrupts the previous one.
+	local themeSample = { "Verdant", "Lazuli", "Alabaster", "Glacier", "Basalt", "Marl", "Onyx", "Saffron" }
+	local themeCycle = {}
+	for _, name in ipairs(themeSample) do
+		if Aetheris.ThemeDefinitions[name] ~= nil then
+			themeCycle[#themeCycle + 1] = name
+		end
+	end
+	if #themeCycle > 0 then
+		before = benchStats()
+		local themeCycleTotal = benchElapsedMs(function(index)
+			local name = themeCycle[(index - 1) % #themeCycle + 1]
+			window:SetTheme(name)
+		end, #themeCycle * 2)
+		window:SetTheme(originalTheme)
+		task.wait(0.3)
+		after = benchStats()
+		benchReport(
+			string.format(
+				"Theme cycle x%d     %8.2f ms total | %.3f ms avg | rows created +%d",
+				#themeCycle * 2,
+				themeCycleTotal,
+				themeCycleTotal / (#themeCycle * 2),
+				benchDelta(before, after, "RowsCreated")
+			)
+		)
+	end
 
 	start = os.clock()
 	benchTable:Close()
@@ -1703,6 +1885,33 @@ local function runBenchmark()
 	task.wait(0.15)
 	benchTable:Close()
 	task.wait(0.4)
+
+	-- Open/close churn: the popup instance and its row pool must survive
+	-- repeated cycles without creating new row frames.
+	local cycleCount = 8
+	local openChurnTotal, closeChurnTotal = 0, 0
+	before = benchStats()
+	for _ = 1, cycleCount do
+		local cycleStart = os.clock()
+		benchTable:Open()
+		openChurnTotal += (os.clock() - cycleStart) * 1000
+		task.wait(0.05)
+		cycleStart = os.clock()
+		benchTable:Close()
+		closeChurnTotal += (os.clock() - cycleStart) * 1000
+		task.wait(0.12)
+	end
+	after = benchStats()
+	benchReport(
+		string.format(
+			"Open/close x%d      %8.2f ms open | %.2f ms close | rows created +%d | rebinds +%d",
+			cycleCount,
+			openChurnTotal / cycleCount,
+			closeChurnTotal / cycleCount,
+			benchDelta(before, after, "RowsCreated"),
+			benchDelta(before, after, "RowRebinds")
+		)
+	)
 
 	-- Action-cap regression: each row should render every supplied button.
 	fourTable:Open()
@@ -1751,7 +1960,7 @@ end
 
 benchControls:Paragraph({
 	Title = "Measured, not guessed",
-	Description = "The benchmark opens the 200-row table, sweeps the incremental row methods, filters, sorts and switches theme, then reports row-frame creation deltas from GetDebugStats.",
+	Description = "The benchmark opens the 200-row table, scrolls it, sweeps the incremental row methods, replaces the full row set, types and swaps filters, cycles sort keys, re-themes rapidly and churns the popup, then reports row-frame creation deltas from GetDebugStats.",
 })
 
 benchControls:Button({

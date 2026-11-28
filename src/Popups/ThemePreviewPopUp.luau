@@ -146,6 +146,7 @@ function ThemePreviewPopUp.new(parent, window)
 		{ key = "primary", width = 18 },
 		{ key = "secondary", width = 18 },
 		{ key = "accent", width = 18 },
+		{ key = "contrast", width = 18 },
 	}
 	local chipX = 58
 	for i, def in ipairs(chipDefs) do
@@ -437,7 +438,12 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	end)
 	el.miniWallpaper.ImageTransparency = math.clamp(t.WallpaperTransparency or 0.82, 0, 1)
 
-	local chipColors = { primary = primary, secondary = secondary, accent = accent }
+	local chipColors = {
+		primary = primary,
+		secondary = secondary,
+		accent = accent,
+		contrast = t.ContrastColor or accent,
+	}
 	for _, chip in ipairs(el.chips) do
 		chip.frame.BackgroundColor3 = chipColors[chip.key] or accent
 	end

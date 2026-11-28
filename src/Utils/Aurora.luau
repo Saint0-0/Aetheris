@@ -57,19 +57,28 @@ function Aurora.SetTexture(id)
 end
 
 local function makeRoot(parent, opts)
+	-- Full-size clip layer with the parent's own corner radius. The blooms are
+	-- sized to reach zero alpha before the rounded edge, so this clip is a
+	-- safety net rather than a visible cut line.
+	local inset = math.max(tonumber(opts.Inset) or 0, 0)
 	local root = Instance.new("Frame")
 	root.Name = UUID.Static("Aurora")
 	root.BackgroundTransparency = 1
 	root.BorderSizePixel = 0
 	root.ClipsDescendants = true
-	root.Size = opts.Size or UDim2.fromScale(1, 1)
-	root.Position = opts.Position or UDim2.fromScale(0, 0)
+	root.Size = opts.Size or UDim2.new(1, -inset * 2, 1, -inset * 2)
+	root.Position = opts.Position or UDim2.fromOffset(inset, inset)
 	root.AnchorPoint = opts.AnchorPoint or Vector2.new(0, 0)
 	root.ZIndex = opts.ZIndex or 0
 	root.Parent = parent
 
+	local radius = opts.CornerRadius or UDim.new(0, 12)
+	if inset > 0 then
+		-- Callers that still ask for an inset keep the old arc correction.
+		radius = UDim.new(radius.Scale, math.max(radius.Offset - inset, 0))
+	end
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = opts.CornerRadius or UDim.new(0, 12)
+	corner.CornerRadius = radius
 	corner.Parent = root
 	return root
 end
@@ -179,37 +188,40 @@ function Aurora.Wash(parent, opts)
 	return wash
 end
 
+-- Each holder stays inside the shell at both ends of its drift, so the outer
+-- glow reaches zero alpha before the rounded edge. The clip then has nothing
+-- bright to cut, which removes the old inset line.
 local BLOBS = {
 	{
 		colorKey = "AccentColor",
-		x = 0.08,
-		y = 0.94,
-		toX = 0.16,
-		toY = 0.86,
-		size = 0.68,
-		toSize = 0.74,
+		x = 0.26,
+		y = 0.74,
+		toX = 0.3,
+		toY = 0.7,
+		size = 0.52,
+		toSize = 0.56,
 		duration = 28,
 		intensity = 1,
 	},
 	{
-		colorKey = "PrimaryColor",
-		x = 0.92,
-		y = 0.06,
-		toX = 0.84,
-		toY = 0.14,
-		size = 0.58,
-		toSize = 0.64,
+		colorKey = "ContrastColor",
+		x = 0.74,
+		y = 0.26,
+		toX = 0.7,
+		toY = 0.3,
+		size = 0.48,
+		toSize = 0.52,
 		duration = 33,
 		intensity = 0.72,
 	},
 	{
-		colorKey = "AccentColor",
-		x = 0.92,
-		y = 0.92,
-		toX = 0.84,
-		toY = 0.84,
-		size = 0.46,
-		toSize = 0.52,
+		colorKey = "PrimaryColor",
+		x = 0.76,
+		y = 0.76,
+		toX = 0.72,
+		toY = 0.72,
+		size = 0.44,
+		toSize = 0.48,
 		duration = 24,
 		intensity = 0.62,
 	},

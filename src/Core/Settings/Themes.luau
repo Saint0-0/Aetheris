@@ -268,7 +268,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	dotsHolder.BackgroundTransparency = 1
 	dotsHolder.AnchorPoint = Vector2.new(1, 0)
 	dotsHolder.Position = UDim2.new(1, -14, 0, 14)
-	dotsHolder.Size = UDim2.fromOffset(45, 9)
+	dotsHolder.Size = UDim2.fromOffset(57, 9)
 	dotsHolder.Parent = visual
 
 	local dotsLayout = Instance.new("UIListLayout")
@@ -284,6 +284,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		theme.SecondaryColor or white,
 		theme.TertiaryColor or white,
 		accent,
+		theme.ContrastColor or accent,
 	}
 	for i, color in ipairs(palette) do
 		local dot = Instance.new("Frame")
@@ -665,7 +666,7 @@ function Themes.Build(window, tab)
 	local ordered = {}
 	local seen = {}
 	for _, name in ipairs(THEME_ORDER) do
-		if ThemeDefinitions[name] then
+		if ThemeDefinitions.IsTheme(ThemeDefinitions[name]) then
 			table.insert(ordered, name)
 			seen[name] = true
 		end
@@ -673,8 +674,8 @@ function Themes.Build(window, tab)
 	-- Custom and future definitions follow the curated order, sorted so the
 	-- grid is deterministic across sessions.
 	local extras = {}
-	for name in pairs(ThemeDefinitions) do
-		if not seen[name] and name ~= "Base" then
+	for name, def in pairs(ThemeDefinitions) do
+		if not seen[name] and name ~= "Base" and ThemeDefinitions.IsTheme(def) then
 			table.insert(extras, name)
 		end
 	end

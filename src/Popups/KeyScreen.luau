@@ -2577,8 +2577,8 @@ function KeyScreen.Run(keyConfig, opts)
 			Weight = 2,
 			Run = function(report)
 				local names = {}
-				for name in pairs(ThemeDefinitions) do
-					if name ~= "Base" then
+				for name, def in pairs(ThemeDefinitions) do
+					if name ~= "Base" and ThemeDefinitions.IsTheme(def) then
 						names[#names + 1] = name
 					end
 				end
@@ -2615,10 +2615,12 @@ function KeyScreen.Run(keyConfig, opts)
 				end
 				-- Warming wallpapers here keeps the Themes tab from hitching.
 				for _, def in pairs(ThemeDefinitions) do
-					local wallpaper = def.Wallpaper
-					if type(wallpaper) == "string" and not seen[wallpaper] then
-						seen[wallpaper] = true
-						table.insert(list, wallpaper)
+					if ThemeDefinitions.IsTheme(def) then
+						local wallpaper = def.Wallpaper
+						if type(wallpaper) == "string" and not seen[wallpaper] then
+							seen[wallpaper] = true
+							table.insert(list, wallpaper)
+						end
 					end
 				end
 				-- Native themes resolve by name; their Studio fallbacks still warm here.

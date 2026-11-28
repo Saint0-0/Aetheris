@@ -19,44 +19,15 @@ local GITHUB_BASE = "https://raw.githubusercontent.com/Saint0-0/Aetheris/main/as
 
 WallpaperManager.Repository = GITHUB_BASE
 
+-- Only the friend-made fallbacks are kept. The stock mountain art was removed
+-- because it read as Big Sur or clashed with the surrounding palette.
 local FALLBACK_WALLPAPERS = {
-	Base = "rbxassetid://126475867393987",
-	Basalt = "rbxassetid://108134687422467",
-	Pewter = "rbxassetid://126475867393987",
-	Tungsten = "rbxassetid://98569091830887",
-	Flint = "rbxassetid://123969479560901",
-	Obsidian = "rbxassetid://74675854421559",
-	Marl = "rbxassetid://126475867393987",
-	Onyx = "rbxassetid://108134687422467",
 	Graphite = "rbxassetid://98569091830887",
 	Sable = "rbxassetid://88171125327716",
-	Verdant = "rbxassetid://116321051235221",
-	Abyss = "rbxassetid://108134687422467",
-	Riptide = "rbxassetid://135568871834704",
-	Lazuli = "rbxassetid://98569091830887",
-	Murex = "rbxassetid://74675854421559",
-	Dahlia = "rbxassetid://95435913199118",
 	Carmine = "rbxassetid://112056619173488",
-	Kiln = "rbxassetid://131979800493713",
-	Saffron = "rbxassetid://79886157813963",
-	Malachite = "rbxassetid://116321051235221",
-	Lagoon = "rbxassetid://123969479560901",
-	Chartreuse = "rbxassetid://117265363863813",
-	Umbra = "rbxassetid://74675854421559",
-	Bordeaux = "rbxassetid://84448785488489",
-	Cognac = "rbxassetid://88171125327716",
-	Sienna = "rbxassetid://131979800493713",
-	Rosewood = "rbxassetid://107522899082679",
-	Cinder = "rbxassetid://88171125327716",
-	Mist = "rbxassetid://92445107726358",
-	Haze = "rbxassetid://114699504726298",
-	Lucent = "rbxassetid://78613064348772",
-	Plinth = "rbxassetid://108134687422467",
 	Alabaster = "rbxassetid://88171125327716",
-	Wheat = "rbxassetid://73850635447680",
-	Glacier = "rbxassetid://81270141924137",
 	Blossom = "rbxassetid://83848197180836",
-	Apricot = "rbxassetid://88171125327716",
+	Lucent = "rbxassetid://78613064348772",
 }
 
 WallpaperManager.FallbackRegistry = FALLBACK_WALLPAPERS
@@ -285,7 +256,7 @@ local function assetFor(str, callback)
 		return cache[str], true
 	end
 
-	local fallback = FALLBACK_WALLPAPERS[str] or Constants.FallbackImage
+	local fallback = FALLBACK_WALLPAPERS[str]
 
 	if not customAssetFn then
 		return fallback, true

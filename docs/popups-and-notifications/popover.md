@@ -62,6 +62,7 @@ local popover = window:Popover({
 ## Behaviour
 
 * Only one popover is open at a time. Opening another closes the previous one.
+* Opening plays the shared popup cue, the same sound used by notifications and the changelog.
 * The popover flips above the anchor when it would run past the bottom, flips left when it would run past the right, and clamps to the screen edges.
 * Clicking outside it, pressing Escape, minimizing the window, hiding the window or calling `window:HidePopups()` closes it.
 * A moving anchor is followed while the popover is open. World anchors hide the popover when the point leaves the screen.

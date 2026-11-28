@@ -188,6 +188,12 @@ function DataTable.new(parent, Settings, theme, window)
 	-- Bumped only when row data or columns change, so popup re-sorts and
 	-- selection repaints can reuse the search index.
 	self._contentVersion = 0
+	-- Sorted arrays keyed by sort key then direction, valid for one content
+	-- version. Scratch entries are reused so a re-sort allocates no per-row
+	-- tables.
+	self._sortCacheVersion = -1
+	self._sortCache = {}
+	self._sortScratch = {}
 	self._sortBy = Settings.SortBy
 	self._sortDescending = Settings.SortDescending == true
 	self._maxRows = math.clamp(tonumber(Settings.MaxRows) or 10, 1, MAX_MAX_ROWS)
@@ -317,32 +323,75 @@ function DataTable.new(parent, Settings, theme, window)
 
 	local popup = nil
 
+	-- Sorting is a hot path: render, sort toggles and selection repaints all
+	-- ask for the same order. Rank/value are decorated once per row per sort
+	-- instead of on every comparator call, and the finished arrays are cached
+	-- per content version + key + direction. Any row mutation bumps the
+	-- content version, which invalidates the whole cache.
 	local function sortedRows()
-		local ordered = {}
-		for _, row in ipairs(self._rows) do
-			ordered[#ordered + 1] = row
-		end
 		local key = self._sortBy
-		if key ~= nil then
-			local descending = self._sortDescending
-			table.sort(ordered, function(a, b)
-				local rankA, valueA = rankAndValue(a[key])
-				local rankB, valueB = rankAndValue(b[key])
-				if rankA ~= rankB then
-					return rankA < rankB
-				end
-				if rankA ~= 3 and valueA ~= valueB then
-					-- Direction applies inside a rank only, so empty cells stay last.
-					if descending then
-						return valueA > valueB
-					end
-					return valueA < valueB
-				end
-				-- Stable tie-break on insertion order, which is always unique and
-				-- numeric; comparing display ids could mix numbers and strings.
-				return (a._seq or 0) < (b._seq or 0)
-			end)
+		local count = #self._rows
+		if key == nil then
+			local ordered = table.create(count)
+			for index, row in ipairs(self._rows) do
+				ordered[index] = row
+			end
+			return ordered
 		end
+
+		if self._sortCacheVersion ~= self._contentVersion then
+			self._sortCacheVersion = self._contentVersion
+			table.clear(self._sortCache)
+		end
+		local descending = self._sortDescending
+		local byKey = self._sortCache[key]
+		if byKey == nil then
+			byKey = {}
+			self._sortCache[key] = byKey
+		end
+		local cached = byKey[descending]
+		if cached ~= nil then
+			return cached
+		end
+
+		local scratch = self._sortScratch
+		for index, row in ipairs(self._rows) do
+			local entry = scratch[index]
+			if entry == nil then
+				entry = {}
+				scratch[index] = entry
+			end
+			local rank, value = rankAndValue(row[key])
+			entry.Row = row
+			entry.Rank = rank
+			entry.Value = value
+			entry.Seq = row._seq or index
+		end
+		for index = count + 1, #scratch do
+			scratch[index] = nil
+		end
+
+		table.sort(scratch, function(a, b)
+			if a.Rank ~= b.Rank then
+				return a.Rank < b.Rank
+			end
+			if a.Rank ~= 3 and a.Value ~= b.Value then
+				-- Direction applies inside a rank only, so empty cells stay last.
+				if descending then
+					return a.Value > b.Value
+				end
+				return a.Value < b.Value
+			end
+			-- Stable tie-break on insertion order, which is always unique and
+			-- numeric; comparing display ids could mix numbers and strings.
+			return a.Seq < b.Seq
+		end)
+
+		local ordered = table.create(count)
+		for index = 1, count do
+			ordered[index] = scratch[index].Row
+		end
+		byKey[descending] = ordered
 		return ordered
 	end
 

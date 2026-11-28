@@ -103,7 +103,10 @@ end
 
 local function deserializeTheme(raw, baseName)
 	-- Missing keys come from the preset the creator started from.
-	local base = (type(baseName) == "string" and ThemeDefinitions[baseName]) or ThemeDefinitions.Base
+	local base = ThemeDefinitions.Base
+	if type(baseName) == "string" and ThemeDefinitions.IsTheme(ThemeDefinitions[baseName]) then
+		base = ThemeDefinitions[baseName]
+	end
 	local out = table.clone(base)
 	for k, v in pairs(raw) do
 		local c = tableToColor(v)
@@ -175,10 +178,10 @@ function CustomThemeManager.Save(name, themeData, description)
 	themeData = type(themeData) == "table" and themeData or {}
 
 	local baseName = type(themeData.BaseTheme) == "string" and themeData.BaseTheme or "Base"
-	if not ThemeDefinitions[baseName] then
+	if not ThemeDefinitions.IsTheme(ThemeDefinitions[baseName]) then
 		baseName = "Base"
 	end
-	local base = ThemeDefinitions[baseName] or ThemeDefinitions.Base
+	local base = ThemeDefinitions[baseName]
 	local fullTheme = table.clone(base)
 	for k, v in pairs(themeData) do
 		if v ~= nil then

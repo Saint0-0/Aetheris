@@ -331,7 +331,9 @@ function Window.new(Settings)
 	end
 	refreshWallpapers(theme)
 
-	-- Accent bloom behind the window, above the content fill.
+	-- Accent bloom behind the window, above the content fill. The layer is
+	-- full-size and its blooms fade before the rounded edge, so nothing is cut
+	-- on an inner inset line.
 	local aurora = Aurora.new(MainFrame, {
 		Theme = theme,
 		CornerRadius = MainFrameCorner.CornerRadius,

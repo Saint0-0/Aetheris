@@ -75,6 +75,7 @@ function Odometer.new(parent, opts)
 		duration = opts.duration or 0.55,
 		weight = opts.weight or Enum.FontWeight.SemiBold,
 		textColor = opts.textColor,
+		colorKey = opts.colorKey or "PrimaryTextColor",
 		slots = {}, -- [indexFromRight] = { reel = reelData?, static = label? }
 		length = 0,
 		_lastText = nil,
@@ -154,9 +155,11 @@ function Odometer:_reel(index)
 		lbl.ZIndex = zIndex
 		lbl.Parent = strip
 		if self.textColor then
+			-- An explicit colour is state, not a theme key; leave it unbound.
 			lbl.TextColor3 = self.textColor
+		else
+			ThemeManager.BindColor(lbl, "TextColor3", self.colorKey)
 		end
-		ThemeManager.BindColor(lbl, "TextColor3", "PrimaryTextColor")
 		labels[i] = lbl
 	end
 
@@ -194,8 +197,9 @@ function Odometer:_static(index)
 	label.Parent = self.parent
 	if self.textColor then
 		label.TextColor3 = self.textColor
+	else
+		ThemeManager.BindColor(label, "TextColor3", self.colorKey)
 	end
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
 
 	slot.static = label
 	return label

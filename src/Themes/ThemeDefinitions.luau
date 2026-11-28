@@ -23,6 +23,19 @@ local function toColor(value)
 	return rgb(value[1], value[2], value[3])
 end
 
+-- Wallpapers, aurora blooms and preview chips use a second hue so a theme
+-- reads as a palette instead of a single accent. Rotating 150 degrees keeps
+-- the shade clearly distinct without turning into its complement.
+local function deriveContrastColor(color)
+	local hue, saturation, value = Color3.toHSV(color)
+	return Color3.fromHSV((hue + 0.42) % 1, math.clamp(saturation, 0.35, 0.9) * 0.9, math.clamp(value, 0.55, 0.95))
+end
+-- Helpers are exposed through __index at the bottom so registry enumeration
+-- only ever yields theme tables.
+local function isTheme(value)
+	return type(value) == "table" and value.WindowColor ~= nil
+end
+
 -- Base is the merge fallback for every theme.
 ThemeDefinitions.Base = {
 	WindowColor = Color3.fromRGB(15, 15, 16),
@@ -183,6 +196,11 @@ local function makeTheme(spec)
 		-- Consumed by the section pass below; higher means more see-through.
 		SectionBackgroundTransparency = spec.sectionOpacity or (dark and 0.85 or 0.52),
 
+		-- Optional second hue; derived from the accent when omitted.
+		ContrastColor = spec.contrast and toColor(spec.contrast) or nil,
+		-- Opt out of the global accent tint so the surfaces stay true neutral.
+		neutralSurfaces = spec.neutralSurfaces == true,
+
 		Wallpaper = nil,
 		WallpaperEnabled = true,
 	}
@@ -342,6 +360,7 @@ ThemeDefinitions.Lazuli = makeTheme({
 	text = { 236, 240, 255 },
 	muted = { 152, 164, 208 },
 	control = { 228, 236, 255 },
+	contrast = { 238, 188, 112 },
 	windowTransparency = 0.15,
 	sidebarTransparency = 0.72,
 	contentTransparency = 0.1,
@@ -647,6 +666,7 @@ ThemeDefinitions.Alabaster = makeTheme({
 	text = { 42, 38, 32 },
 	muted = { 107, 98, 86 },
 	control = { 74, 66, 56 },
+	contrast = { 92, 122, 158 },
 	windowTransparency = 0.15,
 	sidebarTransparency = 0.55,
 	contentTransparency = 0.05,
@@ -683,6 +703,7 @@ ThemeDefinitions.Glacier = makeTheme({
 	text = { 28, 42, 58 },
 	muted = { 85, 103, 124 },
 	control = { 52, 73, 94 },
+	contrast = { 232, 158, 132 },
 	windowTransparency = 0.15,
 	sidebarTransparency = 0.55,
 	contentTransparency = 0.05,
@@ -834,12 +855,24 @@ ThemeDefinitions.Verdant = makeTheme({
 	activeTab = { 48, 48, 48 },
 	stroke = { 35, 35, 35 },
 	strokeTransparency = 0.78,
+	contrast = { 126, 110, 220 },
+	neutralSurfaces = true,
 	windowTransparency = 0.08,
 	sidebarTransparency = 0.55,
 	contentTransparency = 0.02,
 	sectionOpacity = 0.88,
 	popupTransparency = 0.02,
 })
+
+-- Every theme exposes a second hue for wallpaper, aurora and previews.
+for name, def in pairs(ThemeDefinitions) do
+	if not isTheme(def) then
+		continue
+	end
+	if name ~= "Base" and def.ContrastColor == nil then
+		def.ContrastColor = deriveContrastColor(def.AccentColor or def.PrimaryColor)
+	end
+end
 
 -- Each chrome is lifted toward its own accent while staying text-neutral.
 local DARK_SURFACE_TINT = {
@@ -872,7 +905,11 @@ local LIGHT_SURFACE_TINT = {
 }
 
 for name, def in pairs(ThemeDefinitions) do
-	if name ~= "Base" then
+	if not isTheme(def) then
+		continue
+	end
+	-- Verdant opts out so its near-black surfaces stay exactly neutral.
+	if name ~= "Base" and not def.neutralSurfaces then
 		local accent = def.AccentColor or def.PrimaryColor
 		local dark = luminance(def.WindowColor) < 0.4
 		local amounts = dark and DARK_SURFACE_TINT or LIGHT_SURFACE_TINT
@@ -895,6 +932,9 @@ end
 
 -- Notification surfaces derive from each theme's popup and text colors.
 for _, t in pairs(ThemeDefinitions) do
+	if not isTheme(t) then
+		continue
+	end
 	if t.NotificationBackgroundColor == nil then
 		t.NotificationBackgroundColor = t.PopupBackgroundColor or t.WindowColor
 		t.NotificationBackgroundTransparency = math.clamp((t.PopupBackgroundTransparency or 0) + 0.1, 0, 1)
@@ -931,12 +971,20 @@ end
 -- Section cards blend the popup surface toward the accent at a per-theme opacity.
 local SECTION_TINT = 0.12
 for _, def in pairs(ThemeDefinitions) do
+	if not isTheme(def) then
+		continue
+	end
 	local opacity = def.SectionBackgroundTransparency or 0.7
 	local base = def.PopupBackgroundColor or def.WindowColor or Color3.fromRGB(20, 20, 22)
 	local accent = def.AccentColor or def.PrimaryColor or Color3.fromRGB(108, 140, 255)
-	def.SectionBackgroundColor = blendColor(base, accent, SECTION_TINT)
+	if def.neutralSurfaces then
+		def.SectionBackgroundColor = base
+		def.SectionStrokeColor = def.StrokeColor or base
+	else
+		def.SectionBackgroundColor = blendColor(base, accent, SECTION_TINT)
+		def.SectionStrokeColor = blendColor(base, accent, SECTION_TINT * 1.8)
+	end
 	def.SectionBackgroundTransparency = opacity
-	def.SectionStrokeColor = blendColor(base, accent, SECTION_TINT * 1.8)
 	if def.SectionStrokeTransparency == nil then
 		def.SectionStrokeTransparency = 0.9
 	end
@@ -947,12 +995,26 @@ local COMPONENT_TINT_DARK = 0.2
 local COMPONENT_TINT_LIGHT = 0.14
 local WHITE = Color3.fromRGB(255, 255, 255)
 for _, def in pairs(ThemeDefinitions) do
+	if not isTheme(def) then
+		continue
+	end
 	local accent = def.AccentColor or def.PrimaryColor or Color3.fromRGB(108, 140, 255)
 	local surface = def.WindowColor or Color3.fromRGB(24, 24, 27)
 	local dark = luminance(surface) < 0.4
-	local wash = dark and surface or WHITE
-	def.ComponentBackgroundColor = blendColor(wash, accent, dark and COMPONENT_TINT_DARK or COMPONENT_TINT_LIGHT)
-	def.ComponentBackgroundTransparency = dark and 0.86 or 0.1
+	if def.neutralSurfaces then
+		-- A true neutral card wash instead of an accent-tinted one.
+		def.ComponentBackgroundColor = def.PopupNeutralColor or surface
+		def.ComponentBackgroundTransparency = dark and 0.88 or 0.1
+	else
+		local wash = dark and surface or WHITE
+		def.ComponentBackgroundColor = blendColor(wash, accent, dark and COMPONENT_TINT_DARK or COMPONENT_TINT_LIGHT)
+		def.ComponentBackgroundTransparency = dark and 0.86 or 0.1
+	end
 end
 
-return ThemeDefinitions
+return setmetatable(ThemeDefinitions, {
+	__index = {
+		DeriveContrastColor = deriveContrastColor,
+		IsTheme = isTheme,
+	},
+})

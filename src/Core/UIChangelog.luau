@@ -14,14 +14,20 @@ UIChangelog.Version = "1.9.0"
 
 UIChangelog.Entries = {
 	{
+		Title = "Soft-edge aurora and popup cue",
+		Description = "The window aurora now reaches zero alpha before the shell's rounded edge, so the glow blends into the frame instead of ending on a visible inset line, and its drifting cores stay inside the 12px corner. Popover now plays the shared popup cue when it opens.",
+		Icon = "sparkles",
+		Tint = "teal",
+	},
+	{
 		Title = "Thirty-six-theme overhaul",
 		Description = "The native roster is rebuilt around ten neutrals, twelve vibrant darks, five warm darks, four transparency studies and five lights. Basalt is the new default, every theme has a fresh name and description, and the gallery follows the new groups. Onyx and Graphite add proper near-black variations, Umbra a violet noir, Cinder a smoked amber, Sable a black champagne and Verdant an emerald noir.",
 		Icon = "palette",
 		Tint = "purple",
 	},
 	{
-		Title = "Silk-ribbon wallpapers",
-		Description = "Every theme ships a 3840x2160 silk wallpaper: a deep tinted ground, broad translucent ribbons, soft rim light and a smooth dithered gradient with no film grain. Names resolve local files and GitHub JPGs first, then a matching Studio fallback asset.",
+		Title = "Palette-matched wallpapers",
+		Description = "Every theme ships a 3840x2160 photographic wallpaper. Thirty-one free-license Pexels picks and five friend-made pieces (Sable and Alabaster share one) are assigned by dominant colour and depth instead of theme name, so each palette gets art that belongs to it. The Studio fallback registry keeps only the friend-made pieces for Graphite, Sable, Carmine, Alabaster, Blossom and Lucent.",
 		Icon = "wallpaper",
 		Tint = "teal",
 	},
@@ -48,6 +54,18 @@ UIChangelog.Entries = {
 		Description = "UpdateRow, SetRowColor and SetSelected now patch only the affected live rows, SetRows diffs by id and reuses every frame, and identical data is a no-op. Search debounces at 0.12s over pooled rows, sorting reuses frames, scroll survives updates, and GetDebugStats reports row and column-bar creation counts.",
 		Icon = "zap",
 		Tint = "blue",
+	},
+	{
+		Title = "Cached table sorting",
+		Description = "DataTable decorates sort keys once per content version and caches the ordered rows for each key and direction, so flipping a sort or re-selecting a key no longer re-ranks every row. Cold sorts and sort-key changes are covered by the benchmark suite.",
+		Icon = "table",
+		Tint = "blue",
+	},
+	{
+		Title = "Theme helper isolation",
+		Description = "Theme helpers now sit behind a private index, so iterating the theme table only yields theme definitions. Contrast and notification colour lookups are guarded during palette post-processing, fixing the 'attempt to index function' errors that could appear while switching themes.",
+		Icon = "palette",
+		Tint = "purple",
 	},
 	{
 		Title = "Layered aurora and faster search",

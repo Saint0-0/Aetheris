@@ -50,7 +50,7 @@ local function stampFillGradient(gradient, t)
 	local base = (t and t.SectionBackgroundColor) or Color3.fromRGB(30, 30, 34)
 	local bottom = if isDark(base) then 0.72 else 0.9
 	local corner = Color3.new(1, 1, 1)
-	if t and t.AccentColor then
+	if t and t.AccentColor and not t.neutralSurfaces then
 		corner = corner:Lerp(t.AccentColor, AURORA_TINT)
 	end
 	gradient.Rotation = 35

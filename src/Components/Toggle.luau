@@ -22,13 +22,15 @@ local function luminance(color)
 	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
 end
 
--- The off state uses a high-contrast neutral with a hint of accent instead of
--- the theme's secondary surface, which can disappear into dark cards.
+-- The off state is a muted surface-to-text midtone with a small accent pull:
+-- visible against the card without the near-white glare of a hard neutral.
 local function resolveOffColor(theme)
 	local surface = (theme and (theme.ComponentBackgroundColor or theme.WindowColor)) or Color3.fromRGB(24, 24, 27)
+	local text = (theme and theme.PrimaryTextColor) or Color3.fromRGB(235, 238, 244)
 	local accent = (theme and (theme.AccentColor or theme.PrimaryColor)) or Color3.fromRGB(96, 165, 250)
-	local neutral = if luminance(surface) < 0.4 then Color3.fromRGB(226, 230, 238) else Color3.fromRGB(52, 54, 62)
-	return neutral:Lerp(accent, 0.16)
+	local dark = luminance(surface) < 0.4
+	local midtone = surface:Lerp(text, dark and 0.42 or 0.55)
+	return midtone:Lerp(accent, 0.11)
 end
 
 function Toggle.new(parent, Settings, ShowNotification, theme)

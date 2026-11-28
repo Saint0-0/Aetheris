@@ -62,7 +62,8 @@ local function propertyKey(properties)
 end
 
 -- Returns a handle; replace cancels a conflicting tween on the same properties.
-function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace)
+-- An optional tag lets callers cancel one class of tween later (theme fades).
+function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace, tag)
 	if replace == nil then
 		replace = true
 	end
@@ -88,6 +89,7 @@ function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace)
 		Tween = tween,
 		Instance = instance,
 		Key = key,
+		Tag = tag,
 		Paused = false,
 	}
 
@@ -186,6 +188,46 @@ function TweenUtil.CancelAllUnder(root)
 		if bucket then
 			for key, handle in pairs(bucket) do
 				if not handle.isSpin then
+					handle.Tween:Cancel()
+					bucket[key] = nil
+				end
+			end
+			if next(bucket) == nil then
+				activeTweens[instance] = nil
+			end
+		end
+	end
+end
+
+-- Cancels only handles carrying this tag. Theme switches use this so hover,
+-- drag, page-fade and layout tweens are left alone.
+function TweenUtil.CancelTaggedUnder(root, tag)
+	if not root then
+		return
+	end
+	local snapshot = {}
+	for instance, bucket in pairs(activeTweens) do
+		if instance == root or instance:IsDescendantOf(root) then
+			for _, handle in pairs(bucket) do
+				if handle.Tag == tag and not handle.isSpin then
+					table.insert(snapshot, instance)
+					break
+				end
+			end
+		end
+	end
+	for _, instance in ipairs(snapshot) do
+		local bucket = activeTweens[instance]
+		if bucket then
+			local keys = {}
+			for key, handle in pairs(bucket) do
+				if handle.Tag == tag and not handle.isSpin then
+					keys[#keys + 1] = key
+				end
+			end
+			for _, key in ipairs(keys) do
+				local handle = bucket[key]
+				if handle then
 					handle.Tween:Cancel()
 					bucket[key] = nil
 				end

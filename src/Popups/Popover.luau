@@ -14,6 +14,7 @@ local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+local Sound = require("../Utils/Sound")
 
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -520,6 +521,7 @@ function Popover:Open()
 	end
 	self.IsOpen = true
 	self.Popup.Visible = true
+	Sound.Play("Notification")
 	self:_place()
 	-- A static screen point never moves, so it needs no per-frame placement.
 	-- GUI, world and function anchors can move with scrolling, resizing or the

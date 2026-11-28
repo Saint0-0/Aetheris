@@ -500,8 +500,11 @@ function Slider.new(parent, Settings, theme)
 				holder.BackgroundTransparency = 0
 				visual.BackgroundTransparency = 0
 				resetBtn.ImageTransparency = 0
-				thumb.BackgroundTransparency = 0
+				thumb.BackgroundTransparency = if isDragging then 0.7 else 0
+				thumbStroke.Transparency = if isDragging then 0.6 else 1
 				backImage.ImageTransparency = 0.5
+				-- The fill is state-driven; a theme switch must not leave it mid-fade.
+				renderProgress()
 				updateVisibility()
 			end,
 			Destroy = function()

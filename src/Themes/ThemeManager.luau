@@ -113,6 +113,7 @@ ThemeManager.THEME_KEYS = {
 	"TertiaryColor",
 	"Undercolor",
 	"AccentColor",
+	"ContrastColor",
 	"PrimaryTextColor",
 	"PrimaryTextTransparency",
 	"SecondaryTextColor",
@@ -233,7 +234,8 @@ local function applyEntry(entry, theme, animate)
 	end
 	if animate and not entry.opts.instant and (entry.kind == "color" or entry.kind == "number") then
 		local info = entry.tweenInfo or TweenInfoCache(entry.opts.duration or ThemeManager.ColorFadeTime)
-		Tween.Play(inst, info, { [entry.property] = value })
+		-- Tagged so a theme switch cancels only theme fades, never interactions.
+		Tween.Play(inst, info, { [entry.property] = value }, true, "Theme")
 	else
 		inst[entry.property] = value
 	end
@@ -520,6 +522,10 @@ function ThemeManager.GetTheme(themeInput)
 	else
 		themeTable = ThemeDefinitions.Base
 	end
+	if type(themeTable) ~= "table" then
+		warn("[ThemeManager] Theme '" .. tostring(themeInput) .. "' is not a theme table, using Base")
+		themeTable = ThemeDefinitions.Base
+	end
 
 	local theme = {}
 	for k, v in pairs(ThemeDefinitions.Base) do
@@ -533,6 +539,10 @@ function ThemeManager.GetTheme(themeInput)
 	end
 	-- Named themes key their wallpaper by name; custom tables may carry their own.
 	theme.Name = themeTable.Name or key or "Base"
+	-- Custom themes get the same second hue derivation as the built-ins.
+	if theme.ContrastColor == nil then
+		theme.ContrastColor = ThemeDefinitions.DeriveContrastColor(theme.AccentColor or theme.PrimaryColor)
+	end
 
 	if key then
 		themeMemo[key] = theme
@@ -590,8 +600,9 @@ function ThemeManager.ApplyTheme(window, themeInput)
 	ActiveTheme.theme = theme
 	ActiveTheme.name = (type(themeInput) == "string") and themeInput or nil
 
-	-- Cancel first; an old-theme tween could otherwise finish after this pass.
-	Tween.CancelAllUnder(window.Base)
+	-- Cancel only theme-tagged fades; an old-theme tween could otherwise finish
+	-- after this pass, while interaction and page tweens must survive.
+	Tween.CancelTaggedUnder(window.Base, "Theme")
 
 	-- Window shell colours are bindings created in Window.new and re-resolved below.
 	window._theme = theme
@@ -663,38 +674,9 @@ function ThemeManager.ApplyTheme(window, themeInput)
 		end
 	end
 
-	-- CancelAll stopped these spins; restart so the selected tab keeps its gradient.
-	if window.TabGroup and window.TabGroup.ActiveTab and window.TabGroup.ActiveTab.BackImageGradient then
-		window.TabGroup:_resumeSpin(window.TabGroup.ActiveTab.BackImageGradient, true)
-	end
-	if
-		window.SettingsTabGroup
-		and window.SettingsTabGroup.ActiveTab
-		and window.SettingsTabGroup.ActiveTab.BackImageGradient
-	then
-		window.SettingsTabGroup:_resumeSpin(window.SettingsTabGroup.ActiveTab.BackImageGradient, true)
-	end
-
-	-- CancelAll kills the remaining spins, so they restart here.
-	Tween.RestartSpins()
-
-	-- CancelAll leaves tab backdrops mid-tween, so the final state is set directly.
-	if window.SettingsTabGroup and window.SettingsTabGroup.Tabs then
-		local active = window.SettingsTabGroup.ActiveTab
-		for _, tab in ipairs(window.SettingsTabGroup.Tabs) do
-			tab.BackImage.ImageTransparency = (tab == active) and 0 or 1
-		end
-	end
-
-	-- Decorations re-read ThemeLive_; restore the pages CancelAll killed.
+	-- Decorations re-read ThemeLive_ after the bindings have restamped.
 	if PageFade.InvalidateDecorationBases then
 		PageFade.InvalidateDecorationBases()
-	end
-	if window.TabGroup and window.TabGroup.RestoreActiveTab then
-		window.TabGroup:RestoreActiveTab()
-	end
-	if window.SettingsTabGroup and window.SettingsTabGroup.RestoreActivePage then
-		window.SettingsTabGroup:RestoreActivePage()
 	end
 
 	for i = #themeAppliedCallbacks, 1, -1 do

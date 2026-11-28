@@ -79,6 +79,8 @@ function ValueReadout.new(parent, opts)
 		alignment = Enum.HorizontalAlignment.Center,
 		weight = weight,
 		duration = 0.28,
+		-- Readouts are secondary text, not the primary label colour.
+		colorKey = "SecondaryTextColor",
 	})
 	self.Odometer = odo
 
