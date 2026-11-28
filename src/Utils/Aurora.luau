@@ -190,40 +190,41 @@ end
 
 -- Each holder stays inside the shell at both ends of its drift, so the outer
 -- glow reaches zero alpha before the rounded edge. The clip then has nothing
--- bright to cut, which removes the old inset line.
+-- bright to cut, which removes the old inset line. Sizes are kept just large
+-- enough that the cores sit near the corners without clipping the outer halo.
 local BLOBS = {
 	{
 		colorKey = "AccentColor",
-		x = 0.26,
-		y = 0.74,
-		toX = 0.3,
-		toY = 0.7,
-		size = 0.52,
-		toSize = 0.56,
+		x = 0.2,
+		y = 0.8,
+		toX = 0.24,
+		toY = 0.76,
+		size = 0.4,
+		toSize = 0.44,
 		duration = 28,
-		intensity = 1,
+		intensity = 1.05,
 	},
 	{
 		colorKey = "ContrastColor",
-		x = 0.74,
-		y = 0.26,
-		toX = 0.7,
-		toY = 0.3,
-		size = 0.48,
-		toSize = 0.52,
+		x = 0.8,
+		y = 0.2,
+		toX = 0.76,
+		toY = 0.24,
+		size = 0.4,
+		toSize = 0.44,
 		duration = 33,
-		intensity = 0.72,
+		intensity = 0.78,
 	},
 	{
 		colorKey = "PrimaryColor",
-		x = 0.76,
-		y = 0.76,
-		toX = 0.72,
-		toY = 0.72,
-		size = 0.44,
-		toSize = 0.48,
+		x = 0.82,
+		y = 0.82,
+		toX = 0.78,
+		toY = 0.78,
+		size = 0.32,
+		toSize = 0.36,
 		duration = 24,
-		intensity = 0.62,
+		intensity = 0.68,
 	},
 }
 

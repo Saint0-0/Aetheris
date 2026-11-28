@@ -208,21 +208,6 @@ local function formatValue(column, value)
 	return tostring(value)
 end
 
--- Lowercased display text for one row, used by the search index. The optional
--- display map collects the same formatted strings so row binding can skip a
--- second formatValue pass over every cell.
-local function rowSearchText(columns, row, display)
-	local parts = {}
-	for index, column in ipairs(columns) do
-		local text = formatValue(column, row[column.Key])
-		parts[index] = string.lower(text)
-		if display then
-			display[column.Key] = text
-		end
-	end
-	return table.concat(parts, "\0")
-end
-
 local function resolveColor(column, value, row, fallback)
 	local color = column.Color
 	if type(color) == "function" then
@@ -239,6 +224,26 @@ local function resolveColor(column, value, row, fallback)
 		end
 	end
 	return fallback
+end
+
+-- Lowercased display text for one row, used by the search index. The optional
+-- display map collects the same formatted strings so row binding can skip a
+-- second formatValue pass, and the optional colour map caches resolved column
+-- colours so a rebind does not call every Color function again.
+local function rowSearchText(columns, row, display, colors, colorFallback)
+	local parts = {}
+	for index, column in ipairs(columns) do
+		local value = row[column.Key]
+		local text = formatValue(column, value)
+		parts[index] = string.lower(text)
+		if display then
+			display[column.Key] = text
+		end
+		if colors and column.Color ~= nil then
+			colors[column.Key] = resolveColor(column, value, row, colorFallback)
+		end
+	end
+	return table.concat(parts, "\0")
 end
 
 local function columnsSignature(columns)
@@ -319,10 +324,11 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	-- Search then costs one string.find per row instead of formatting every
 	-- cell on each debounced keystroke.
 	self._searchIndex = {}
-	-- Formatted cell text per row id, built with the search index. Rebinding a
-	-- pooled row after a filter swap reuses these strings instead of calling
-	-- formatValue again for every visible cell.
+	-- Formatted cell text and resolved column colours per row id, built with
+	-- the search index. Rebinding a pooled row after a filter swap reuses these
+	-- instead of formatting every cell or calling every Color function again.
 	self._displayIndex = {}
+	self._colorIndex = {}
 	self._searchIndexDirty = true
 	-- Recent query results are memoized until the row set or its text changes,
 	-- so backspacing and retyping the same query skips the full scan.
@@ -346,7 +352,10 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._showHeader = true
 	self._emptyText = "No rows yet"
 	self._layouts = computeLayouts({}, POPUP_WIDTH - SIDE_PAD * 2, 0, DEFAULT_ACTION_W, DEFAULT_MIN_COLUMN_W)
+	-- Views are keyed by viewport slot, so a filter swap changes their content
+	-- without moving every frame; _activeViews mirrors the live rows by id.
 	self._activeViews = {}
+	self._viewsByIndex = {}
 	self._viewByFrame = {}
 	self._pool = {}
 	self._structureKey = nil
@@ -672,6 +681,12 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._updateSubtitle = updateSubtitle
 
 	local function resetActionState(state)
+		-- A search swap rebinds every visible row; most buttons never left their
+		-- resting state, so skip the tween and property work entirely.
+		if not state.Dirty then
+			return
+		end
+		state.Dirty = false
 		state.Hovered = false
 		state.Epoch = (state.Epoch or 0) + 1
 		-- A recycled row may still have a click or hover tween in flight; cancel
@@ -696,6 +711,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 			Base = 0.8,
 			Hovered = false,
 			Epoch = 0,
+			Dirty = false,
 		}
 		local function restore()
 			Tween.Play(buttonScale, "HoverOut", { Scale = 1 })
@@ -703,22 +719,27 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		end
 		button.MouseEnter:Connect(function()
 			state.Hovered = true
+			state.Dirty = true
 			Tween.Play(buttonScale, "HoverIn", { Scale = 1.03 })
 			Tween.Play(button, "Fast", { BackgroundTransparency = 0.68 })
 		end)
 		button.MouseLeave:Connect(function()
 			state.Hovered = false
+			state.Dirty = true
 			restore()
 		end)
 		button.MouseButton1Down:Connect(function()
+			state.Dirty = true
 			Tween.Play(buttonScale, "PressIn", { Scale = 0.95 })
 			Tween.Play(button, "Fast", { BackgroundTransparency = 0.55 })
 		end)
 		button.MouseButton1Up:Connect(function()
+			state.Dirty = true
 			Tween.Play(buttonScale, "PressOut", { Scale = state.Hovered and 1.03 or 1 })
 			Tween.Play(button, "Fast", { BackgroundTransparency = state.Hovered and 0.68 or state.Base })
 		end)
 		button.MouseButton1Click:Connect(function()
+			state.Dirty = true
 			-- Click flash: in fast, back to the resting/hover shade.
 			Tween.Play(button, "Click", { BackgroundTransparency = 0.45 })
 			local epoch = state.Epoch
@@ -964,9 +985,16 @@ end
 
 function DataTablePopUp:_bindView(view, row, index)
 	local previousId = view.Id
+	if previousId ~= nil and previousId ~= row._id then
+		self._activeViews[previousId] = nil
+	end
 	view.Id = row._id
+	self._activeViews[row._id] = view
 	view.Index = index
-	view.Striped = self._striped and index % 2 == 0
+	local striped = self._striped and index % 2 == 0
+	if view.Striped ~= striped then
+		view.Striped = striped
+	end
 	view.Hovered = false
 	if not view.Frame.Visible then
 		view.Frame.Visible = true
@@ -978,6 +1006,7 @@ function DataTablePopUp:_bindView(view, row, index)
 
 	local fallbackText = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
 	local display = self._displayIndex[row._id]
+	local colors = self._colorIndex[row._id]
 	for _, cellView in ipairs(view.Cells) do
 		local column = cellView.Column
 		local value = row[column.Key]
@@ -986,7 +1015,7 @@ function DataTablePopUp:_bindView(view, row, index)
 			cellView.Label.Text = text
 		end
 		if column.Color ~= nil then
-			local color = resolveColor(column, value, row, fallbackText)
+			local color = (colors and colors[column.Key]) or resolveColor(column, value, row, fallbackText)
 			if cellView.Label.TextColor3 ~= color then
 				cellView.Label.TextColor3 = color
 			end
@@ -1032,52 +1061,42 @@ function DataTablePopUp:_updateVisibleRows(force)
 	local y = self._body.CanvasPosition.Y
 	local first = math.max(1, math.floor(y / step) + 1 - OVERSCAN)
 	local last = math.min(#rows, math.ceil((y + viewport) / step) + OVERSCAN)
-	local desired = {}
-	for index = first, last do
-		desired[rows[index]._id] = true
-	end
 
-	-- Rows that left the window are immediately reusable in this pass. Rebinding
-	-- them in place avoids a hide/show round-trip through the pool and resets
-	-- their action state once instead of on both recycle and bind.
+	-- Views belong to viewport slots, not row ids. A filter swap therefore
+	-- rewrites their content in place instead of moving every frame to a new
+	-- index, and a scroll only rebinds the slots that entered the window.
+	local views = self._viewsByIndex
 	local reusable = {}
-	for id, view in pairs(self._activeViews) do
-		if not desired[id] then
-			self._activeViews[id] = nil
+	for index, view in pairs(views) do
+		if index < first or index > last then
+			views[index] = nil
 			reusable[#reusable + 1] = view
 		end
 	end
-	for _, view in ipairs(reusable) do
-		view.Id = nil
-		view.Index = 0
-	end
 
-	local used = 0
 	for index = first, last do
 		local row = rows[index]
-		local id = row._id
-		local view = self._activeViews[id]
+		local view = views[index]
 		if not view then
-			used += 1
-			view = reusable[used]
+			view = table.remove(reusable)
 			if not view then
 				view = table.remove(self._pool)
-				if not view then
-					view = self:_createRowView()
-					self._viewByFrame[view.Frame] = view
-				end
 			end
-			self._activeViews[id] = view
-			self:_bindView(view, row, index)
-		elseif force or view.Index ~= index then
+			if not view then
+				view = self:_createRowView()
+				self._viewByFrame[view.Frame] = view
+			end
+			views[index] = view
+		end
+		if force or view.Id ~= row._id or view.Index ~= index then
 			self:_bindView(view, row, index)
 		elseif not view.Frame.Visible then
 			view.Frame.Visible = true
 		end
 	end
 
-	for index = used + 1, #reusable do
-		self:_recycleView(reusable[index])
+	for _, view in ipairs(reusable) do
+		self:_recycleView(view)
 	end
 end
 
@@ -1097,13 +1116,18 @@ function DataTablePopUp:_refreshRows(force)
 		self._searchIndexDirty = false
 		local index = {}
 		local displayIndex = {}
+		local colorIndex = {}
+		local fallbackText = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
 		for _, row in ipairs(self._rows) do
 			local display = {}
-			index[row._id] = rowSearchText(self._columns, row, display)
+			local colors = {}
+			index[row._id] = rowSearchText(self._columns, row, display, colors, fallbackText)
 			displayIndex[row._id] = display
+			colorIndex[row._id] = colors
 		end
 		self._searchIndex = index
 		self._displayIndex = displayIndex
+		self._colorIndex = colorIndex
 		table.clear(self._queryCache)
 		self._queryCacheCount = 0
 	end
@@ -1215,10 +1239,11 @@ function DataTablePopUp:_ensureBuilt()
 	local refreshed = false
 	if self._structureDirty then
 		self._structureDirty = false
-		for _, view in pairs(self._activeViews) do
+		for _, view in pairs(self._viewsByIndex) do
 			self:_destroyView(view)
 		end
 		table.clear(self._activeViews)
+		table.clear(self._viewsByIndex)
 		for _, view in ipairs(self._pool) do
 			self:_destroyView(view)
 		end
@@ -1282,10 +1307,15 @@ function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 			row[key] = value
 		end
 	end
-	-- Refresh just this row's search text; the full index rebuild is only
-	-- needed when the row set or columns change.
+	-- Refresh just this row's search text and cached display/colour values; the
+	-- full index rebuild is only needed when the row set or columns change.
 	if self._searchIndex[id] ~= nil then
-		self._searchIndex[id] = rowSearchText(self._columns, row)
+		local display = {}
+		local colors = {}
+		local fallbackText = (self._theme and self._theme.PopupTextColor) or FALLBACK_TEXT
+		self._searchIndex[id] = rowSearchText(self._columns, row, display, colors, fallbackText)
+		self._displayIndex[id] = display
+		self._colorIndex[id] = colors
 	else
 		self._searchIndexDirty = true
 	end
@@ -1644,10 +1674,11 @@ function DataTablePopUp:Destroy()
 		task.cancel(me._searchTimer)
 		me._searchTimer = nil
 	end
-	for _, view in pairs(me._activeViews) do
+	for _, view in pairs(me._viewsByIndex) do
 		me:_destroyView(view)
 	end
 	table.clear(me._activeViews)
+	table.clear(me._viewsByIndex)
 	for _, view in ipairs(me._pool) do
 		me:_destroyView(view)
 	end
