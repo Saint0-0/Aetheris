@@ -349,7 +349,10 @@ function WallpaperManager.GetAsset(wallpaperInput, callback)
 		return "rbxassetid://" .. str
 	end
 
-	return assetFor(str, callback)
+	-- ImageLabel.Image rejects nil. An empty ContentId clears the art while a
+	-- repository download is pending, or permanently when no fallback exists.
+	local asset = assetFor(str, callback)
+	return asset or ""
 end
 
 local WALLPAPER_KEY_ATTR = UUID.Static("WallpaperKey")
