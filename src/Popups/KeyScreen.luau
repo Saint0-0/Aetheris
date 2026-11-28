@@ -305,7 +305,14 @@ local function buildCard(self)
 	self._gui = gui
 
 	local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-	local cardScale = math.clamp(((viewport and viewport.X or 1200) - 32) / CARD_WIDTH, 0.6, 1)
+	local viewportX = viewport and viewport.X or 1200
+	local viewportY = viewport and viewport.Y or 800
+	-- Mirror the window's UI Scale so the key screen never reads smaller than
+	-- the shell it unlocks, while still fitting inside small viewports.
+	local uiScale = tonumber(SettingsStore.Get("UIScale")) or 1
+	local fitScale = math.min((viewportX - 32) / CARD_WIDTH, (viewportY - 32) / KEY_HEIGHT)
+	local maxScale = math.max(0.6, math.min(fitScale, 1.25))
+	local cardScale = math.clamp(uiScale, 0.6, maxScale)
 
 	local card = new("CanvasGroup", {
 		Name = UUID.Static("Card"),
