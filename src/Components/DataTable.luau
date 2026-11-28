@@ -185,6 +185,9 @@ function DataTable.new(parent, Settings, theme, window)
 	self._rows = {}
 	self._rowsById = {}
 	self._order = 0
+	-- Bumped only when row data or columns change, so popup re-sorts and
+	-- selection repaints can reuse the search index.
+	self._contentVersion = 0
 	self._sortBy = Settings.SortBy
 	self._sortDescending = Settings.SortDescending == true
 	self._maxRows = math.clamp(tonumber(Settings.MaxRows) or 10, 1, MAX_MAX_ROWS)
@@ -348,6 +351,7 @@ function DataTable.new(parent, Settings, theme, window)
 			Title = name,
 			Columns = self._columns,
 			Rows = sortedRows(),
+			ContentVersion = self._contentVersion,
 			SortBy = self._sortBy,
 			SortDescending = self._sortDescending,
 			Actions = self._actions,
@@ -548,6 +552,7 @@ function DataTable.new(parent, Settings, theme, window)
 					changed = true
 				end
 				if changed then
+					me._contentVersion += 1
 					render()
 				end
 				return me
@@ -570,6 +575,7 @@ function DataTable.new(parent, Settings, theme, window)
 				row._seq = me._order
 				me._rows[#me._rows + 1] = row
 				me._rowsById[row._id] = row
+				me._contentVersion += 1
 				render()
 				return row._id
 			end,
@@ -583,13 +589,14 @@ function DataTable.new(parent, Settings, theme, window)
 						row[key] = value
 					end
 				end
+				me._contentVersion += 1
 				if popup and popup.IsOpen then
 					-- A sort-key change moves the row; anything else repaints the
 					-- one live row frame without touching the rest of the table.
 					if me._sortBy ~= nil and patch[me._sortBy] ~= nil then
 						render()
 					else
-						popup:UpdateRow(id, patch)
+						popup:UpdateRow(id, patch, me._contentVersion)
 					end
 				end
 				return true
@@ -610,6 +617,7 @@ function DataTable.new(parent, Settings, theme, window)
 				if me._selectedId == id then
 					setSelection(nil, nil)
 				end
+				me._contentVersion += 1
 				render()
 				return true
 			end,
@@ -620,6 +628,7 @@ function DataTable.new(parent, Settings, theme, window)
 				if me._selectedId ~= nil then
 					setSelection(nil, nil)
 				end
+				me._contentVersion += 1
 				render()
 				return me
 			end,
@@ -669,6 +678,15 @@ function DataTable.new(parent, Settings, theme, window)
 				popup:SetSearchQuery(text)
 				return true
 			end,
+			-- Applies the post-debounce filter work without rewriting the
+			-- search field, which already holds the typed query.
+			ApplySearchQuery = function(_, text)
+				if not popup then
+					return false
+				end
+				popup:ApplySearchQuery(text)
+				return true
+			end,
 			SetEmptyText = function(me, text)
 				me._emptyText = tostring(text or "")
 				render()
@@ -676,6 +694,7 @@ function DataTable.new(parent, Settings, theme, window)
 			end,
 			SetColumns = function(me, columns)
 				me._columns = compileColumns(columns)
+				me._contentVersion += 1
 				render()
 				return me
 			end,

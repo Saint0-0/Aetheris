@@ -207,6 +207,15 @@ local function formatValue(column, value)
 	return tostring(value)
 end
 
+-- Lowercased display text for one row, used by the search index.
+local function rowSearchText(columns, row)
+	local parts = {}
+	for _, column in ipairs(columns) do
+		parts[#parts + 1] = string.lower(formatValue(column, row[column.Key]))
+	end
+	return table.concat(parts, "\0")
+end
+
 local function resolveColor(column, value, row, fallback)
 	local color = column.Color
 	if type(color) == "function" then
@@ -304,6 +313,11 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	-- cell on each debounced keystroke.
 	self._searchIndex = {}
 	self._searchIndexDirty = true
+	-- The id map only changes when the row set changes, so searches and sorts
+	-- can reuse it instead of rebuilding it on every refresh.
+	self._rowMapDirty = true
+	self._contentVersion = nil
+	self._subtitleText = nil
 	self._actions = {}
 	self._selectedId = nil
 	self._selectedColor = nil
@@ -619,10 +633,15 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		local rowsText = total == 1 and "1 row" or tostring(total) .. " rows"
 		local columns = #self._columns
 		local columnsText = columns == 1 and "1 column" or tostring(columns) .. " columns"
+		local text
 		if visibleCount ~= nil and visibleCount ~= total then
-			self._subtitle.Text = string.format("%d of %d rows \u{00B7} %s", visibleCount, total, columnsText)
+			text = string.format("%d of %d rows \u{00B7} %s", visibleCount, total, columnsText)
 		else
-			self._subtitle.Text = rowsText .. " \u{00B7} " .. columnsText
+			text = rowsText .. " \u{00B7} " .. columnsText
+		end
+		if text ~= self._subtitleText then
+			self._subtitleText = text
+			self._subtitle.Text = text
 		end
 	end
 	self._updateSubtitle = updateSubtitle
@@ -634,8 +653,10 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		-- both before snapping the resting shade or it re-sticks.
 		Tween.CancelAll(state.Scale)
 		Tween.CancelAll(state.Button)
-		state.Scale.Scale = 1
-		if state.Button.Parent then
+		if state.Scale.Scale ~= 1 then
+			state.Scale.Scale = 1
+		end
+		if state.Button.Parent and state.Button.BackgroundTransparency ~= state.Base then
 			state.Button.BackgroundTransparency = state.Base
 		end
 	end
@@ -874,24 +895,36 @@ function DataTablePopUp:_paintRow(view)
 			ThemeManager.Unbind(frame, "BackgroundColor3")
 			view.BoundBackground = false
 		end
-		frame.BackgroundColor3 = self._selectedColor or (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
-		frame.BackgroundTransparency = self._rowColorTransparency
+		local selectedColor = self._selectedColor or (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
+		if frame.BackgroundColor3 ~= selectedColor then
+			frame.BackgroundColor3 = selectedColor
+		end
+		if frame.BackgroundTransparency ~= self._rowColorTransparency then
+			frame.BackgroundTransparency = self._rowColorTransparency
+		end
 	elseif typeof(color) == "Color3" then
 		if view.BoundBackground then
 			ThemeManager.Unbind(frame, "BackgroundColor3")
 			view.BoundBackground = false
 		end
-		frame.BackgroundColor3 = color
-		frame.BackgroundTransparency = self._rowColorTransparency
+		if frame.BackgroundColor3 ~= color then
+			frame.BackgroundColor3 = color
+		end
+		if frame.BackgroundTransparency ~= self._rowColorTransparency then
+			frame.BackgroundTransparency = self._rowColorTransparency
+		end
 	else
 		if not view.BoundBackground then
 			ThemeManager.BindColor(frame, "BackgroundColor3", "PopupNeutralColor")
 			view.BoundBackground = true
 		end
-		if theme and theme.PopupNeutralColor then
+		if theme and theme.PopupNeutralColor and frame.BackgroundColor3 ~= theme.PopupNeutralColor then
 			frame.BackgroundColor3 = theme.PopupNeutralColor
 		end
-		frame.BackgroundTransparency = if view.Hovered then 0.86 elseif view.Striped then 0.93 else 1
+		local transparency = if view.Hovered then 0.86 elseif view.Striped then 0.93 else 1
+		if frame.BackgroundTransparency ~= transparency then
+			frame.BackgroundTransparency = transparency
+		end
 	end
 end
 
@@ -908,10 +941,15 @@ function DataTablePopUp:_bindView(view, row, index)
 	view.Hovered = false
 	view.Frame.Visible = true
 	view.Frame:SetAttribute(UUID.Static("RowId"), row._id)
-	view.Frame.Position = UDim2.fromOffset(0, (index - 1) * (self._rowHeight + self._rowGap))
-	view.Frame.Size = UDim2.fromOffset(self._layouts.ContentWidth, self._rowHeight)
-	view.Frame.BackgroundTransparency = 1
-	if view.Hit then
+	local position = UDim2.fromOffset(0, (index - 1) * (self._rowHeight + self._rowGap))
+	if view.Frame.Position ~= position then
+		view.Frame.Position = position
+	end
+	local frameSize = UDim2.fromOffset(self._layouts.ContentWidth, self._rowHeight)
+	if view.Frame.Size ~= frameSize then
+		view.Frame.Size = frameSize
+	end
+	if view.Hit and view.Hit.Size ~= UDim2.fromScale(1, 1) then
 		view.Hit.Size = UDim2.fromScale(1, 1)
 	end
 
@@ -923,13 +961,19 @@ function DataTablePopUp:_bindView(view, row, index)
 		if cellView.Label.Text ~= text then
 			cellView.Label.Text = text
 		end
-		cellView.Label.Size = UDim2.fromOffset(math.max(cellView.Width or 10, 10), self._rowHeight)
+		local labelSize = UDim2.fromOffset(math.max(cellView.Width or 10, 10), self._rowHeight)
+		if cellView.Label.Size ~= labelSize then
+			cellView.Label.Size = labelSize
+		end
 		if column.Color ~= nil then
 			cellView.Label.TextColor3 = resolveColor(column, value, row, fallbackText)
 		end
 	end
 	for _, state in ipairs(view.ActionStates) do
-		state.Button.Size = UDim2.fromOffset(self._actionWidth, self._rowHeight - 10)
+		local buttonSize = UDim2.fromOffset(self._actionWidth, self._rowHeight - 10)
+		if state.Button.Size ~= buttonSize then
+			state.Button.Size = buttonSize
+		end
 		self._resetActionState(state)
 	end
 	self:_paintRow(view)
@@ -978,9 +1022,24 @@ function DataTablePopUp:_updateVisibleRows(force)
 	local last = math.min(#rows, math.ceil((y + viewport) / step) + OVERSCAN)
 	local desired = {}
 	for index = first, last do
+		desired[rows[index]._id] = true
+	end
+
+	-- Recycle rows that left the viewport first so entering rows can reuse
+	-- their pooled frames in the same pass instead of creating new ones.
+	local stale = {}
+	for id, view in pairs(self._activeViews) do
+		if not desired[id] then
+			stale[#stale + 1] = view
+		end
+	end
+	for _, view in ipairs(stale) do
+		self:_recycleView(view)
+	end
+
+	for index = first, last do
 		local row = rows[index]
 		local id = row._id
-		desired[id] = true
 		local view = self._activeViews[id]
 		if not view then
 			view = self:_acquireView(id)
@@ -991,35 +1050,25 @@ function DataTablePopUp:_updateVisibleRows(force)
 			view.Frame.Visible = true
 		end
 	end
-
-	local stale = {}
-	for id, view in pairs(self._activeViews) do
-		if not desired[id] then
-			stale[#stale + 1] = view
-		end
-	end
-	for _, view in ipairs(stale) do
-		self:_recycleView(view)
-	end
 end
 
-function DataTablePopUp:_refreshRows()
-	self._rowById = {}
-	for index, row in ipairs(self._rows) do
-		if row._id == nil then
-			row._id = "row_" .. tostring(index)
+function DataTablePopUp:_refreshRows(force)
+	if self._rowMapDirty then
+		self._rowMapDirty = false
+		local byId = {}
+		for index, row in ipairs(self._rows) do
+			if row._id == nil then
+				row._id = "row_" .. tostring(index)
+			end
+			byId[row._id] = row
 		end
-		self._rowById[row._id] = row
+		self._rowById = byId
 	end
 	if self._searchIndexDirty then
 		self._searchIndexDirty = false
 		local index = {}
 		for _, row in ipairs(self._rows) do
-			local parts = {}
-			for _, column in ipairs(self._columns) do
-				parts[#parts + 1] = string.lower(formatValue(column, row[column.Key]))
-			end
-			index[row._id] = table.concat(parts, "\0")
+			index[row._id] = rowSearchText(self._columns, row)
 		end
 		self._searchIndex = index
 	end
@@ -1027,13 +1076,23 @@ function DataTablePopUp:_refreshRows()
 	local count = #self._visibleRows
 	local total = if count > 0 then count * self._rowHeight + (count - 1) * self._rowGap else 0
 	local contentWidth = self._layouts.ContentWidth
-	self._body.CanvasSize = UDim2.fromOffset(contentWidth, math.max(total, 1))
-	self._columnBar.CanvasSize = UDim2.fromOffset(contentWidth, HEADER_H)
-	self._emptyLabel.Text = if self._query ~= "" then "No matches" else self._emptyText
-	self._emptyLabel.Visible = count == 0
+	local bodySize = UDim2.fromOffset(contentWidth, math.max(total, 1))
+	if self._body.CanvasSize ~= bodySize then
+		self._body.CanvasSize = bodySize
+	end
+	local columnSize = UDim2.fromOffset(contentWidth, HEADER_H)
+	if self._columnBar.CanvasSize ~= columnSize then
+		self._columnBar.CanvasSize = columnSize
+	end
+	local emptyText = if self._query ~= "" then "No matches" else self._emptyText
+	if self._emptyLabel.Text ~= emptyText then
+		self._emptyLabel.Text = emptyText
+	end
+	if self._emptyLabel.Visible ~= (count == 0) then
+		self._emptyLabel.Visible = count == 0
+	end
 	self._updateSubtitle(count)
-	self:_updateSortIndicators()
-	self:_updateVisibleRows(true)
+	self:_updateVisibleRows(force == true)
 end
 
 function DataTablePopUp:_rebuildColumnBar()
@@ -1134,13 +1193,16 @@ function DataTablePopUp:_ensureBuilt()
 	end
 	if self._contentDirty then
 		self._contentDirty = false
-		self:_refreshRows()
+		self:_refreshRows(true)
 		refreshed = true
 	end
 	return refreshed
 end
 
-function DataTablePopUp:_setQuery(text)
+-- Applies a query without touching the search field. This is the work the
+-- debounced text handler performs after the pause, so benchmarks and callers
+-- that already own the field text can use it directly.
+function DataTablePopUp:ApplySearchQuery(text)
 	local query = text or ""
 	if query == self._query then
 		return
@@ -1148,13 +1210,19 @@ function DataTablePopUp:_setQuery(text)
 	self._query = query
 	self._needle = string.lower(query)
 	if self.IsOpen then
-		self._body.CanvasPosition = Vector2.new(self._body.CanvasPosition.X, 0)
-		self:_refreshRows()
+		local body = self._body
+		if body and body.CanvasPosition.Y ~= 0 then
+			body.CanvasPosition = Vector2.new(body.CanvasPosition.X, 0)
+		end
+		self:_refreshRows(false)
 	end
 end
 
--- Applies a query immediately, bypassing the typing debounce. The search box
--- is kept in sync so the visible field always matches the active filter.
+function DataTablePopUp:_setQuery(text)
+	self:ApplySearchQuery(text)
+end
+
+-- Programmatic query that also keeps the visible search box in sync.
 function DataTablePopUp:SetSearchQuery(text)
 	local query = text or ""
 	if self._searchTimer then
@@ -1166,10 +1234,10 @@ function DataTablePopUp:SetSearchQuery(text)
 		self._searchField.Text = query
 		self._suppressSearch = false
 	end
-	self:_setQuery(query)
+	self:ApplySearchQuery(query)
 end
 
-function DataTablePopUp:UpdateRow(id, patch)
+function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 	local row = self._rowById[id]
 	if not row or type(patch) ~= "table" then
 		return false
@@ -1179,10 +1247,26 @@ function DataTablePopUp:UpdateRow(id, patch)
 			row[key] = value
 		end
 	end
-	self._searchIndexDirty = true
+	-- Refresh just this row's search text; the full index rebuild is only
+	-- needed when the row set or columns change.
+	if self._searchIndex[id] ~= nil then
+		self._searchIndex[id] = rowSearchText(self._columns, row)
+	else
+		self._searchIndexDirty = true
+	end
+	if contentVersion ~= nil then
+		self._contentVersion = contentVersion
+	end
 	if self.IsOpen then
 		if self._query ~= "" then
-			self:_refreshRows()
+			local view = self._activeViews[id]
+			local previousIndex = view and view.Index or nil
+			self:_refreshRows(false)
+			-- A row can stay at the same filtered index, in which case the
+			-- refresh skips it; repaint that live frame explicitly.
+			if view and self._activeViews[id] == view and view.Index == previousIndex then
+				self:_bindView(view, row, view.Index)
+			end
 		else
 			local view = self._activeViews[id]
 			if view then
@@ -1241,7 +1325,7 @@ function DataTablePopUp:SetSort(key, descending)
 	self:_updateSortIndicators()
 	if self.IsOpen then
 		self._body.CanvasPosition = Vector2.new(self._body.CanvasPosition.X, 0)
-		self:_refreshRows()
+		self:_refreshRows(false)
 	end
 end
 
@@ -1270,12 +1354,42 @@ end
 function DataTablePopUp:SetContent(content)
 	content = content or {}
 	local me = self
+	local rows = content.Rows or {}
+	local columns = content.Columns or {}
+	-- A content version lets callers reorder or re-select without forcing a
+	-- search-index rebuild. Without one, fall back to row identity checks.
+	local version = content.ContentVersion
+	if version ~= nil then
+		if version ~= me._contentVersion then
+			me._contentVersion = version
+			me._searchIndexDirty = true
+			me._rowMapDirty = true
+		end
+	else
+		local previous = me._rows
+		local sameRows = #previous == #rows
+		if sameRows then
+			for index = 1, #rows do
+				if rows[index] ~= previous[index] then
+					sameRows = false
+					break
+				end
+			end
+		end
+		if not sameRows then
+			me._searchIndexDirty = true
+			me._rowMapDirty = true
+		end
+		if columns ~= me._columns then
+			me._searchIndexDirty = true
+		end
+	end
 	me._title = content.Title or "Data"
-	me._columns = content.Columns or {}
-	me._rows = content.Rows or {}
-	me._searchIndexDirty = true
+	me._columns = columns
+	me._rows = rows
 	me._sortBy = content.SortBy
 	me._sortDescending = content.SortDescending == true
+	me:_updateSortIndicators()
 	me._maxActions = clamp(tonumber(content.MaxActions) or DEFAULT_MAX_ACTIONS, 1, HARD_MAX_ACTIONS)
 	me._actions = compileActions(content, me._maxActions, me._title)
 	me._actionWidth = clamp(tonumber(content.ActionWidth) or DEFAULT_ACTION_W, ACTION_MIN_W, ACTION_MAX_W)
@@ -1329,11 +1443,11 @@ function DataTablePopUp:SetContent(content)
 	end
 
 	if me.IsOpen then
-		local refreshed = me:_ensureBuilt()
-		if not refreshed then
-			me:_refreshRows()
+		-- A content refresh already force-binds every visible row and paints
+		-- selection/row colours, so only refresh when the build was a no-op.
+		if not me:_ensureBuilt() then
+			me:_refreshRows(true)
 		end
-		me:_paintAllActive()
 	else
 		me._contentDirty = true
 		me._updateSubtitle(nil)

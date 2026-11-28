@@ -1631,7 +1631,7 @@ local function runBenchmark()
 	-- 0.12s typing debounce, with the pooled frames already in place.
 	before = benchStats()
 	local searchTotal = benchElapsedMs(function(index)
-		benchTable:SetSearchQuery(if index % 2 == 0 then "" else "Player 1")
+		benchTable:ApplySearchQuery(if index % 2 == 0 then "" else "Player 1")
 	end, 20)
 	after = benchStats()
 	benchTable:SetSearchQuery("")
