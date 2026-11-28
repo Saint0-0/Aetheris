@@ -14,8 +14,8 @@ UIChangelog.Version = "1.9.0"
 
 UIChangelog.Entries = {
 	{
-		Title = "Thirty-theme overhaul",
-		Description = "The native roster is rebuilt around six neutrals, eleven vibrant darks, four warm darks, four transparency studies and five lights. Basalt is the new default, every theme has a fresh name and description, and the gallery follows the new groups.",
+		Title = "Thirty-five-theme overhaul",
+		Description = "The native roster is rebuilt around nine neutrals, twelve vibrant darks, five warm darks, four transparency studies and five lights. Basalt is the new default, every theme has a fresh name and description, and the gallery follows the new groups. Onyx and Graphite add proper near-black variations, Umbra a violet noir, Cinder a smoked amber and Sable a black champagne.",
 		Icon = "palette",
 		Tint = "purple",
 	},

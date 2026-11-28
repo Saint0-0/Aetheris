@@ -185,7 +185,8 @@ function ThemeCreator.Build(window, tab)
 		end,
 	})
 
-	local presetChoices = { "Base", "Basalt", "Carmine", "Kiln", "Murex", "Malachite", "Glacier", "Alabaster" }
+	local presetChoices =
+		{ "Base", "Basalt", "Onyx", "Graphite", "Carmine", "Kiln", "Murex", "Malachite", "Glacier", "Alabaster" }
 	local presetItems = {}
 	for _, pName in ipairs(presetChoices) do
 		table.insert(presetItems, { name = pName, value = pName })

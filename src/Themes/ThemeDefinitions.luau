@@ -725,6 +725,98 @@ ThemeDefinitions.Apricot = makeTheme({
 	sectionOpacity = 0.54,
 })
 
+-- Modern capsule: two proper near-black variations, a violet noir, a smoked
+-- amber and a champagne neutral, all with deeper grounds than the original set.
+ThemeDefinitions.Onyx = makeTheme({
+	window = { 8, 10, 9 },
+	sidebar = { 12, 15, 13 },
+	content = { 9, 12, 10 },
+	input = { 20, 26, 22 },
+	popup = { 11, 14, 12 },
+	primary = { 16, 110, 74 },
+	secondary = { 24, 52, 40 },
+	accent = { 52, 211, 153 },
+	text = { 235, 245, 240 },
+	muted = { 140, 158, 148 },
+	control = { 220, 240, 230 },
+	windowTransparency = 0.1,
+	sidebarTransparency = 0.6,
+	contentTransparency = 0.04,
+	sectionOpacity = 0.8,
+})
+
+ThemeDefinitions.Graphite = makeTheme({
+	window = { 16, 18, 21 },
+	sidebar = { 22, 25, 29 },
+	content = { 18, 21, 24 },
+	input = { 32, 37, 43 },
+	popup = { 20, 23, 27 },
+	primary = { 58, 92, 124 },
+	secondary = { 44, 58, 72 },
+	accent = { 125, 211, 252 },
+	text = { 236, 242, 248 },
+	muted = { 148, 162, 176 },
+	control = { 225, 238, 248 },
+	windowTransparency = 0.12,
+	sidebarTransparency = 0.62,
+	contentTransparency = 0.05,
+	sectionOpacity = 0.78,
+})
+
+ThemeDefinitions.Umbra = makeTheme({
+	window = { 13, 9, 20 },
+	sidebar = { 18, 12, 28 },
+	content = { 15, 10, 23 },
+	input = { 30, 20, 45 },
+	popup = { 16, 11, 25 },
+	primary = { 98, 58, 168 },
+	secondary = { 54, 34, 88 },
+	accent = { 167, 139, 250 },
+	text = { 242, 236, 255 },
+	muted = { 160, 146, 186 },
+	control = { 235, 226, 255 },
+	windowTransparency = 0.12,
+	sidebarTransparency = 0.6,
+	contentTransparency = 0.04,
+	sectionOpacity = 0.8,
+})
+
+ThemeDefinitions.Cinder = makeTheme({
+	window = { 18, 14, 11 },
+	sidebar = { 25, 20, 16 },
+	content = { 20, 16, 12 },
+	input = { 38, 30, 24 },
+	popup = { 22, 17, 13 },
+	primary = { 150, 88, 36 },
+	secondary = { 74, 52, 34 },
+	accent = { 245, 158, 66 },
+	text = { 248, 240, 230 },
+	muted = { 176, 156, 136 },
+	control = { 245, 232, 214 },
+	windowTransparency = 0.12,
+	sidebarTransparency = 0.6,
+	contentTransparency = 0.04,
+	sectionOpacity = 0.8,
+})
+
+ThemeDefinitions.Sable = makeTheme({
+	window = { 12, 11, 10 },
+	sidebar = { 17, 16, 14 },
+	content = { 13, 12, 11 },
+	input = { 28, 26, 23 },
+	popup = { 14, 13, 12 },
+	primary = { 122, 102, 68 },
+	secondary = { 62, 54, 40 },
+	accent = { 226, 199, 142 },
+	text = { 246, 242, 234 },
+	muted = { 170, 160, 144 },
+	control = { 240, 232, 216 },
+	windowTransparency = 0.1,
+	sidebarTransparency = 0.6,
+	contentTransparency = 0.04,
+	sectionOpacity = 0.8,
+})
+
 -- Each chrome is lifted toward its own accent while staying text-neutral.
 local DARK_SURFACE_TINT = {
 	Window = 0.045,
