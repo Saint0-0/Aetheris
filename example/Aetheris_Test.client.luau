@@ -65,7 +65,7 @@ local localPlayer = Players.LocalPlayer
 -- The aurora behind the window uses the glow texture in Constants.AuroraGlow (tinted
 -- per theme) - swap in your own neutral glow PNG, or pass nil for the fallback:
 -- Aetheris.SetAuroraTexture("rbxassetid://0")
-local window = Aetheris:CreateWindow({
+local window, windowError = Aetheris:CreateWindow({
 	Title = "Aetheris",
 	-- Up to 3 tag pills under the description. A plain string uses theme colours; a
 	-- table pins explicit colours, override-locked so theme switches leave them alone.
@@ -196,6 +196,13 @@ local window = Aetheris:CreateWindow({
 	DefaultSettingsPage = "Themes",
 })
 
+-- CreateWindow returns nil when the key screen is dismissed before a key is
+-- accepted. Without this guard the next line indexes nil and the demo errors.
+if not window then
+	warn("[Aetheris Demo] Window was not created:", windowError or "unknown reason")
+	return
+end
+
 -- == 2. CREATE THE TABS ====================================================
 -- window:Tab(name, icon) adds a sidebar page; window:Divider() adds a thin separator.
 local homeTab = window:Tab("Home", ico("home"))
@@ -212,6 +219,7 @@ local farmTab = window:Tab("Farm", ico("sprout"))
 local followTab = window:Tab("Follow", ico("users"))
 local spotsTab = window:Tab("Spots", ico("map-pin"))
 local extraTab = window:Tab("Extra", ico("box"))
+local benchTab = window:Tab("Benchmark", ico("gauge"))
 
 -- =========================================================================
 --  3. HOME TAB  -  Paragraph, Label, Divider, Button
@@ -1299,10 +1307,463 @@ stubPage(spotsTab, "A stand-in teleport-spot page with no live logic behind the 
 stubPage(extraTab, "The last filler page; the pill should scroll cleanly to it without clipping.")
 
 -- =========================================================================
+--  8e. BENCHMARK TAB  -  DataTable hot-path timings and action-cap checks
+-- =========================================================================
+-- The old standalone benchmark window now lives here. Press "Run benchmark"
+-- to measure the live DataTable paths; results stream into the console and
+-- the Output window. Every number comes from os.clock() at run time.
+local benchResults = benchTab:Section({ Name = "Results", Side = "Left" })
+local benchControls = benchTab:Section({ Name = "Data Table", Side = "Right" })
+
+local benchConsole = benchResults:Console({
+	Name = "Benchmark output",
+	Height = 320,
+	Follow = true,
+	MaxLines = 400,
+	Text = "Run the benchmark to fill this panel.",
+})
+
+local function benchReport(line)
+	benchConsole:Append(line)
+	print("[Benchmark] " .. line)
+end
+
+local BENCH_ROW_COUNT = 200
+local benchStatusNames = { "Farming", "Idle", "Trade", "Questing" }
+local benchStatusColors = {
+	Farming = Color3.fromRGB(74, 200, 120),
+	Idle = Color3.fromRGB(200, 200, 200),
+	Trade = Color3.fromRGB(96, 165, 250),
+	Questing = Color3.fromRGB(250, 204, 21),
+}
+local benchRegionNames = { "NA", "EU", "ASIA", "SA" }
+
+-- Deterministic so the no-op SetRows case really is identical data.
+local function makeBenchRows(seed)
+	seed = seed or 0
+	local rows = {}
+	for index = 1, BENCH_ROW_COUNT do
+		rows[index] = {
+			id = string.format("row_%03d", index),
+			Name = string.format("Player %03d", index),
+			Score = (index * 7919 + seed * 104729) % 50000 + 1000,
+			Ping = 20 + (index * 37 + seed * 11) % 130,
+			Status = benchStatusNames[(index + seed) % #benchStatusNames + 1],
+			Region = benchRegionNames[(index * 3 + seed) % #benchRegionNames + 1],
+			Load = (index * 13 + seed * 7) % 100,
+		}
+	end
+	return rows
+end
+
+local benchTable
+benchTable = benchControls:DataTable({
+	Name = "Benchmark 200",
+	MaxRows = 12,
+	SortBy = "Score",
+	SortDescending = true,
+	ActionWidth = 52,
+	MinColumnWidth = 78,
+	Columns = {
+		{ Key = "Name", Label = "PLAYER", Weight = 2 },
+		{ Key = "Score", Label = "SCORE", Weight = 1.2, Align = "right", Format = "number" },
+		{
+			Key = "Ping",
+			Label = "PING",
+			Weight = 1,
+			Align = "right",
+			Format = function(value)
+				return tostring(math.floor(value + 0.5)) .. " ms"
+			end,
+		},
+		{
+			Key = "Status",
+			Label = "STATUS",
+			Weight = 1.2,
+			Color = function(value)
+				return benchStatusColors[value] or Color3.fromRGB(200, 200, 200)
+			end,
+		},
+		{ Key = "Region", Label = "REGION", Weight = 1 },
+		{ Key = "Load", Label = "LOAD", Weight = 1, Align = "right", Format = "percent" },
+	},
+	Actions = {
+		{ Label = "View", Callback = function() end },
+		{ Label = "Flag", Callback = function() end },
+		{
+			Label = "Kick",
+			Callback = function(id)
+				benchTable:RemoveRow(id)
+			end,
+		},
+	},
+})
+
+benchTable:SetRows(makeBenchRows(0))
+
+-- Two tiny tables for the action-cap regression: four buttons fit at the
+-- default cap, five need MaxActions = 5.
+local benchActionRows = {
+	{ id = "a", Name = "Alpha", Status = "Open" },
+	{ id = "b", Name = "Bravo", Status = "Closed" },
+}
+local fourLabels = { "A1", "A2", "A3", "A4" }
+local fiveLabels = { "B1", "B2", "B3", "B4", "B5" }
+
+local fourTable = benchControls:DataTable({
+	Name = "Actions 4",
+	MaxRows = 4,
+	Columns = {
+		{ Key = "Name", Label = "NAME", Weight = 2 },
+		{ Key = "Status", Label = "STATUS" },
+	},
+	Actions = {
+		{ Label = "A1", Callback = function() end },
+		{ Label = "A2", Callback = function() end },
+		{ Label = "A3", Callback = function() end },
+		{ Label = "A4", Callback = function() end },
+	},
+})
+fourTable:SetRows(benchActionRows)
+
+local fiveTable = benchControls:DataTable({
+	Name = "Actions 5",
+	MaxRows = 4,
+	MaxActions = 5,
+	Columns = {
+		{ Key = "Name", Label = "NAME", Weight = 2 },
+		{ Key = "Status", Label = "STATUS" },
+	},
+	Actions = {
+		{ Label = "B1", Callback = function() end },
+		{ Label = "B2", Callback = function() end },
+		{ Label = "B3", Callback = function() end },
+		{ Label = "B4", Callback = function() end },
+		{ Label = "B5", Callback = function() end },
+	},
+})
+fiveTable:SetRows(benchActionRows)
+
+local function benchElapsedMs(callback, iterations)
+	iterations = iterations or 1
+	local start = os.clock()
+	for index = 1, iterations do
+		callback(index)
+	end
+	return (os.clock() - start) * 1000
+end
+
+local function benchEmptyStats()
+	return {
+		RowsCreated = 0,
+		RowRebinds = 0,
+		ColumnBarsBuilt = 0,
+		PoolSize = 0,
+		ActiveRows = 0,
+		RowCount = 0,
+		VisibleRows = 0,
+	}
+end
+
+local function benchStats()
+	return benchTable:GetDebugStats() or benchEmptyStats()
+end
+
+local function benchDelta(before, after, key)
+	return (after[key] or 0) - (before[key] or 0)
+end
+
+local function findPopup(title)
+	for _, child in ipairs(window.PopUpsFolder:GetChildren()) do
+		if child:IsA("CanvasGroup") then
+			for _, descendant in ipairs(child:GetDescendants()) do
+				if descendant:IsA("TextLabel") and descendant.Text == title then
+					return child
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function countActionLabels(popup, labels)
+	local counts = {}
+	for _, label in ipairs(labels) do
+		counts[label] = 0
+	end
+	if not popup then
+		return counts
+	end
+	for _, descendant in ipairs(popup:GetDescendants()) do
+		if descendant:IsA("TextButton") and counts[descendant.Text] ~= nil then
+			counts[descendant.Text] += 1
+		end
+	end
+	return counts
+end
+
+local function labelSummary(counts, labels)
+	local parts = {}
+	for _, label in ipairs(labels) do
+		parts[#parts + 1] = label .. "=" .. tostring(counts[label] or 0)
+	end
+	return table.concat(parts, " ")
+end
+
+local benchRunning = false
+
+local function runBenchmark()
+	if benchRunning then
+		return
+	end
+	benchRunning = true
+	benchConsole:Clear()
+
+	benchReport(string.format("DataTable benchmark: %d rows, 6 columns, 3 actions", BENCH_ROW_COUNT))
+
+	benchTable:SetRows(makeBenchRows(0))
+	benchTable:ResetDebugStats()
+
+	-- Cold open includes popup construction, pooled row creation and the first
+	-- column bar. Stats are read after the open tween settles so the pooled
+	-- rows are guaranteed to exist before the counts are sampled.
+	local start = os.clock()
+	benchTable:Open()
+	local openMs = (os.clock() - start) * 1000
+	task.wait(0.15)
+	local afterOpen = benchStats()
+	benchReport(
+		string.format(
+			"Open (cold)        %8.2f ms | rows created %d | column bars %d",
+			openMs,
+			afterOpen.RowsCreated,
+			afterOpen.ColumnBarsBuilt
+		)
+	)
+
+	-- Identical data must be a no-op: no row rebuild, no column bar rebuild.
+	local before = benchStats()
+	local noopMs = benchElapsedMs(function()
+		benchTable:SetRows(makeBenchRows(0))
+	end, 5) / 5
+	local after = benchStats()
+	benchReport(
+		string.format(
+			"SetRows (no-op)    %8.2f ms | rows created +%d | column bars +%d",
+			noopMs,
+			benchDelta(before, after, "RowsCreated"),
+			benchDelta(before, after, "ColumnBarsBuilt")
+		)
+	)
+
+	-- Two changed fields: the diff should reuse every row frame.
+	local changed = makeBenchRows(0)
+	changed[1].Ping = 999
+	changed[100].Ping = 999
+	before = benchStats()
+	local diffMs = benchElapsedMs(function()
+		benchTable:SetRows(changed)
+	end)
+	after = benchStats()
+	benchReport(
+		string.format(
+			"SetRows (diff)     %8.2f ms | rows created +%d | column bars +%d",
+			diffMs,
+			benchDelta(before, after, "RowsCreated"),
+			benchDelta(before, after, "ColumnBarsBuilt")
+		)
+	)
+
+	local ids = {}
+	for _, row in ipairs(makeBenchRows(0)) do
+		ids[#ids + 1] = row.id
+	end
+
+	-- Ping is not the sort key, so UpdateRow repaints one live frame per row.
+	before = benchStats()
+	local updateTotal = benchElapsedMs(function(index)
+		benchTable:UpdateRow(ids[index], { Ping = 20 + index % 130 })
+	end, BENCH_ROW_COUNT)
+	after = benchStats()
+	benchReport(
+		string.format(
+			"UpdateRow x%d     %8.2f ms total | %.3f ms avg | rows created +%d",
+			BENCH_ROW_COUNT,
+			updateTotal,
+			updateTotal / BENCH_ROW_COUNT,
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+
+	before = benchStats()
+	local colorTotal = benchElapsedMs(function(index)
+		local color = if index % 2 == 0 then Color3.fromRGB(96, 165, 250) else Color3.fromRGB(74, 200, 120)
+		benchTable:SetRowColor(ids[index], color)
+	end, BENCH_ROW_COUNT)
+	after = benchStats()
+	benchReport(
+		string.format(
+			"SetRowColor x%d    %8.2f ms total | %.3f ms avg | rows created +%d",
+			BENCH_ROW_COUNT,
+			colorTotal,
+			colorTotal / BENCH_ROW_COUNT,
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+
+	before = benchStats()
+	local selectTotal = benchElapsedMs(function(index)
+		benchTable:SetSelected(ids[index % 2 + 1])
+	end, BENCH_ROW_COUNT)
+	after = benchStats()
+	benchTable:ClearSelected()
+	benchReport(
+		string.format(
+			"SetSelected x%d    %8.2f ms total | %.3f ms avg | rows created +%d",
+			BENCH_ROW_COUNT,
+			selectTotal,
+			selectTotal / BENCH_ROW_COUNT,
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+
+	-- Direct query application measures the work that happens after the
+	-- 0.12s typing debounce, with the pooled frames already in place.
+	before = benchStats()
+	local searchTotal = benchElapsedMs(function(index)
+		benchTable:SetSearchQuery(if index % 2 == 0 then "" else "Player 1")
+	end, 20)
+	after = benchStats()
+	benchTable:SetSearchQuery("")
+	benchReport(
+		string.format(
+			"Search apply x20   %8.2f ms total | %.3f ms avg | rows created +%d",
+			searchTotal,
+			searchTotal / 20,
+			benchDelta(before, after, "RowsCreated")
+		)
+	)
+
+	before = benchStats()
+	local sortTotal = benchElapsedMs(function(index)
+		benchTable:SetSort(if index % 2 == 0 then "Name" else "Score", index % 2 == 0)
+	end, 10)
+	after = benchStats()
+	benchTable:SetSort("Score", true)
+	benchReport(
+		string.format(
+			"Sort x10           %8.2f ms total | %.3f ms avg | rows created +%d | column bars +%d",
+			sortTotal,
+			sortTotal / 10,
+			benchDelta(before, after, "RowsCreated"),
+			benchDelta(before, after, "ColumnBarsBuilt")
+		)
+	)
+
+	-- Theme changes restamp bindings; the table must not rebuild any rows.
+	local originalTheme = window._themeName or "Linen"
+	local otherTheme = if originalTheme == "Linen" then "Umbral" else "Linen"
+	before = benchStats()
+	local themeMs = benchElapsedMs(function()
+		window:SetTheme(otherTheme)
+	end)
+	task.wait(0.25)
+	window:SetTheme(originalTheme)
+	task.wait(0.25)
+	after = benchStats()
+	benchReport(
+		string.format(
+			"Theme switch       %8.2f ms call | rows created +%d | column bars +%d",
+			themeMs,
+			benchDelta(before, after, "RowsCreated"),
+			benchDelta(before, after, "ColumnBarsBuilt")
+		)
+	)
+
+	start = os.clock()
+	benchTable:Close()
+	local closeMs = (os.clock() - start) * 1000
+	benchReport(string.format("Close              %8.2f ms call", closeMs))
+	task.wait(0.4)
+
+	-- Warm open: the popup and its row pool already exist.
+	before = benchStats()
+	start = os.clock()
+	benchTable:Open()
+	local warmMs = (os.clock() - start) * 1000
+	after = benchStats()
+	benchReport(
+		string.format(
+			"Open (warm)        %8.2f ms | rows created +%d | column bars +%d",
+			warmMs,
+			benchDelta(before, after, "RowsCreated"),
+			benchDelta(before, after, "ColumnBarsBuilt")
+		)
+	)
+	task.wait(0.15)
+	benchTable:Close()
+	task.wait(0.4)
+
+	-- Action-cap regression: each row should render every supplied button.
+	fourTable:Open()
+	task.wait(0.1)
+	local fourPopup = findPopup("Actions 4")
+	local fourCounts = countActionLabels(fourPopup, fourLabels)
+	fourTable:Close()
+	task.wait(0.4)
+	local fourOk = true
+	for _, label in ipairs(fourLabels) do
+		if fourCounts[label] ~= 2 then
+			fourOk = false
+		end
+	end
+	benchReport(
+		string.format(
+			"Actions 4 visible  %s | %s",
+			if fourOk then "PASS" else "FAIL",
+			labelSummary(fourCounts, fourLabels)
+		)
+	)
+
+	fiveTable:Open()
+	task.wait(0.1)
+	local fivePopup = findPopup("Actions 5")
+	local fiveCounts = countActionLabels(fivePopup, fiveLabels)
+	fiveTable:Close()
+	task.wait(0.4)
+	local fiveOk = true
+	for _, label in ipairs(fiveLabels) do
+		if fiveCounts[label] ~= 2 then
+			fiveOk = false
+		end
+	end
+	benchReport(
+		string.format(
+			"Actions 5 visible  %s | %s",
+			if fiveOk then "PASS" else "FAIL",
+			labelSummary(fiveCounts, fiveLabels)
+		)
+	)
+
+	benchReport("Done. Timings are per-run os.clock() measurements.")
+	benchRunning = false
+end
+
+benchControls:Paragraph({
+	Title = "Measured, not guessed",
+	Description = "The benchmark opens the 200-row table, sweeps the incremental row methods, filters, sorts and switches theme, then reports row-frame creation deltas from GetDebugStats.",
+})
+
+benchControls:Button({
+	Name = "Run benchmark",
+	Callback = runBenchmark,
+})
+
+-- =========================================================================
 --  9. STARTUP LOG
 -- =========================================================================
 print(
-	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra"
+	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra, Benchmark"
 )
 print("[Aetheris Demo] Active tab:", window.TabGroup.ActiveTab.Name)
 print(

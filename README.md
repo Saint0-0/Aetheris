@@ -84,7 +84,7 @@ Setup, theming, the component API and examples all live in the docs:
 
 **[Aetheris documentation ->](https://saint-3.gitbook.io/aetheris)**
 
-A full component showcase ships in this repo: [`example/Aetheris_Test.client.luau`](example/Aetheris_Test.client.luau). A DataTable performance benchmark lives in [`example/Benchmark.client.luau`](example/Benchmark.client.luau).
+A full component showcase ships in this repo: [`example/Aetheris_Test.client.luau`](example/Aetheris_Test.client.luau). It includes a Benchmark tab that measures the DataTable hot paths and checks the action-cap rendering in the same window.
 
 ## Credits
 

@@ -38,8 +38,7 @@
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
-        "AetherisTest": { "$path": "example/Aetheris_Test.client.luau" },
-        "AetherisBenchmark": { "$path": "example/Benchmark.client.luau" }
+        "AetherisTest": { "$path": "example/Aetheris_Test.client.luau" }
       }
     }
   }
