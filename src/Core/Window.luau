@@ -28,6 +28,7 @@ local UIChangelog = require("./UIChangelog")
 local Locale = require("../Utils/Locale")
 local DropdownPopUp = require("../Popups/DropdownPopUp")
 local ColorPickerPopUp = require("../Popups/ColorPickerPopUp")
+local Popover = require("../Popups/Popover")
 local Tooltip = require("../Components/Tooltip")
 local ThemeManager = require("../Themes/ThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
@@ -474,6 +475,18 @@ function Window.new(Settings)
 	Content:GetPropertyChangedSignal("Position"):Connect(mirrorPopupsRect)
 	Content:GetPropertyChangedSignal("AnchorPoint"):Connect(mirrorPopupsRect)
 
+	-- Popovers need screen coordinates, so they live in their own full-screen
+	-- layer above the window and the modal popup layer.
+	local PopoverLayer = Instance.new("Frame")
+	PopoverLayer.Name = UUID.Static("Popovers")
+	PopoverLayer.BorderSizePixel = 0
+	PopoverLayer.BackgroundTransparency = 1
+	PopoverLayer.Active = false
+	PopoverLayer.Size = UDim2.fromScale(1, 1)
+	PopoverLayer.Position = UDim2.fromScale(0, 0)
+	PopoverLayer.ZIndex = 60
+	PopoverLayer.Parent = ScreenGui
+
 	-- Toasts sit above the window, stacked bottom-centre, unclipped.
 	local Notifications = Instance.new("Frame")
 	Notifications.Name = UUID.Static("Notifications")
@@ -684,18 +697,12 @@ function Window.new(Settings)
 		Tween.Play(SearchBarBottomDivider, "Fast", { BackgroundTransparency = 0.9 })
 	end)
 
-	-- Debounce typing into one search pass over the active page.
-	local searchDebounce
+	-- Filter immediately; SearchFilter reuses its cached page index, so the
+	-- per-keystroke work is only the label scan.
 	SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-		if searchDebounce then
-			task.cancel(searchDebounce)
+		if self and self.ApplySearch and SearchBox.Parent then
+			self:ApplySearch()
 		end
-		searchDebounce = task.delay(0.15, function()
-			searchDebounce = nil
-			if self and self.ApplySearch and SearchBox.Parent then
-				self:ApplySearch()
-			end
-		end)
 	end)
 
 	local SidebarDivider = Instance.new("Frame")
@@ -1233,6 +1240,7 @@ function Window.new(Settings)
 	self.ContentBackground = ContentBackground
 	self.Content = Content
 	self.PopUpsFolder = PopUpsLayer -- Kept for API stability.
+	self.PopoverLayer = PopoverLayer
 	self.SettingsPages = SettingsPages
 	self.TabContent = TabContent
 	self.Sidebar = Sidebar
@@ -2742,6 +2750,19 @@ function Window:Destroy()
 		self._uiChangelog = nil
 		self.AetherisChangelog = nil
 	end
+	-- Resolve modal surfaces before the tree goes away so their input hooks
+	-- disconnect instead of outliving the window.
+	self:HidePopups()
+	-- Popovers own input and render connections outside the window tree, so
+	-- tear them down explicitly instead of leaving them to the ScreenGui.
+	local popover = self._popover
+	if popover then
+		popover:Destroy()
+		self._popover = nil
+		if self._activePopUp == popover then
+			self._activePopUp = nil
+		end
+	end
 
 	if self._teardown then
 		self._teardown()
@@ -2929,6 +2950,33 @@ function Window:ColorPickerPopUp(id, Settings)
 		popup:Open()
 		Sound.Play("Notification")
 	end
+	return popup
+end
+
+function Window:Popover(Settings)
+	if type(Settings) ~= "table" then
+		warn("[Window:Popover] Settings is not a table, defaulting to {}")
+		Settings = {}
+	end
+
+	Settings.Theme = self._theme
+	Settings.Window = self
+
+	local popup
+	popup = Popover.new(self.PopoverLayer, Settings, function()
+		if self._popover == popup then
+			self._popover = nil
+		end
+		if self._activePopUp == popup then
+			self._activePopUp = nil
+		end
+	end)
+	if self._popover and self._popover ~= popup then
+		self._popover:Hide()
+	end
+	self._popover = popup
+	self:_claimPopup(popup)
+	popup:Open()
 	return popup
 end
 

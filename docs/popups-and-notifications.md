@@ -4,6 +4,7 @@ Beyond the inline components, Aetheris has a set of popup surfaces. They render 
 
 * [Notifications](popups-and-notifications/notifications.md) — toasts for alerts, errors and updates, plus the confirm dialog.
 * [Tooltip](popups-and-notifications/tooltip.md) — the hover label on sidebar tabs.
+* [Popover](popups-and-notifications/popover.md) — a small anchored menu for quick actions.
 
 Dropdown lists and colour pickers are popups too, but you rarely create them yourself — the dropdown and colour picker components open them for you. They're documented on their own component pages.
 

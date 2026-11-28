@@ -53,7 +53,8 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `:Toast(settings)` | Toast with `Title`, `Description`, `Duration`, `Icon`, `IconColor`, `GradientColor` and `Actions`. |
 | `:DropdownPopUp(id, settings)` | Open the dropdown popup stored under `id`, creating it on first use. |
 | `:ColorPickerPopUp(id, settings)` | Open the colour picker popup stored under `id`, creating it on first use. |
-| `:HidePopups()` | Close the open dialog and both popup types. |
+| `:Popover(settings)` | Open a non-modal anchored menu. See [Popover](popups-and-notifications/popover.md). |
+| `:HidePopups()` | Close the open dialog, both popup types and any popover. |
 | `:NavigateTo(name)` | Open a settings page by name first, then a sidebar tab. Returns `true` on a hit. |
 | `:CopyToClipboard(text, label)` | Copy `text` and show a confirmation toast. Returns whether the clipboard write worked. |
 | `:OnDestroy(callback)` | Register cleanup that runs when the window closes. Several callbacks can be registered. |

@@ -10,7 +10,7 @@
   --------------------
     Window API : CreateWindow, :Tab, :Divider, :SetTheme, :Alert, :Error,
                  :Toast, :UINotification, :DropdownPopUp,
-                 :ColorPickerPopUp, :Destroy
+                 :ColorPickerPopUp, :Popover, :Destroy
     Layout     : Tabs, Left/Right Sections
     Components : Toggle, Slider, Keybind, TextInput, Stepper, RadioButtonGroup
                  (+ RadioButton), Dropdown, ColorPicker, Status, ProgressBar,
@@ -290,6 +290,46 @@ actionSection:Button({
 	end,
 })
 
+-- Popover: a small non-modal menu anchored to a GuiObject, a Vector2 or a
+-- world position. One is open at a time; outside clicks and Escape close it.
+actionSection:Button({
+	Name = "Open anchored popover",
+	Callback = function()
+		window:Popover({
+			Title = "Quick actions",
+			Anchor = actionSection.Frame,
+			Offset = Vector2.new(16, 48),
+			Width = 240,
+			Items = {
+				{
+					Label = "Refresh data",
+					Description = "Reload the current page.",
+					Icon = "refresh-cw",
+					Callback = function()
+						print("[Demo] Popover refresh")
+					end,
+				},
+				{
+					Label = "Copy invite",
+					Icon = "copy",
+					Callback = function()
+						print("[Demo] Popover copy")
+					end,
+				},
+				{
+					Label = "Unavailable",
+					Description = "Disabled entries ignore clicks.",
+					Icon = "lock",
+					Disabled = true,
+				},
+			},
+			OnClose = function()
+				print("[Demo] Popover closed")
+			end,
+		})
+	end,
+})
+
 -- =========================================================================
 --  3a. SECURE MODE / COMPONENT API
 -- =========================================================================
@@ -488,6 +528,19 @@ recordsTable = tableSection:DataTable({
 			end,
 		},
 		{
+			Label = "Flag",
+			Callback = function(id)
+				local color = recordsTable:GetRowColor(id)
+				recordsTable:SetRowColor(id, color and nil or Color3.fromRGB(250, 204, 21))
+			end,
+		},
+		{
+			Label = "Copy",
+			Callback = function(id, row)
+				print("[Demo] DataTable copy", id, row.Name)
+			end,
+		},
+		{
 			Label = "Delete",
 			Callback = function(id)
 				recordsTable:RemoveRow(id)
@@ -500,6 +553,59 @@ recordsTable:SetRows({
 	{ id = "rec_alpha", Name = "Alpha", Status = "Open" },
 	{ id = "rec_bravo", Name = "Bravo", Status = "Closed" },
 	{ id = "rec_charlie", Name = "Charlie", Status = "Open" },
+})
+
+-- Five actions need an explicit MaxActions; the default cap is four.
+-- ActionWidth keeps the buttons legible while the columns keep their minimum.
+local queueTable
+queueTable = tableSection:DataTable({
+	Name = "Queue (5 actions)",
+	MaxRows = 4,
+	MaxActions = 5,
+	ActionWidth = 48,
+	Columns = {
+		{ Key = "Name", Label = "JOB", Weight = 2 },
+		{ Key = "Priority", Label = "PRIORITY", Align = "right" },
+		{ Key = "Status", Label = "STATUS" },
+	},
+	Actions = {
+		{
+			Label = "View",
+			Callback = function(id, row)
+				print("[Demo] Queue view", id, row.Name)
+			end,
+		},
+		{
+			Label = "Retry",
+			Callback = function(id)
+				queueTable:UpdateRow(id, { Status = "Retrying" })
+			end,
+		},
+		{
+			Label = "Pause",
+			Callback = function(id)
+				queueTable:UpdateRow(id, { Status = "Paused" })
+			end,
+		},
+		{
+			Label = "Skip",
+			Callback = function(id)
+				queueTable:UpdateRow(id, { Status = "Skipped" })
+			end,
+		},
+		{
+			Label = "Drop",
+			Callback = function(id)
+				queueTable:RemoveRow(id)
+			end,
+		},
+	},
+})
+
+queueTable:SetRows({
+	{ id = "job_1", Name = "Daily reward", Priority = 1, Status = "Queued" },
+	{ id = "job_2", Name = "Inventory sync", Priority = 2, Status = "Queued" },
+	{ id = "job_3", Name = "Teleport warmup", Priority = 3, Status = "Queued" },
 })
 
 local tableControls = statsTab:Section({ Name = "Data Controls", Side = "Right" })
