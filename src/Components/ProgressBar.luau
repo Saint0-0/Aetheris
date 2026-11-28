@@ -9,11 +9,11 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
+local WallpaperManager = require("../Utils/WallpaperManager")
 local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local UUID = require("../Utils/UUID")
-local FallbackImage = Constants.FallbackImage
 local ProgressBar = {}
 ProgressBar.__index = ProgressBar
 
@@ -69,8 +69,7 @@ function ProgressBar.new(parent, Settings, theme)
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	backImage.ImageTransparency = 0.5
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	local imageId = (theme and theme.Wallpaper) or FallbackImage
-	backImage.Image = imageId
+	WallpaperManager.ApplyTo(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
 	backImage.Size = UDim2.fromScale(1, 1)
 	backImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -159,7 +158,10 @@ function ProgressBar.new(parent, Settings, theme)
 	ThemeManager.BindTransparency(stats, "TextTransparency", "PrimaryTextTransparency")
 	ThemeManager.BindColor(holder, "BackgroundColor3", "Undercolor")
 	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
-	ThemeManager.Bind(backImage, "Image", "Wallpaper")
+	-- Native themes resolve their art by name, so the sheen rides the callback.
+	ThemeManager.OnThemeApplied(function(applied)
+		WallpaperManager.ApplyTo(backImage, applied, "Base")
+	end, row)
 	ThemeManager.Bind(backImage, "Visible", "WallpaperEnabled")
 	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
 	ComponentAPI.Apply(self, {

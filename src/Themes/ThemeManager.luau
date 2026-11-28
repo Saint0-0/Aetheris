@@ -313,6 +313,7 @@ local function bind(instance, property, themeKey, kind, opts)
 	local stateMap = nil
 	local initialStateName = nil
 	local initialKey = themeKey
+	local initialLiteral = nil
 	if type(themeKey) == "table" then
 		stateMap = themeKey
 		initialStateName = opts.state or next(stateMap)
@@ -323,9 +324,15 @@ local function bind(instance, property, themeKey, kind, opts)
 		if initialKey == nil then
 			error("[ThemeManager] Bind: state '" .. tostring(initialStateName) .. "' not in state map", 3)
 		end
+		-- A table entry is a live literal, e.g. { value = Color3 }; unwrap it so
+		-- the first apply paints the resting value without a theme lookup.
+		if type(initialKey) == "table" then
+			initialLiteral = initialKey.value
+			initialKey = nil
+		end
 		if ThemeManager.strict then
 			for stateName, k in pairs(stateMap) do
-				if not THEME_KEY_SET[k] then
+				if type(k) ~= "table" and not THEME_KEY_SET[k] then
 					error(
 						"[ThemeManager] Bind: unknown theme key '"
 							.. tostring(k)
@@ -365,6 +372,7 @@ local function bind(instance, property, themeKey, kind, opts)
 		instance = instance,
 		property = property,
 		themeKey = initialKey,
+		literal = initialLiteral,
 		stateMap = stateMap,
 		stateName = initialStateName,
 		kind = kind,

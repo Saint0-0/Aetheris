@@ -17,6 +17,20 @@ local PageAwareness = require("../Utils/PageAwareness")
 local UUID = require("../Utils/UUID")
 local Toggle = {}
 Toggle.__index = Toggle
+
+local function luminance(color)
+	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
+end
+
+-- The off state uses a high-contrast neutral with a hint of accent instead of
+-- the theme's secondary surface, which can disappear into dark cards.
+local function resolveOffColor(theme)
+	local surface = (theme and (theme.ComponentBackgroundColor or theme.WindowColor)) or Color3.fromRGB(24, 24, 27)
+	local accent = (theme and (theme.AccentColor or theme.PrimaryColor)) or Color3.fromRGB(96, 165, 250)
+	local neutral = if luminance(surface) < 0.4 then Color3.fromRGB(226, 230, 238) else Color3.fromRGB(52, 54, 62)
+	return neutral:Lerp(accent, 0.16)
+end
+
 function Toggle.new(parent, Settings, ShowNotification, theme)
 	theme = ThemeManager.GetTheme(theme)
 	Settings = Settings or {}
@@ -92,15 +106,22 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 	local onPos = UDim2.new(0, 41, 0.5, 0)
 	local confirmationPending = false
 
-	-- The state apply swaps thumb, track and stroke bindings between accents.
-	local FAST = { duration = 0.2 }
+	-- The state apply swaps thumb, track and stroke between the accent and a
+	-- contrast-aware off colour. The off literal is refreshed on theme changes.
+	local offSpec = { value = resolveOffColor(theme) }
+	local thumbColorBinding = ThemeManager.BindColor(thumb, "BackgroundColor3", {
+		On = "PrimaryColor",
+		Off = offSpec,
+	}, { state = state and "On" or "Off", duration = 0.2 })
+	local trackColorBinding = ThemeManager.BindColor(track, "BackgroundColor3", {
+		On = "PrimaryColor",
+		Off = offSpec,
+	}, { state = state and "On" or "Off", duration = 0.2 })
+	local strokeColorBinding = ThemeManager.BindColor(stroke, "Color", {
+		On = "PrimaryColor",
+		Off = offSpec,
+	}, { state = state and "On" or "Off", duration = 0.2 })
 	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	local thumbColorBinding =
-		ThemeManager.BindColor(thumb, "BackgroundColor3", state and "PrimaryColor" or "SecondaryColor", FAST)
-	local trackColorBinding =
-		ThemeManager.BindColor(track, "BackgroundColor3", state and "PrimaryColor" or "SecondaryColor", FAST)
-	local strokeColorBinding =
-		ThemeManager.BindColor(stroke, "Color", state and "PrimaryColor" or "SecondaryColor", FAST)
 
 	local function applyState(newState, animate, fireCallback)
 		if state == newState and fireCallback then
@@ -108,14 +129,14 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		end
 		state = newState
 		thumb:SetAttribute(UUID.Static("IsOn"), state)
-		local onKey = state and "PrimaryColor" or "SecondaryColor"
-		thumbColorBinding:SetKey(onKey)
-		trackColorBinding:SetKey(onKey)
-		strokeColorBinding:SetKey(onKey)
+		local stateKey = state and "On" or "Off"
+		thumbColorBinding:SetState(stateKey)
+		trackColorBinding:SetState(stateKey)
+		strokeColorBinding:SetState(stateKey)
 		local targetPos = state and onPos or offPos
-		local targetBgTransparency = state and 0 or 0.55
-		local targetStrokeTransparency = state and 0 or 0.25
-		local targetTrackTransparency = state and 0 or 0.7
+		local targetBgTransparency = state and 0 or 0.08
+		local targetStrokeTransparency = state and 0 or 0.12
+		local targetTrackTransparency = state and 0 or 0.58
 		local targetLabelTransparency = state and 0.1 or 0.45
 		-- The state apply changes the stroke, so keep the PageFade base in sync.
 		stroke:SetAttribute(UUID.Static("PageFadeBase"), targetStrokeTransparency)
@@ -208,7 +229,13 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 	applyState(default, false, false)
 
 	-- Re-stamp the resting state; a switch cancels the tweens mid-fade.
-	local unregisterTheme = ThemeManager.OnThemeApplied(function()
+	local unregisterTheme = ThemeManager.OnThemeApplied(function(newTheme)
+		theme = ThemeManager.GetTheme(newTheme)
+		self._theme = theme
+		self._themeResolved = theme
+		offSpec.value = resolveOffColor(theme)
+		thumb:SetAttribute(UUID.Static("ThemePrimary"), theme.PrimaryColor)
+		thumb:SetAttribute(UUID.Static("ThemeSecondary"), theme.SecondaryColor)
 		applyState(state, false, false)
 		-- Re-collapse so an off-page toggle does not pop back.
 		if dimmed then

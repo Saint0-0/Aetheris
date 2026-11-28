@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 
 local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
+local WallpaperManager = require("../Utils/WallpaperManager")
 local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
 local Constants = require("../Constants")
@@ -132,7 +133,7 @@ function Slider.new(parent, Settings, theme)
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	backImage.ImageTransparency = 0.5
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	backImage.Image = theme.Wallpaper or "rbxassetid://11094025229"
+	WallpaperManager.ApplyTo(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
 	backImage.Size = UDim2.fromScale(1, 1)
 	backImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -466,11 +467,6 @@ function Slider.new(parent, Settings, theme)
 	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
 	ThemeManager.BindColor(thumb, "BackgroundColor3", "AccentColor")
 	ThemeManager.BindColor(thumbStroke, "Color", "AccentColor")
-	ThemeManager.Bind(backImage, "Image", "Wallpaper", {
-		transform = function(v)
-			return v or "rbxassetid://11094025229"
-		end,
-	})
 	ThemeManager.Bind(backImage, "Visible", "WallpaperEnabled", {
 		transform = function(v)
 			return v ~= false
@@ -500,6 +496,7 @@ function Slider.new(parent, Settings, theme)
 			ApplyTheme = function(me, newTheme)
 				theme = ThemeManager.GetTheme(newTheme)
 				me._theme = theme
+				WallpaperManager.ApplyTo(backImage, theme, "Base")
 				holder.BackgroundTransparency = 0
 				visual.BackgroundTransparency = 0
 				resetBtn.ImageTransparency = 0

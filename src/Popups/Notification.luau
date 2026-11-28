@@ -12,8 +12,8 @@
 local Tween = require("../Utils/Tween")
 local UUID = require("../Utils/UUID")
 local ThemeManager = require("../Themes/ThemeManager")
+local WallpaperManager = require("../Utils/WallpaperManager")
 local Aurora = require("../Utils/Aurora")
-local FallbackImage = require("../Constants").FallbackImage
 local Icons = require("../Assets/Icons")
 local Sound = require("../Utils/Sound")
 local Constants = require("../Constants")
@@ -230,7 +230,7 @@ function Notification.new(container, Settings, theme)
 			BorderSizePixel = 0,
 			BackgroundTransparency = 1,
 			ImageTransparency = 0.5,
-			Image = Settings.BackgroundImage or theme.Wallpaper or FallbackImage,
+			Image = Settings.BackgroundImage,
 			ImageColor3 = Color3.fromRGB(255, 255, 255),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
@@ -238,6 +238,11 @@ function Notification.new(container, Settings, theme)
 			ZIndex = 0,
 			Parent = root,
 		})
+		-- An explicit Settings override wins; otherwise the theme art resolves
+		-- by name so native themes pick up their own wallpaper.
+		if Settings.BackgroundImage == nil then
+			WallpaperManager.ApplyTo(bg, theme, "Base")
+		end
 		local bgCorner = new("UICorner", { Parent = bg, CornerRadius = UDim.new(0, CARD_CORNER) })
 		table.insert(self._corners, bgCorner)
 		self._background = bg
@@ -627,7 +632,11 @@ function Notification:ApplyTheme(themeInput)
 
 	-- Wallpaper is an asset id, so it is restamped on every switch.
 	if self._background then
-		self._background.Image = self._backgroundOverride or theme.Wallpaper or FallbackImage
+		if self._backgroundOverride ~= nil then
+			self._background.Image = self._backgroundOverride
+		else
+			WallpaperManager.ApplyTo(self._background, theme, "Base")
+		end
 		self._background.Visible = (self._backgroundOverride ~= nil) or theme.WallpaperEnabled ~= false
 	end
 

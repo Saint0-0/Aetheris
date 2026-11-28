@@ -250,7 +250,8 @@ function Window.new(Settings)
 		image.BorderSizePixel = 0
 		image.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 		image.BackgroundTransparency = 1
-		image.Image = theme.Wallpaper or Constants.FallbackImage
+		-- Seed the theme's art immediately; the async registry resolves after.
+		WallpaperManager.ApplyTo(image, theme, "Base")
 		image.Size = UDim2.fromScale(1, 1)
 		image.ScaleType = Enum.ScaleType.Crop
 		image.Parent = parent
@@ -317,29 +318,14 @@ function Window.new(Settings)
 	-- Art follows the active theme; transparency comes from UI Settings.
 	local function refreshWallpapers(t)
 		t = t or {}
-		-- Native themes carry no Wallpaper field, so their name keys the local,
-		-- GitHub and built-in fallback registries. Custom themes may override
-		-- with a filename or explicit asset id.
-		local wallpaperKey = t.Wallpaper
-		if wallpaperKey == nil or wallpaperKey == "" then
-			wallpaperKey = t.Name
-		end
-		if wallpaperKey == nil or wallpaperKey == "" then
-			wallpaperKey = (self and self._themeName) or activeThemeName
-		end
-		local image = WallpaperManager.GetAsset(wallpaperKey, function(resolved)
-			if windowWallpaper then
-				windowWallpaper.Image = resolved
-			end
-			if contentWallpaper then
-				contentWallpaper.Image = resolved
-			end
-		end)
+		-- Native themes key their art by name; custom themes may override with
+		-- a filename or explicit asset id. ApplyTo scopes the async callback so
+		-- a slow download cannot overwrite a newer theme's art.
+		WallpaperManager.ApplyTo(windowWallpaper, t, "Base")
+		WallpaperManager.ApplyTo(contentWallpaper, t, "Base")
 		local trans = math.clamp(SettingsStore.Get("WallpaperTransparency") or 0.85, 0, 1)
-		windowWallpaper.Image = image
 		windowWallpaper.ImageTransparency = trans
 		windowWallpaper.Visible = windowWallpaperOn and t.WallpaperEnabled ~= false
-		contentWallpaper.Image = image
 		contentWallpaper.ImageTransparency = trans
 		contentWallpaper.Visible = contentWallpaperOn and t.WallpaperEnabled ~= false
 	end
@@ -1908,7 +1894,8 @@ function Window.new(Settings)
 		btn.BackgroundTransparency = isActive and 0.1 or 1
 		local back = btn:FindFirstChild(UUID.Static("BackImage"))
 		if back then
-			back.Image = (tab.BackImage and tab.BackImage.Image) or "rbxassetid://11094025229"
+			-- Resolve from the incoming theme, not the tab's possibly stale art.
+			WallpaperManager.ApplyTo(back, t, "Base")
 			back.ImageTransparency = isActive and 0 or 1
 			-- Restart the spin only when the active state changes.
 			local wasActive = btn:GetAttribute(UUID.Static("PillActive")) == true
@@ -1960,7 +1947,7 @@ function Window.new(Settings)
 		back.Name = UUID.Static("BackImage")
 		back.BorderSizePixel = 0
 		back.BackgroundTransparency = 1
-		back.Image = (tab.BackImage and tab.BackImage.Image) or "rbxassetid://11094025229"
+		WallpaperManager.ApplyTo(back, t, "Base")
 		-- Backdrop and spin only on the active tab.
 		back.ImageTransparency = isActive and 0 or 1
 		back.Size = UDim2.fromScale(1, 1)

@@ -111,13 +111,7 @@ function TabGroup:Tab(Settings)
 	BackImage.ImageTransparency = 1
 	BackImage.AnchorPoint = Vector2.new(0.5, 0.5)
 	-- Native themes key their art by name; custom themes may set an explicit id.
-	local wallpaperKey = theme.Wallpaper or theme.Name or "Base"
-	BackImage:SetAttribute(UUID.Static("WallpaperKey"), wallpaperKey)
-	BackImage.Image = WallpaperManager.GetAsset(wallpaperKey, function(resolved)
-		if BackImage.Parent and BackImage:GetAttribute(UUID.Static("WallpaperKey")) == wallpaperKey then
-			BackImage.Image = resolved
-		end
-	end)
+	WallpaperManager.ApplyTo(BackImage, theme, "Base")
 	BackImage.Size = UDim2.fromScale(1, 1)
 	BackImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	BackImage.BackgroundTransparency = 1
@@ -538,13 +532,7 @@ function TabGroup:ApplyTheme(newTheme)
 			t._iconTransHandle:SetState((t == self.ActiveTab) and "Active" or "Inactive")
 		end
 		-- Wallpaper image and visibility are not color bindings, so they stay here.
-		local wallpaperKey = theme.Wallpaper or theme.Name or "Base"
-		t.BackImage:SetAttribute(UUID.Static("WallpaperKey"), wallpaperKey)
-		t.BackImage.Image = WallpaperManager.GetAsset(wallpaperKey, function(resolved)
-			if t.BackImage.Parent and t.BackImage:GetAttribute(UUID.Static("WallpaperKey")) == wallpaperKey then
-				t.BackImage.Image = resolved
-			end
-		end)
+		WallpaperManager.ApplyTo(t.BackImage, theme, "Base")
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end
 	for _, child in ipairs(self.Window.TabList:GetChildren()) do

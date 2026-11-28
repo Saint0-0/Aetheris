@@ -9,6 +9,7 @@
 --# selene: allow(undefined_variable, incorrect_standard_library_use)
 
 local Constants = require("../Constants")
+local UUID = require("./UUID")
 
 local WallpaperManager = {}
 
@@ -29,6 +30,7 @@ local FALLBACK_WALLPAPERS = {
 	Onyx = "rbxassetid://108134687422467",
 	Graphite = "rbxassetid://98569091830887",
 	Sable = "rbxassetid://88171125327716",
+	Verdant = "rbxassetid://116321051235221",
 	Abyss = "rbxassetid://108134687422467",
 	Riptide = "rbxassetid://135568871834704",
 	Lazuli = "rbxassetid://98569091830887",
@@ -377,6 +379,42 @@ function WallpaperManager.GetAsset(wallpaperInput, callback)
 	end
 
 	return assetFor(str, callback)
+end
+
+local WALLPAPER_KEY_ATTR = UUID.Static("WallpaperKey")
+
+-- Native themes carry no Wallpaper field, so their name keys the local, GitHub
+-- and built-in registries. Custom themes may override with a file or asset id.
+function WallpaperManager.KeyFor(theme, fallback)
+	if type(theme) == "string" then
+		return theme
+	end
+	if type(theme) == "table" then
+		local explicit = theme.Wallpaper
+		if (type(explicit) == "string" and explicit ~= "") or type(explicit) == "number" then
+			return explicit
+		end
+		if type(theme.Name) == "string" and theme.Name ~= "" then
+			return theme.Name
+		end
+	end
+	return fallback or "Base"
+end
+
+-- Assigns a theme wallpaper and scopes the async resolution to the newest key,
+-- so a slow download cannot overwrite the art of a newer theme.
+function WallpaperManager.ApplyTo(image, theme, fallback)
+	if not image then
+		return nil
+	end
+	local key = WallpaperManager.KeyFor(theme, fallback)
+	image:SetAttribute(WALLPAPER_KEY_ATTR, key)
+	image.Image = WallpaperManager.GetAsset(key, function(resolved)
+		if image.Parent and image:GetAttribute(WALLPAPER_KEY_ATTR) == key then
+			image.Image = resolved
+		end
+	end)
+	return key
 end
 
 return WallpaperManager

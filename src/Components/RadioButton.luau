@@ -9,11 +9,10 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
-local Constants = require("../Constants")
+local WallpaperManager = require("../Utils/WallpaperManager")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local UUID = require("../Utils/UUID")
-local FallbackImage = Constants.FallbackImage
 local RadioButton = {}
 RadioButton.__index = RadioButton
 function RadioButton.new(parent, group, Settings, theme)
@@ -73,8 +72,7 @@ function RadioButton.new(parent, group, Settings, theme)
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	backImage.ImageTransparency = 1
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	local imageId = (theme and theme.Wallpaper) or FallbackImage
-	backImage.Image = imageId
+	WallpaperManager.ApplyTo(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
 	backImage.Size = UDim2.fromScale(1, 1)
 	backImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -288,7 +286,7 @@ function RadioButton.new(parent, group, Settings, theme)
 					me._strokeHandle:SetState(me.IsSelected and "Selected" or "Unselected")
 				end
 				holderStroke:SetAttribute(UUID.Static("PageFadeBase"), holderStroke.Transparency)
-				backImage.Image = theme.Wallpaper or FallbackImage
+				WallpaperManager.ApplyTo(backImage, theme, "Base")
 				backImage.Visible = not (theme.WallpaperEnabled == false)
 				-- Re-apply state directly; ApplyTheme cancels in-flight tweens.
 				if me.IsSelected then

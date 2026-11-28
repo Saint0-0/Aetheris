@@ -218,11 +218,14 @@ function Popover.new(parent, Settings, cleanupCallback)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = (theme and theme.StrokeColor) or FALLBACK_NEUTRAL
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.9
+	-- GroupTransparency does not cover UIStroke, so the rim gets its own fade
+	-- instead of popping out from under the card.
+	stroke.Transparency = 1
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = popup
+	self._stroke = stroke
+	self._strokeBase = (theme and theme.StrokeTransparency) or 0.9
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = windowScale
@@ -403,6 +406,11 @@ function Popover.new(parent, Settings, cleanupCallback)
 		-- Explicit item backgrounds are bound; only the shell-derived values
 		-- need a restamp here.
 		popup.BackgroundColor3 = (t and t.PopupBackgroundColor) or popup.BackgroundColor3
+		-- Keep the open rim at the new resting transparency without snapping.
+		self._strokeBase = (t and t.StrokeTransparency) or self._strokeBase
+		if self.IsOpen and not self._closed and self._stroke then
+			Tween.Play(self._stroke, "Fast", { Transparency = self._strokeBase })
+		end
 	end
 	ThemeManager.OnThemeApplied(applyTheme, popup)
 
@@ -523,6 +531,10 @@ function Popover:Open()
 	end
 	Tween.Play(self.Popup, "Fast", { GroupTransparency = 0 })
 	Tween.Play(self._shadow, "Fast", { Transparency = 0.55 })
+	if self._stroke then
+		self._stroke.Transparency = 1
+		Tween.Play(self._stroke, "Fast", { Transparency = self._strokeBase })
+	end
 	return self
 end
 
@@ -558,6 +570,9 @@ function Popover:Close()
 	if self.Popup then
 		Tween.Play(self.Popup, "Fast", { GroupTransparency = 1 })
 		Tween.Play(self._shadow, "Fast", { Transparency = 1 })
+		if self._stroke then
+			Tween.Play(self._stroke, "Fast", { Transparency = 1 })
+		end
 		self._destroyTimer = task.delay(0.2, function()
 			self._destroyTimer = nil
 			self:Destroy()

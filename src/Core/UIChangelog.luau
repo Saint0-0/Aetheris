@@ -14,20 +14,20 @@ UIChangelog.Version = "1.9.0"
 
 UIChangelog.Entries = {
 	{
-		Title = "Thirty-five-theme overhaul",
-		Description = "The native roster is rebuilt around nine neutrals, twelve vibrant darks, five warm darks, four transparency studies and five lights. Basalt is the new default, every theme has a fresh name and description, and the gallery follows the new groups. Onyx and Graphite add proper near-black variations, Umbra a violet noir, Cinder a smoked amber and Sable a black champagne.",
+		Title = "Thirty-six-theme overhaul",
+		Description = "The native roster is rebuilt around ten neutrals, twelve vibrant darks, five warm darks, four transparency studies and five lights. Basalt is the new default, every theme has a fresh name and description, and the gallery follows the new groups. Onyx and Graphite add proper near-black variations, Umbra a violet noir, Cinder a smoked amber, Sable a black champagne and Verdant an emerald noir.",
 		Icon = "palette",
 		Tint = "purple",
 	},
 	{
 		Title = "Silk-ribbon wallpapers",
-		Description = "Every theme ships a 2560x1440 silk wallpaper: a dark tinted ground, broad translucent ribbons, bright rim light and film grain. Names resolve local files and GitHub JPGs first, then a matching Studio fallback asset.",
+		Description = "Every theme ships a 3840x2160 silk wallpaper: a deep tinted ground, broad translucent ribbons, soft rim light and a smooth dithered gradient with no film grain. Names resolve local files and GitHub JPGs first, then a matching Studio fallback asset.",
 		Icon = "wallpaper",
 		Tint = "teal",
 	},
 	{
 		Title = "Tinted surfaces and visible toggles",
-		Description = "Component cards blend each theme's surface toward its accent instead of washing white, so dark themes keep their colour. Toggle-off now uses SecondaryColor with a visible track, thumb and stroke instead of disappearing into the card.",
+		Description = "Component cards blend each theme's surface toward its accent instead of washing white, so dark themes keep their colour. Toggle-off now uses a contrast-aware neutral mixed with the accent, so the thumb, track and stroke stay visible on every surface. Popover rims now fade with the card instead of popping out on close.",
 		Icon = "sliders-horizontal",
 		Tint = "blue",
 	},

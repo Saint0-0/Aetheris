@@ -1,10 +1,10 @@
 # Themes
 
-Aetheris ships with 35 hand-tuned themes. Every component follows the active one automatically — you never theme a component by hand.
+Aetheris ships with 36 hand-tuned themes. Every component follows the active one automatically — you never theme a component by hand.
 
 ## The roster
 
-**Neutrals:** Basalt, Pewter, Tungsten, Flint, Obsidian, Marl, Onyx, Graphite, Sable.
+**Neutrals:** Basalt, Pewter, Tungsten, Flint, Obsidian, Marl, Onyx, Graphite, Sable, Verdant.
 
 **Vibrant darks:** Abyss, Riptide, Lazuli, Murex, Dahlia, Carmine, Kiln, Saffron, Malachite, Lagoon, Chartreuse, Umbra.
 

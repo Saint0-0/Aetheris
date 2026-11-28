@@ -9,7 +9,7 @@
 
 local Tween = require("../../Utils/Tween")
 local Section = require("../Section")
-local FallbackImage = require("../../Constants").FallbackImage
+local WallpaperManager = require("../../Utils/WallpaperManager")
 local ThemeManager = require("../../Themes/ThemeManager")
 local PageFade = require("../../Utils/PageFade")
 local PageAwareness = require("../../Utils/PageAwareness")
@@ -244,7 +244,8 @@ function SettingsTabGroup:Tab(Settings)
 	BackImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	BackImage.ImageTransparency = 1
 	BackImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	BackImage.Image = theme.Wallpaper or FallbackImage
+	-- Native themes key their art by name, so resolve it through the manager.
+	WallpaperManager.ApplyTo(BackImage, theme, "Base")
 	BackImage.Size = UDim2.fromScale(1, 1)
 	BackImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	BackImage.BackgroundTransparency = 1
@@ -551,7 +552,7 @@ function SettingsTabGroup:ApplyTheme(newTheme)
 			t._iconTransHandle:SetState(state)
 		end
 		-- Wallpaper image and visibility stay imperative.
-		t.BackImage.Image = theme.Wallpaper or FallbackImage
+		WallpaperManager.ApplyTo(t.BackImage, theme, "Base")
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end
 end

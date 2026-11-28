@@ -817,6 +817,30 @@ ThemeDefinitions.Sable = makeTheme({
 	sectionOpacity = 0.8,
 })
 
+-- A near-black neutral with an emerald signal, tuned against Rayfield Gen 2's
+-- default palette.
+ThemeDefinitions.Verdant = makeTheme({
+	window = { 10, 10, 10 },
+	sidebar = { 17, 17, 17 },
+	content = { 12, 12, 12 },
+	input = { 30, 30, 30 },
+	popup = { 20, 20, 20 },
+	primary = { 23, 153, 110 },
+	secondary = { 38, 54, 47 },
+	accent = { 32, 201, 144 },
+	text = { 255, 255, 255 },
+	muted = { 178, 178, 178 },
+	neutral = { 38, 38, 38 },
+	activeTab = { 48, 48, 48 },
+	stroke = { 35, 35, 35 },
+	strokeTransparency = 0.78,
+	windowTransparency = 0.08,
+	sidebarTransparency = 0.55,
+	contentTransparency = 0.02,
+	sectionOpacity = 0.88,
+	popupTransparency = 0.02,
+})
+
 -- Each chrome is lifted toward its own accent while staying text-neutral.
 local DARK_SURFACE_TINT = {
 	Window = 0.045,
