@@ -44,6 +44,25 @@ function Configs.Build(window, tab)
 			manager:SetAutoSave(state)
 		end,
 	})
+	activeSection:Toggle({
+		Name = "Auto-Load Config",
+		NoSave = true,
+		Default = manager:GetAutoLoad(),
+		Callback = function(state)
+			manager:SetAutoLoad(state)
+			-- Enabling follows the config shown in the library dropdown.
+			if state and selectedName then
+				manager:Select(selectedName)
+			end
+		end,
+	})
+	activeSection:Label({
+		Text = "Auto-Load restores the config selected below for this game and window on the next launch.",
+		ShowContainer = false,
+		ShowStroke = false,
+		TextSize = 12,
+		Padding = { Top = 0, Bottom = 2, Left = 0, Right = 0 },
+	})
 	local nameInput = activeSection:TextInput({
 		Name = "Config Name",
 		Placeholder = "Name (blank uses the loaded config)",
@@ -85,6 +104,9 @@ function Configs.Build(window, tab)
 		NoSave = true,
 		Callback = function(selected)
 			local pick = selected[1]
+			if pick and pick.value then
+				manager:Select(pick.value)
+			end
 			refreshEditor(pick and pick.value or nil)
 		end,
 	})
@@ -181,6 +203,7 @@ function Configs.Build(window, tab)
 			if ok then
 				window:Toast({ Title = "Config saved", Description = info, Duration = 3 })
 				selectedName = info
+				manager:Select(info)
 				refreshAll()
 			else
 				window:Error({ Title = "Save failed", Description = info or "Unknown error", Duration = 4 })
@@ -239,18 +262,28 @@ function Configs.Build(window, tab)
 			table.insert(items, { name = configName, value = configName })
 		end
 		configDropdown:SetValues(items, false)
-		-- Keep the selection if it still exists, else take the first.
-		if selectedName and table.find(names, selectedName) then
+		-- Keep the selection if it still exists, else prefer the active config,
+		-- then the first file.
+		if not (selectedName and table.find(names, selectedName)) then
+			local active = manager.Active
+			selectedName = (active and table.find(names, active)) and active or names[1]
+		end
+		if selectedName then
 			configDropdown:SetValue(selectedName, true)
-		else
-			selectedName = names[1]
-			if selectedName then
-				configDropdown:SetValue(selectedName, true)
-			end
 		end
 		local active = manager.Active
 		activeLabel:SetName(active and ("Loaded: " .. active) or "No config loaded")
 	end
+
+	-- Auto-load runs after the initial UI build; refresh once it has applied
+	-- the saved file so the dropdown and editor show the restored config.
+	manager:OnAutoLoad(function()
+		if window._destroyed then
+			return
+		end
+		selectedName = manager.Active
+		refreshAll()
+	end)
 
 	-- Deferred so it runs after Window.new's current thread.
 	task.defer(refreshAll)

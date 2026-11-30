@@ -443,7 +443,9 @@ function Popover.new(parent, Settings, cleanupCallback)
 		local mainFrame = self._window.MainFrame
 		if mainFrame then
 			self._windowVisibleConn = mainFrame:GetPropertyChangedSignal("Visible"):Connect(function()
-				if not mainFrame.Visible and not self._closed then
+				-- Minimizing hides the shell but not this layer; a popover opened
+				-- while minimized must survive the shell's visibility flip.
+				if not mainFrame.Visible and not self._closed and not self._window._minimized then
 					self:Hide()
 				end
 			end)
@@ -467,10 +469,6 @@ end
 
 function Popover:_place()
 	if self._closed or not self.Popup then
-		return
-	end
-	if self._window and self._window._minimized then
-		self:Hide()
 		return
 	end
 	local anchor, ok = resolveAnchor(self)

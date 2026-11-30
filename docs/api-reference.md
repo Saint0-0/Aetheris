@@ -15,7 +15,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `Aetheris:CreateWindow(Settings)` | function | Build a window, the entry point for everything else. Returns nil plus a reason when a key system is closed before a key is accepted. |
 | `Aetheris.Icons` | table | Lucide icon set, name to `rbxassetid://`. |
 | `Aetheris.Window` | table | The Window module itself, for advanced use such as reading `Window.DragStyle`. |
-| `Aetheris.ThemeManager` | table | Theme lookup and bindings: `GetTheme`, `ApplyTheme`, `Bind`, `BindColor`, `BindTransparency`, `Unbind`. |
+| `Aetheris.ThemeManager` | table | Theme lookup and bindings: `GetTheme`, `ApplyTheme`, `Bind`, `BindColor`, `BindTransparency`, `Unbind`. `GetDebugStats` reports the binding array length, live count, dropped count and compaction threshold for benchmarks. |
 | `Aetheris.ThemeDefinitions` | table | The named theme tables, one entry per theme. |
 | `Aetheris.SetAuroraTexture(id)` | function | Point the aurora glow at an uploaded texture. Pass nil to go back to the built in glow. |
 

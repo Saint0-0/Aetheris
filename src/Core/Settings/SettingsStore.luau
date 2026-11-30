@@ -34,6 +34,7 @@ local function ensureFolder(path)
 end
 
 local migratedFromLegacy = false -- Set by Load; SaveNow deletes the legacy file.
+local loaded = false
 
 SettingsStore.Defaults = {
 	Theme = nil, -- nil uses CreateWindow's value.
@@ -48,6 +49,8 @@ SettingsStore.Defaults = {
 	Font = nil, -- nil uses the built-in font.
 	MaskDisplayName = false,
 	AutoSaveConfigs = false,
+	AutoLoadConfig = false, -- Load the remembered config after the UI builds.
+	ConfigSelection = {}, -- Per game/window config name chosen for auto-load.
 	Locale = "en", -- Active UI locale id.
 	WindowWallpaperEnabled = false, -- Shell wallpaper behind translucent fills.
 	ContentWallpaperEnabled = false, -- Wallpaper over the content fill.
@@ -57,16 +60,21 @@ SettingsStore.Defaults = {
 
 SettingsStore.Data = {}
 for k, v in pairs(SettingsStore.Defaults) do
-	SettingsStore.Data[k] = v
+	-- Table defaults (ConfigSelection) must not be shared: runtime writes would
+	-- otherwise mutate the defaults as well.
+	SettingsStore.Data[k] = if type(v) == "table" then table.clone(v) else v
 end
 
 -- Nil defaults cannot round-trip through JSON, so Load keeps them explicitly.
 SettingsStore.NilDefaultKeys = { "Theme", "MinimizeKey", "Font", "ChangelogVersion", "UIChangeLogVersion" }
 
 function SettingsStore.Load()
-	if not hasFileAPI then
+	-- Several entry points load during one boot; only the first read touches
+	-- disk so a just-changed value is not clobbered by a second pass.
+	if loaded or not hasFileAPI then
 		return SettingsStore.Data
 	end
+	loaded = true
 	local ok, content = pcall(function()
 		if isfile and not isfile(FILE_NAME) then
 			return nil

@@ -1958,6 +1958,372 @@ local function runBenchmark()
 	benchRunning = false
 end
 
+-- Memory test: repeated bind/unbind and popup churn should leave no retained
+-- Luau objects. ThemeManager.GetDebugStats gives an exact binding-array check;
+-- gcinfo() reports the Luau heap only and Roblox scripts cannot force a
+-- collection (only collectgarbage("count") is allowed), so Studio settles for
+-- the incremental collector and reports heap as informational. Executors that
+-- allow collectgarbage("collect") get exact heap PASS/FAIL too.
+local MEMORY_TOLERANCE_KB = 256
+local MEMORY_TOLERANCE_INSTANCES = 8
+local CAN_FORCE_GC = pcall(collectgarbage, "collect")
+
+local function collectHeapKb()
+	if CAN_FORCE_GC then
+		collectgarbage("collect")
+		collectgarbage("collect")
+		return gcinfo()
+	end
+	-- Give the incremental collector a quiet window and keep the lowest
+	-- reading, so a transient allocation cannot inflate the result.
+	local best = gcinfo()
+	local last = best
+	local stable = 0
+	for _ = 1, 10 do
+		task.wait(0.2)
+		local current = gcinfo()
+		if current < best then
+			best = current
+		end
+		if math.abs(current - last) <= 8 then
+			stable += 1
+			if stable >= 5 then
+				break
+			end
+		else
+			stable = 0
+		end
+		last = current
+	end
+	return best
+end
+
+local function uiInstanceCount()
+	return #window.Base:GetDescendants()
+end
+
+local function runMemoryTest()
+	if benchRunning then
+		return
+	end
+	benchRunning = true
+	benchConsole:Clear()
+	benchReport("Memory test: binding counter, gcinfo heap, live Instances")
+	task.wait(0.2)
+
+	-- Older installed builds may not export the theme internals.
+	local themeManager = Aetheris.ThemeManager
+	if not themeManager or not themeManager.GetDebugStats then
+		benchReport("Memory test SKIP | this Aetheris build does not expose ThemeManager.GetDebugStats")
+		benchRunning = false
+		return
+	end
+	local themeDefinitions = Aetheris.ThemeDefinitions or {}
+	local originalTheme = window._themeName or "Alabaster"
+	local holder
+
+	local ok, err = pcall(function()
+		local baselineInstances = uiInstanceCount()
+
+		-- Targets live under the window so Destroying cleanup and theme scoping
+		-- run exactly as they do for real components.
+		holder = Instance.new("Frame")
+		holder.Name = "BenchmarkMemoryTargets"
+		holder.Visible = false
+		holder.Size = UDim2.fromOffset(0, 0)
+		holder.Parent = window.Base
+
+		local targets = {}
+		for index = 1, 48 do
+			local target = Instance.new("Frame")
+			target.Name = "BindTarget" .. index
+			target.Parent = holder
+			targets[index] = target
+		end
+
+		-- Warm the bind path so one-time caches are not counted as growth.
+		for _, target in ipairs(targets) do
+			themeManager.BindColor(target, "BackgroundColor3", "AccentColor")
+			themeManager.Unbind(target, "BackgroundColor3")
+		end
+		task.wait(0.1)
+
+		local baselineStats = themeManager.GetDebugStats()
+		local baselineKb = collectHeapKb()
+
+		-- The bind/unbind churn is the path the binding compaction fixes.
+		local cycles = 64
+		for _ = 1, cycles do
+			for _, target in ipairs(targets) do
+				themeManager.BindColor(target, "BackgroundColor3", "AccentColor")
+				themeManager.Unbind(target, "BackgroundColor3")
+			end
+		end
+		task.wait(0.1)
+		local bindStats = themeManager.GetDebugStats()
+		local bindingGrowth = bindStats.Bindings - baselineStats.Bindings
+		local bindingLimit = bindStats.Threshold + 128
+		local bindingsOk = bindingGrowth <= bindingLimit
+		local bindKb = collectHeapKb() - baselineKb
+
+		-- Destroying must also drop the binding index entries.
+		for _, target in ipairs(targets) do
+			target:Destroy()
+		end
+		holder:Destroy()
+		task.wait(0.2)
+		local destroyStats = themeManager.GetDebugStats()
+		local destroyKb = collectHeapKb() - baselineKb
+		local destroyInstances = uiInstanceCount() - baselineInstances
+
+		-- Theme churn touches every binding in the window and runs the
+		-- ApplyTheme compaction pass as well.
+		local themeNames = { "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Alabaster" }
+		local themes = {}
+		for _, name in ipairs(themeNames) do
+			if themeDefinitions[name] ~= nil then
+				themes[#themes + 1] = name
+			end
+		end
+		local themeKb = 0
+		local themeGrowth = 0
+		if #themes > 0 then
+			local themeStatsBefore = themeManager.GetDebugStats()
+			local themeBaseline = collectHeapKb()
+			for index = 1, 24 do
+				window:SetTheme(themes[(index - 1) % #themes + 1])
+			end
+			window:SetTheme(originalTheme)
+			task.wait(1)
+			themeGrowth = themeManager.GetDebugStats().Bindings - themeStatsBefore.Bindings
+			themeKb = collectHeapKb() - themeBaseline
+		end
+
+		-- The first open builds the DataTable's pooled row set and its bindings;
+		-- those stay cached by design. Warm the pool once so the baseline below
+		-- measures open/close churn instead of that one-time allocation.
+		benchTable:Open()
+		task.wait(0.2)
+		benchTable:Close()
+		task.wait(0.3)
+
+		-- The popup and its pooled rows must survive repeated open/close cycles
+		-- without leaving anything behind.
+		local popupStatsBefore = themeManager.GetDebugStats()
+		local popupBaseline = collectHeapKb()
+		local popupBaselineInstances = uiInstanceCount()
+		for _ = 1, 10 do
+			benchTable:Open()
+			task.wait(0.05)
+			benchTable:Close()
+			task.wait(0.12)
+		end
+		task.wait(0.4)
+		local popupGrowth = themeManager.GetDebugStats().Bindings - popupStatsBefore.Bindings
+		local popupKb = collectHeapKb() - popupBaseline
+		local popupInstances = uiInstanceCount() - popupBaselineInstances
+
+		local heapNote = if CAN_FORCE_GC then "" else " (GC not forced)"
+		local function counterVerdict(ok)
+			return if ok then "PASS | " else "FAIL | "
+		end
+		local function combinedVerdict(kb, instances, growth)
+			local okHeap = (not CAN_FORCE_GC) or kb <= MEMORY_TOLERANCE_KB
+			local okInstances = math.abs(instances) <= MEMORY_TOLERANCE_INSTANCES
+			local okBindings = growth == nil or growth <= bindingLimit
+			return if okHeap and okInstances and okBindings then "PASS | " else "FAIL | "
+		end
+
+		benchReport(
+			string.format(
+				"Baseline           %d bindings | %.0f KB Lua heap | %d window instances",
+				baselineStats.Bindings,
+				baselineKb,
+				baselineInstances
+			)
+		)
+		benchReport(
+			string.format(
+				"Bind/unbind x%d  %sbindings %+d (live %+d, limit %d) | %+d KB%s",
+				cycles * #targets,
+				counterVerdict(bindingsOk),
+				bindingGrowth,
+				bindStats.Live - baselineStats.Live,
+				bindingLimit,
+				bindKb,
+				heapNote
+			)
+		)
+		benchReport(
+			string.format(
+				"Destroy targets    %sbindings %+d | %+d KB | %+d instances",
+				combinedVerdict(destroyKb, destroyInstances),
+				destroyStats.Bindings - baselineStats.Bindings,
+				destroyKb,
+				destroyInstances
+			)
+		)
+		if #themes > 0 then
+			benchReport(
+				string.format(
+					"Theme churn x24    %sbindings %+d (limit %d) | %+d KB%s",
+					counterVerdict(themeGrowth <= bindingLimit),
+					themeGrowth,
+					bindingLimit,
+					themeKb,
+					heapNote
+				)
+			)
+		end
+		benchReport(
+			string.format(
+				"Popup churn x10    %sbindings %+d (limit %d) | %+d KB | %+d instances",
+				combinedVerdict(popupKb, popupInstances, popupGrowth),
+				popupGrowth,
+				bindingLimit,
+				popupKb,
+				popupInstances
+			)
+		)
+		benchReport(
+			string.format(
+				"Limits: bindings threshold+128, %d KB, %d instances; forced GC: %s. gcinfo sees Luau memory only.",
+				MEMORY_TOLERANCE_KB,
+				MEMORY_TOLERANCE_INSTANCES,
+				if CAN_FORCE_GC then "yes" else "no (Studio)"
+			)
+		)
+	end)
+
+	-- Clean up even if a phase errored, and never leave the benchmark locked.
+	if holder then
+		holder:Destroy()
+	end
+	if not ok then
+		pcall(function()
+			benchTable:Close()
+		end)
+		pcall(function()
+			window:SetTheme(originalTheme)
+		end)
+	end
+	benchRunning = false
+	if not ok then
+		pcall(benchReport, "Memory test FAILED | " .. tostring(err))
+	end
+end
+
+-- Page switch test: rapid switching used to leave a fully faded layer Visible
+-- when the next switch superseded the incoming tween. After the fade settles,
+-- exactly the active tab's layer may be visible.
+local function runPageSwitchTest()
+	if benchRunning then
+		return
+	end
+	benchRunning = true
+	benchConsole:Clear()
+	benchReport("Page switch test: rapid switches plus a theme change mid-fade")
+	task.wait(0.2)
+
+	local group = window.TabGroup
+	local tabs = group and group.Tabs or {}
+	if #tabs < 2 then
+		benchReport("Page switch test SKIP | fewer than two tabs")
+		benchRunning = false
+		return
+	end
+
+	local original = group.ActiveTab
+	local originalTheme = window._themeName or "Alabaster"
+
+	local function visibleLayers()
+		local names = {}
+		for _, tab in ipairs(tabs) do
+			if tab.FadeLayer and tab.FadeLayer.Visible then
+				names[#names + 1] = tab.Name
+			end
+		end
+		return names
+	end
+
+	local ok, err = pcall(function()
+		-- Faster than the 0.2s fade, so each switch supersedes the last one.
+		for _ = 1, 3 do
+			for _, tab in ipairs(tabs) do
+				group:SetActiveTab(tab)
+				task.wait(0.03)
+			end
+		end
+
+		-- A theme switch during the settling fade must not resurrect a layer.
+		local themes = Aetheris.ThemeDefinitions or {}
+		for _, name in ipairs({ "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Alabaster" }) do
+			if name ~= originalTheme and themes[name] then
+				window:SetTheme(name)
+				break
+			end
+		end
+		task.wait(0.7)
+
+		local visible = visibleLayers()
+		local active = group.ActiveTab
+		local pass = #visible == 1 and visible[1] == active.Name
+		benchReport(
+			string.format(
+				"Rapid switch x%d  %s | visible: %s | active: %s",
+				#tabs * 3,
+				pass and "PASS" or "FAIL",
+				#visible == 0 and "none" or table.concat(visible, ", "),
+				active.Name
+			)
+		)
+	end)
+
+	-- Always return to the page the user was on.
+	if original then
+		group:SetActiveTab(original)
+	end
+	window:SetTheme(originalTheme)
+	task.wait(0.5)
+
+	if ok then
+		local visible = visibleLayers()
+		local expected = original and original.Name or "none"
+		local pass = original ~= nil and #visible == 1 and visible[1] == expected
+		benchReport(
+			string.format(
+				"Settled state       %s | visible: %s | active: %s",
+				pass and "PASS" or "FAIL",
+				#visible == 0 and "none" or table.concat(visible, ", "),
+				expected
+			)
+		)
+	else
+		benchReport("Page switch test FAILED | " .. tostring(err))
+	end
+	benchRunning = false
+end
+
+benchResults:Paragraph({
+	Title = "Memory test",
+	Description = "Uses ThemeManager.GetDebugStats to assert the binding array stays bounded (exact in Studio), and reports live window instances plus Luau heap (gcinfo). Studio cannot force a GC, so heap there is informational. Targets the bind/unbind and popup paths; GPU and C++ Instance memory are out of scope.",
+})
+
+benchResults:Button({
+	Name = "Run memory test",
+	Callback = runMemoryTest,
+})
+
+benchResults:Paragraph({
+	Title = "Page switch test",
+	Description = "Switches every tab three times faster than the 0.2s fade, changes theme mid-transition, then asserts exactly the active tab's fade layer is Visible. Restores the page and theme it started on.",
+})
+
+benchResults:Button({
+	Name = "Run page switch test",
+	Callback = runPageSwitchTest,
+})
+
 benchControls:Paragraph({
 	Title = "Measured, not guessed",
 	Description = "The benchmark opens the 200-row table, scrolls it, sweeps the incremental row methods, replaces the full row set, types and swaps filters, cycles sort keys, re-themes rapidly and churns the popup, then reports row-frame creation deltas from GetDebugStats.",

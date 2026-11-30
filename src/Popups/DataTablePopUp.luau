@@ -557,7 +557,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	body.AutomaticCanvasSize = Enum.AutomaticSize.None
 	body.ScrollingDirection = Enum.ScrollingDirection.XY
 	-- Thin library scrollbar: hidden at rest, revealed while scrolling.
-	body.ScrollBarThickness = 2
+	body.ScrollBarThickness = 1
 	body.ScrollBarImageTransparency = 1
 	body.ScrollBarImageColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(150, 150, 150)
 	body.Position = UDim2.fromOffset(SIDE_PAD, BODY_TOP)

@@ -858,6 +858,72 @@ ThemeDefinitions.Verdant = makeTheme({
 	popupTransparency = 0.02,
 })
 
+-- Cross-hue darks: a cool petrol ground under a sunset coral, and a nightshade
+-- aubergine ground under an acid lime. Both pair two hues no other theme mixes.
+ThemeDefinitions.Solstice = makeTheme({
+	window = { 4, 21, 28 },
+	sidebar = { 7, 30, 39 },
+	content = { 5, 23, 31 },
+	input = { 14, 44, 54 },
+	popup = { 7, 27, 35 },
+	primary = { 232, 94, 62 },
+	secondary = { 100, 44, 40 },
+	accent = { 255, 136, 96 },
+	text = { 246, 241, 234 },
+	muted = { 152, 174, 174 },
+	control = { 255, 231, 218 },
+	contrast = { 64, 196, 206 },
+	windowTransparency = 0.16,
+	sidebarTransparency = 0.7,
+	contentTransparency = 0.06,
+	sectionOpacity = 0.8,
+})
+
+ThemeDefinitions.Belladonna = makeTheme({
+	window = { 16, 8, 27 },
+	sidebar = { 24, 13, 39 },
+	content = { 18, 9, 30 },
+	input = { 34, 19, 52 },
+	popup = { 20, 11, 33 },
+	primary = { 130, 198, 58 },
+	secondary = { 52, 78, 34 },
+	accent = { 190, 244, 92 },
+	text = { 244, 247, 233 },
+	muted = { 164, 176, 154 },
+	control = { 238, 248, 222 },
+	contrast = { 226, 96, 208 },
+	windowTransparency = 0.16,
+	sidebarTransparency = 0.7,
+	contentTransparency = 0.06,
+	sectionOpacity = 0.8,
+})
+
+-- Fluent x Material: WinUI Mica neutrals under Material 3 tonal lavender,
+-- with a Material teal second hue. The explicit active tab keeps dark text
+-- readable before the wallpaper resolves.
+ThemeDefinitions.Mica = makeTheme({
+	window = { 242, 242, 245 },
+	sidebar = { 233, 232, 237 },
+	content = { 248, 248, 250 },
+	input = { 232, 231, 237 },
+	popup = { 250, 250, 252 },
+	primary = { 88, 68, 148 },
+	secondary = { 208, 198, 224 },
+	accent = { 112, 84, 184 },
+	text = { 27, 25, 34 },
+	muted = { 96, 92, 106 },
+	control = { 64, 54, 90 },
+	activeTab = { 220, 211, 238 },
+	contrast = { 0, 106, 106 },
+	windowTransparency = 0.2,
+	sidebarTransparency = 0.48,
+	contentTransparency = 0.06,
+	sectionOpacity = 0.54,
+	inputTransparency = 0.05,
+	activeTabTransparency = 0.86,
+	strokeTransparency = 0.82,
+})
+
 -- Every theme exposes a second hue for wallpaper, aurora and previews.
 for name, def in pairs(ThemeDefinitions) do
 	if not isTheme(def) then

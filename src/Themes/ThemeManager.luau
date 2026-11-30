@@ -174,9 +174,21 @@ end
 -- Turn on in Studio to catch omissions at build time instead of at switch time.
 ThemeManager.strict = false
 
--- Entries drop on Destroying and compact on the next apply, so arrays stay small.
+-- Entries drop on unbind or Destroying; compaction waits for a batch so
+-- unbinding many components stays linear instead of rescanning per drop.
 local bindings = {}
 local bindingIndex = setmetatable({}, { __mode = "k" })
+local droppedCount = 0
+local COMPACT_THRESHOLD = 256
+
+local function dropEntry(entry)
+	if not entry or entry.dropped then
+		return
+	end
+	entry.dropped = true
+	entry.instance = nil
+	droppedCount += 1
+end
 
 local function compactBindings()
 	local w = 1
@@ -190,6 +202,7 @@ local function compactBindings()
 	for i = w, #bindings do
 		bindings[i] = nil
 	end
+	droppedCount = 0
 end
 
 -- TweenInfo is immutable, so one instance is reused per duration.
@@ -294,8 +307,14 @@ local function makeHandle(entry)
 		end
 	end
 	function handle:Destroy()
-		entry.dropped = true
-		entry.instance = nil
+		local inst = entry.instance
+		if inst then
+			local byProp = bindingIndex[inst]
+			if byProp and byProp[entry.property] == entry then
+				byProp[entry.property] = nil
+			end
+		end
+		dropEntry(entry)
 	end
 	return handle
 end
@@ -310,6 +329,12 @@ local function bind(instance, property, themeKey, kind, opts)
 			SetEnabled = function() end,
 			Destroy = function() end,
 		}
+	end
+
+	-- Amortized compaction: a bind-heavy page cannot grow the array forever
+	-- even if no theme switch ever runs.
+	if droppedCount >= COMPACT_THRESHOLD then
+		compactBindings()
 	end
 
 	local stateMap = nil
@@ -357,8 +382,7 @@ local function bind(instance, property, themeKey, kind, opts)
 			local props = bindingIndex[instance]
 			if props then
 				for _, e in pairs(props) do
-					e.dropped = true
-					e.instance = nil
+					dropEntry(e)
 				end
 				bindingIndex[instance] = nil
 			end
@@ -366,8 +390,7 @@ local function bind(instance, property, themeKey, kind, opts)
 	end
 	local old = byProp[property]
 	if old then
-		old.dropped = true
-		old.instance = nil
+		dropEntry(old)
 	end
 	local entry = {
 		instance = instance,
@@ -419,8 +442,7 @@ function ThemeManager.Unbind(instance, property)
 	local byProp = bindingIndex[instance]
 	if byProp and byProp[property] then
 		local entry = byProp[property]
-		entry.dropped = true
-		entry.instance = nil
+		dropEntry(entry)
 		instance:SetAttribute(entry.liveAttr, nil)
 		byProp[property] = nil
 	end
@@ -430,12 +452,30 @@ function ThemeManager.UnbindInstance(instance)
 	local props = bindingIndex[instance]
 	if props then
 		for _, entry in pairs(props) do
-			entry.dropped = true
-			entry.instance = nil
+			dropEntry(entry)
 			instance:SetAttribute(entry.liveAttr, nil)
 		end
-		bindingIndex[instance] = nil
+		-- Keep the empty index so a rebind reuses its Destroying connection.
+		table.clear(props)
 	end
+end
+
+-- Debug-only snapshot for the benchmark: how many entries the binding array
+-- holds, how many are live, and how many are waiting for compaction.
+function ThemeManager.GetDebugStats()
+	local live = 0
+	for index = 1, #bindings do
+		local entry = bindings[index]
+		if not entry.dropped and entry.instance then
+			live += 1
+		end
+	end
+	return {
+		Bindings = #bindings,
+		Live = live,
+		Dropped = droppedCount,
+		Threshold = COMPACT_THRESHOLD,
+	}
 end
 
 -- The live theme, falling back to the default before the first apply.
@@ -642,7 +682,9 @@ function ThemeManager.ApplyTheme(window, themeInput)
 	end
 
 	-- Additive with the component walk above; bindings skip overridden props.
-	compactBindings()
+	if droppedCount >= COMPACT_THRESHOLD then
+		compactBindings()
+	end
 	-- The binding index is module-global, so each pass is scoped to this window.
 	local scopeRoot = window.Base
 	-- One visibility climb per instance per switch, and only for bindings that tween.

@@ -273,12 +273,10 @@ function Window.new(Settings)
 	end
 
 	-- Created before the content fill so it shows through translucent surfaces.
-	local windowWallpaperOn = SettingsStore.Get("WindowWallpaperEnabled") == true
 	local windowWallpaper = newWallpaper(MainFrame, "WindowWallpaper")
 	local windowWallpaperCorner = Instance.new("UICorner")
 	windowWallpaperCorner.CornerRadius = MainFrameCorner.CornerRadius
 	windowWallpaperCorner.Parent = windowWallpaper
-	windowWallpaper.Visible = windowWallpaperOn
 
 	-- Separate fill right of the sidebar keeps content readable.
 	local ContentBackground = Instance.new("Frame")
@@ -301,11 +299,6 @@ function Window.new(Settings)
 	ContentBackgroundCorner.Parent = ContentBackground
 
 	-- Content layer sits on the content fill and mirrors its corners.
-	local contentWallpaperOn = SettingsStore.Get("ContentWallpaperEnabled") == true
-	-- With both layers on, content wins, matching the UISettings default.
-	if contentWallpaperOn and windowWallpaperOn then
-		windowWallpaperOn = false
-	end
 	local contentWallpaper = newWallpaper(ContentBackground, "ContentWallpaper")
 	local contentWallpaperCorner = Instance.new("UICorner")
 	contentWallpaperCorner.TopLeftRadius = ContentBackgroundCorner.TopLeftRadius
@@ -313,19 +306,26 @@ function Window.new(Settings)
 	contentWallpaperCorner.TopRightRadius = ContentBackgroundCorner.TopRightRadius
 	contentWallpaperCorner.BottomRightRadius = ContentBackgroundCorner.BottomRightRadius
 	contentWallpaperCorner.Parent = contentWallpaper
-	contentWallpaper.Visible = contentWallpaperOn
 
-	-- Art follows the active theme; transparency comes from UI Settings.
+	-- Art follows the active theme; transparency and visibility come from UI
+	-- Settings. The store is the source of truth so a theme switch or a late
+	-- settings write cannot resurrect a disabled layer from stale locals.
 	local function refreshWallpapers(t)
 		t = t or {}
 		-- Custom themes may override the name-keyed art; ApplyTo ignores stale downloads.
 		WallpaperManager.ApplyTo(windowWallpaper, t, "Base")
 		WallpaperManager.ApplyTo(contentWallpaper, t, "Base")
 		local trans = math.clamp(SettingsStore.Get("WallpaperTransparency") or 0.85, 0, 1)
+		local windowOn = SettingsStore.Get("WindowWallpaperEnabled") == true
+		local contentOn = SettingsStore.Get("ContentWallpaperEnabled") == true
+		-- With both layers on, content wins, matching the UISettings default.
+		if contentOn and windowOn then
+			windowOn = false
+		end
 		windowWallpaper.ImageTransparency = trans
-		windowWallpaper.Visible = windowWallpaperOn and t.WallpaperEnabled ~= false
+		windowWallpaper.Visible = windowOn and t.WallpaperEnabled ~= false
 		contentWallpaper.ImageTransparency = trans
-		contentWallpaper.Visible = contentWallpaperOn and t.WallpaperEnabled ~= false
+		contentWallpaper.Visible = contentOn and t.WallpaperEnabled ~= false
 	end
 	refreshWallpapers(theme)
 
@@ -1193,16 +1193,21 @@ function Window.new(Settings)
 	-- Stored before settings pages and scripts build.
 	self._theme = theme
 
-	-- Wallpaper toggles; ApplyTheme re-asserts the theme gate.
+	-- Wallpaper toggles persist immediately so a re-execution cannot restore a
+	-- stale layer from the debounced save; the store also gates theme switches.
 	self.SetWindowWallpaper = function(_me, on)
-		windowWallpaperOn = on
+		SettingsStore.Set("WindowWallpaperEnabled", on == true)
+		SettingsStore.Flush()
 		refreshWallpapers(_me._theme)
 	end
 	self.SetContentWallpaper = function(_me, on)
-		contentWallpaperOn = on
+		SettingsStore.Set("ContentWallpaperEnabled", on == true)
+		SettingsStore.Flush()
 		refreshWallpapers(_me._theme)
 	end
 	self.SetWallpaperTransparency = function(_me, value)
+		-- Sliders fire every frame while dragging, so this stays on the shared
+		-- debounce instead of writing the settings file per tick.
 		SettingsStore.Set("WallpaperTransparency", math.clamp(value, 0, 1))
 		refreshWallpapers(_me._theme)
 	end
@@ -2091,6 +2096,11 @@ function Window.new(Settings)
 		end
 		minimizeState = "minimizing"
 		self._minimized = true
+		-- Dismiss a popover left open on the expanded shell; one opened over
+		-- the pill after this point is allowed to stay.
+		if self._popover then
+			self._popover:Hide()
+		end
 		PageAwareness.Refresh()
 		Sound.Play("UIClose")
 		self._windowFaded = true
@@ -2595,6 +2605,14 @@ function Window.new(Settings)
 			end)
 		end
 	end
+
+	-- Deferred so tabs and sections created right after CreateWindow returns
+	-- are registered before the saved values are applied.
+	task.defer(function()
+		if self.ConfigManager and not self._destroyed then
+			self.ConfigManager:AutoLoad()
+		end
+	end)
 
 	return self
 end

@@ -133,32 +133,20 @@ function PageFade.Hide(layer, instant, onComplete, preset)
 	TreeFade.Set(layer, true, instant, preset or PageFade.PRESET, onComplete, skipRootsFor(layer))
 end
 
+-- The outgoing layer is hidden as soon as its own fade finishes. Waiting for
+-- the incoming fade as well would leave the old layer Visible when a fast
+-- second switch supersedes that tween, which lets its remaining content show.
+-- A hide that is itself superseded (the page was re-selected) is discarded by
+-- TreeFade's generation guard, so this cannot hide the active page.
 function PageFade.Crossfade(outgoing, incoming, onComplete)
-	local expected = 0
-	local completed = 0
-	local fired = false
-	local function done()
-		completed = completed + 1
-		if completed >= expected and not fired then
-			fired = true
-			if onComplete then
-				onComplete()
-			end
-		end
-	end
-
 	if outgoing then
-		expected = expected + 1
-		TreeFade.Set(outgoing, true, false, PageFade.PRESET, done, skipRootsFor(outgoing))
+		TreeFade.Set(outgoing, true, false, PageFade.PRESET, onComplete, skipRootsFor(outgoing))
+	elseif onComplete then
+		onComplete()
 	end
 
 	if incoming then
-		expected = expected + 1
-		TreeFade.Set(incoming, false, false, PageFade.PRESET, done, skipRootsFor(incoming))
-	end
-
-	if expected == 0 and onComplete then
-		onComplete()
+		TreeFade.Set(incoming, false, false, PageFade.PRESET, nil, skipRootsFor(incoming))
 	end
 end
 

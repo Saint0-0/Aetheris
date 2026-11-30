@@ -17,6 +17,8 @@ local ROOT = "Aetheris"
 local GAMES = ROOT .. "/Games"
 -- Reserved key so the saved theme travels with the config.
 local THEME_KEY = "_theme"
+-- SettingsStore key holding { [config folder] = chosen config name }.
+local SELECTION_KEY = "ConfigSelection"
 
 local hasFileAPI = (type(writefile) == "function" and type(readfile) == "function")
 
@@ -153,6 +155,15 @@ local function ensureFolder(path)
 	end)
 end
 
+local function selectionMap()
+	local map = SettingsStore.Get(SELECTION_KEY)
+	if type(map) ~= "table" then
+		map = {}
+		SettingsStore.Set(SELECTION_KEY, map)
+	end
+	return map
+end
+
 -- Recursive, key-sorted JSON so saved files stay readable and diffable.
 local function encodePretty(value, indent)
 	indent = indent or 0
@@ -204,6 +215,8 @@ function ConfigManager.new(window)
 	self._pendingSave = nil
 	self.Active = nil -- Active config name for auto-save.
 	self._autoSave = SettingsStore.Get("AutoSaveConfigs") == true
+	self._autoLoad = SettingsStore.Get("AutoLoadConfig") == true
+	self._onAutoLoad = nil -- Configs page refresh hook.
 	self.Available = hasFileAPI
 
 	local title = window and window.ScriptName and window.ScriptName.Text or "Aetheris"
@@ -220,6 +233,25 @@ function ConfigManager:_ensureFolders()
 	ensureFolder(GAMES)
 	ensureFolder(GAMES .. "/" .. tostring(game.PlaceId))
 	ensureFolder(self.Folder)
+end
+
+-- Remembers the config chosen for this game/window, so auto-load can find it.
+function ConfigManager:_rememberSelection(name)
+	local map = selectionMap()
+	local current = map[self.Folder]
+	if type(name) == "string" and name ~= "" then
+		if current == name then
+			return
+		end
+		map[self.Folder] = name
+	else
+		if current == nil then
+			return
+		end
+		map[self.Folder] = nil
+	end
+	SettingsStore.Set(SELECTION_KEY, map)
+	SettingsStore.Flush()
 end
 
 -- Keys are "Section.ComponentName", with a numeric suffix on collisions. A
@@ -314,6 +346,7 @@ function ConfigManager:Save(name)
 		return false, "write failed"
 	end
 	self.Active = name
+	self:_rememberSelection(name)
 	return true, name
 end
 
@@ -360,6 +393,7 @@ function ConfigManager:Load(name)
 		return false, "decode failed"
 	end
 	self:_applyData(data, name)
+	self:_rememberSelection(name)
 	return true
 end
 
@@ -422,6 +456,12 @@ function ConfigManager:Delete(name)
 	if self.Active == name then
 		self.Active = nil
 	end
+	local map = selectionMap()
+	if map[self.Folder] == name then
+		map[self.Folder] = nil
+		SettingsStore.Set(SELECTION_KEY, map)
+		SettingsStore.Flush()
+	end
 	return true
 end
 
@@ -476,6 +516,47 @@ end
 
 function ConfigManager:GetAutoSave()
 	return self._autoSave
+end
+
+-- Auto-load restores the config last chosen for this game/window on boot.
+function ConfigManager:SetAutoLoad(on)
+	self._autoLoad = on == true
+	SettingsStore.Set("AutoLoadConfig", self._autoLoad)
+	if self._autoLoad and self.Active then
+		self:_rememberSelection(self.Active)
+	end
+	SettingsStore.Flush()
+end
+
+function ConfigManager:GetAutoLoad()
+	return self._autoLoad
+end
+
+-- The Configs page refreshes once auto-load has applied a file.
+function ConfigManager:OnAutoLoad(callback)
+	self._onAutoLoad = callback
+end
+
+-- The configs page calls this when the player picks a file in the dropdown.
+function ConfigManager:Select(name)
+	self:_rememberSelection(name)
+end
+
+-- Runs after the initial UI build, once late tabs and sections have registered.
+function ConfigManager:AutoLoad()
+	if not hasFileAPI or not self._autoLoad then
+		return false
+	end
+	local map = SettingsStore.Get(SELECTION_KEY)
+	local name = type(map) == "table" and map[self.Folder] or nil
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
+	local ok = self:Load(name)
+	if ok and self._onAutoLoad then
+		self._onAutoLoad()
+	end
+	return ok
 end
 
 -- Write any pending auto-save before teardown.

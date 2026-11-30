@@ -6,7 +6,7 @@ The settings window opens from the gear in the title bar. It always ships with t
 
 | Page | What it does |
 | --- | --- |
-| **Themes** | Browse and switch between the 36 built-in themes. |
+| **Themes** | Browse and switch between the 39 built-in themes. |
 | **UI Settings** | Window scale, minimize key, pill position, compact mode, volume, page animations, font and confirm-on-close. |
 | **Configs** | Save and load per-game configs. See [Configs](../configs.md). |
 
@@ -36,7 +36,7 @@ local window = Aetheris:CreateWindow({
 
 ## Persisted settings
 
-Anything changed on the UI Settings page is stored under `Aetheris/UI Settings/` when the executor has a file API: `Theme`, `UIScale`, `MinimizeKey`, `SpinsEnabled`, `ConfirmClose`, `Volume`, `PillPosition`, `CompactMode`, `PageAnimations`, `Font`, `MaskDisplayName` and `AutoSaveConfigs`. Without a file API they last for the session only.
+Settings changed in the UI are stored under `Aetheris/UI Settings/` when the executor has a file API: `Theme`, `UIScale`, `MinimizeKey`, `SpinsEnabled`, `ConfirmClose`, `Volume`, `PillPosition`, `CompactMode`, `PageAnimations`, `Font`, `MaskDisplayName`, `AutoSaveConfigs` and `AutoLoadConfig`. Without a file API they last for the session only.
 
 A saved setting always beats the value you pass to `CreateWindow` on the next launch.
 

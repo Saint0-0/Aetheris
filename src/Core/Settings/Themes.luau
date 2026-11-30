@@ -42,6 +42,8 @@ local THEME_ORDER = {
 	"Lagoon",
 	"Chartreuse",
 	"Umbra",
+	"Solstice",
+	"Belladonna",
 	"Bordeaux",
 	"Cognac",
 	"Sienna",
@@ -56,6 +58,7 @@ local THEME_ORDER = {
 	"Glacier",
 	"Blossom",
 	"Apricot",
+	"Mica",
 }
 
 -- Short enough to fit a card without wrapping.
@@ -82,6 +85,8 @@ local THEME_DESCRIPTIONS = {
 	Lagoon = "Tropical teal",
 	Chartreuse = "Electric lime",
 	Umbra = "Violet noir",
+	Solstice = "Coral over petrol",
+	Belladonna = "Acid aubergine",
 	Bordeaux = "Wine-dark red",
 	Cognac = "Warm amber brown",
 	Sienna = "Burnt clay",
@@ -96,6 +101,7 @@ local THEME_DESCRIPTIONS = {
 	Glacier = "Pale ice blue",
 	Blossom = "Cherry pink light",
 	Apricot = "Peach sunrise",
+	Mica = "Fluent x Material",
 }
 
 -- Card geometry and the reveal settle tween.

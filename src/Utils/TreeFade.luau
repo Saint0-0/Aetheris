@@ -109,11 +109,13 @@ local function captureInstance(entries, inst, shapeOnly)
 		)
 		return
 	end
-	-- CanvasGroups composite their children, so fading the group is enough.
+	-- UIStroke and UIShadow sit outside the CanvasGroup composite, so capture
+	-- them directly or they stay visible while the group fades out.
 	if inst:IsA("UIStroke") or inst:IsA("UIShadow") then
 		captureProperty(entries, inst, "Transparency", MODE_VALUE, nil, shapeOnly)
 		return
 	end
+	-- CanvasGroups composite their children, so fading the group is enough.
 	if inst:IsA("CanvasGroup") then
 		captureProperty(entries, inst, "GroupTransparency", MODE_VALUE, nil, shapeOnly)
 		return
@@ -122,6 +124,8 @@ local function captureInstance(entries, inst, shapeOnly)
 		captureProperty(entries, inst, "BackgroundTransparency", MODE_VALUE, nil, shapeOnly)
 	end
 	if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
+		-- TextTransparency covers placeholder text too, so an empty input or an
+		-- unbound keybind fades with its TextBox.
 		captureProperty(entries, inst, "TextTransparency", MODE_VALUE, nil, shapeOnly)
 		captureProperty(entries, inst, "TextStrokeTransparency", MODE_VALUE, nil, shapeOnly)
 	end
@@ -130,9 +134,6 @@ local function captureInstance(entries, inst, shapeOnly)
 	end
 	if inst:IsA("ScrollingFrame") then
 		captureProperty(entries, inst, "ScrollBarImageTransparency", MODE_VALUE, nil, shapeOnly)
-	end
-	if inst:IsA("VideoFrame") then
-		captureProperty(entries, inst, "Transparency", MODE_VALUE, nil, shapeOnly)
 	end
 end
 
@@ -154,7 +155,14 @@ local function shapeFor(root, skipRoots)
 	while #stack > 0 do
 		local current = table.remove(stack)
 		-- A CanvasGroup composites its children, so fading the group is enough.
+		-- UIStroke and UIShadow sit outside that composite, so direct ones are
+		-- captured separately or they stay visible while the group fades out.
 		if current:IsA("CanvasGroup") then
+			for _, child in ipairs(current:GetChildren()) do
+				if child:IsA("UIStroke") or child:IsA("UIShadow") then
+					visit(child)
+				end
+			end
 			continue
 		end
 		for _, child in ipairs(current:GetChildren()) do
@@ -279,18 +287,14 @@ local function after(handles, onComplete, duration)
 		fire()
 		return
 	end
-	local remaining = #handles
-	for _, handle in ipairs(handles) do
-		handle.Tween.Completed:Connect(function(playback)
-			if playback ~= Enum.PlaybackState.Completed then
-				return
-			end
-			remaining = remaining - 1
-			if remaining <= 0 then
-				fire()
-			end
-		end)
-	end
+	-- Every handle shares the fade duration, so watching the last one avoids a
+	-- connection per property on large pages; the delay still covers cancels.
+	local last = handles[#handles]
+	last.Tween.Completed:Connect(function(playback)
+		if playback == Enum.PlaybackState.Completed then
+			fire()
+		end
+	end)
 	-- A cancelled tween never reports Completed, so a fallback keeps a
 	-- superseded fade from stranding the caller. Generation guards discard it
 	-- when a newer fade on the same root has taken over.
@@ -299,14 +303,13 @@ end
 
 TreeFade.PRESET = "Fast"
 
--- Capturing a root that is already hidden would read the faded values and
--- overwrite the real base, so reuse the stored state in that case.
+-- A hide during an in-flight show would read half-faded values and overwrite
+-- the real base, so reuse the state captured before that show. The state only
+-- exists while a root is hidden or mid-show; a completed show clears it.
 local function stateForHide(root, skipRoots)
-	if root:GetAttribute(HIDDEN_ATTRIBUTE) == true then
-		local existing = states[root]
-		if existing then
-			return existing
-		end
+	local existing = states[root]
+	if existing then
+		return existing
 	end
 	local state = capture(root, skipRoots)
 	states[root] = state
@@ -369,6 +372,11 @@ function TreeFade.Snap(root, hidden, skipRoots)
 	generations[root] = (generations[root] or 0) + 1
 	root:SetAttribute(HIDDEN_ATTRIBUTE, hidden == true)
 	apply(state, hidden, true)
+	-- A shown root no longer needs its captured base; keeping it would make a
+	-- later hide restore this old snapshot instead of the live look.
+	if not hidden and states[root] == state then
+		states[root] = nil
+	end
 end
 
 -- True when this instance or an ancestor was left faded out.

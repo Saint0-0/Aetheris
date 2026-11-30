@@ -34,7 +34,7 @@ end)
 | `Snap(layer, transparency)` | Set the fade at once and cancel anything in flight. |
 | `Show(layer, instant?, onComplete?, preset?)` | Fade the page in. `instant` snaps instead of tweening, `onComplete` runs when the fade finishes. |
 | `Hide(layer, instant?, onComplete?, preset?)` | Fade the page out, with the same optional arguments. |
-| `Crossfade(outgoing, incoming, onComplete?)` | Fade the outgoing layer out while the incoming one fades in, both over `TIME`. `onComplete` runs once both are done. |
+| `Crossfade(outgoing, incoming, onComplete?)` | Fade the outgoing layer out while the incoming one fades in, both over `TIME`. `onComplete` runs when the outgoing fade finishes, so a fast second switch cannot leave the old layer visible; a fade that is superseded because the page was re-selected is discarded. |
 | `FadeDecorations(group, hidden, instant?, preset?)` | Fade UIStroke and UIShadow on a CanvasGroup. Kept for the minimize pill and popups, which still composite with GroupTransparency. |
 | `InvalidateDecorationBases()` | Mark the decoration list dirty so a theme change is picked up on the next fade. |
 

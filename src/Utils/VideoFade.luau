@@ -79,6 +79,7 @@ function VideoFade.fade(grad, target, duration, easingName, onComplete)
 		while true do
 			if not grad.Parent or fades[grad] ~= generation then
 				-- Superseded or destroyed; stay silent like a cancelled tween.
+				finished:Destroy()
 				return
 			end
 			local raw = if duration > 0 then math.clamp((os.clock() - t0) / duration, 0, 1) else 1

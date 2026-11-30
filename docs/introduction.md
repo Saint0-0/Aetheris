@@ -8,12 +8,12 @@
 
 Aetheris is a UI library for Roblox, styled after **WinUI3**, **maclib**, **Rayfield Gen 2** and **Fluent**. The interface is built entirely from code.
 
-It includes 36 themes with live switching, a full component set, popups and notifications, a key system, and per-game configs. It runs in Studio and in script executors.
+It includes 39 themes with live switching, a full component set, popups and notifications, a key system, and per-game configs. It runs in Studio and in script executors.
 
 ## What's inside
 
 * Every element is created with `Instance.new` — nothing extra to download.
-* 36 built-in themes, all switchable at runtime, and every component follows the active theme.
+* 39 built-in themes, all switchable at runtime, and every component follows the active theme.
 * Components: toggles, sliders, steppers, keybinds, text inputs, dropdowns, colour pickers, radio groups, progress bars, status lists, buttons, labels, paragraphs, dividers, video, console, live stats, code views and viewports.
 * Popups and notifications: dropdowns, colour pickers, tooltips and toasts (alert, error and variable).
 * A key system with a loading screen, Platoboost and Panda validators, or your own check function.

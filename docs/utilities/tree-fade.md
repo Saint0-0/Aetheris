@@ -18,12 +18,12 @@ end)
 | Class | Properties |
 | --- | --- |
 | `GuiObject` | `BackgroundTransparency` |
-| `TextLabel`, `TextButton`, `TextBox` | `TextTransparency`, `TextStrokeTransparency` |
+| `TextLabel`, `TextButton`, `TextBox` | `TextTransparency` (placeholder text included), `TextStrokeTransparency` |
 | `ImageLabel`, `ImageButton` | `ImageTransparency` |
 | `ScrollingFrame` | `ScrollBarImageTransparency` |
 | `UIStroke`, `UIShadow` | `Transparency` |
 | `CanvasGroup` | `GroupTransparency` (children are skipped) |
-| `VideoFrame` | Tagged `UIGradient.Transparency` (the raw frame property has no visual effect) |
+| `VideoFrame` | Tagged `UIGradient.Transparency`; a `VideoFrame` has no transparency property of its own |
 | Tagged fade veil | `BackgroundTransparency`, inverted: opaque when hidden, invisible when shown |
 
 ## Methods
@@ -38,8 +38,8 @@ end)
 
 ## Behaviour notes
 
-- State is stored per root, not per instance, and is cleared once a show completes.
-- Hiding an already hidden root reuses the stored state; it never captures faded values as the new base.
+- State is stored per root, not per instance, and is cleared once a show completes or snaps.
+- Hiding a root that is already hidden, or still mid-show, reuses the stored base; it never captures half-faded values as the new resting look.
 - Every `Set`/`Snap` on a root bumps a generation, so a callback from a superseded fade (a fast tab double-click, a theme switch) does not run.
 - A cancelled tween never reports `Completed`, so each fade arms a fallback timer to keep callers moving.
 - `skipRoots` makes a parent fade ignore registered child roots; this is how the window shell avoids clobbering page layers.

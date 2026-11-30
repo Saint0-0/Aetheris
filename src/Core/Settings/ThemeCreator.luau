@@ -191,12 +191,15 @@ function ThemeCreator.Build(window, tab)
 		"Onyx",
 		"Graphite",
 		"Verdant",
+		"Solstice",
+		"Belladonna",
 		"Carmine",
 		"Kiln",
 		"Murex",
 		"Malachite",
 		"Glacier",
 		"Alabaster",
+		"Mica",
 	}
 	local presetItems = {}
 	for _, pName in ipairs(presetChoices) do

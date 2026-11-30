@@ -76,7 +76,7 @@ KeySystem = {
 }
 ```
 
-**Theming** - 36 built-in themes, all repainted on switch. Custom themes merge over `Base`, so one key is enough to restyle everything. `Aetheris.SetAuroraTexture(id)` replaces the window glow.
+**Theming** - 39 built-in themes, all repainted on switch. Custom themes merge over `Base`, so one key is enough to restyle everything. `Aetheris.SetAuroraTexture(id)` replaces the window glow.
 
 **Extras** - per-game configs, saved user settings, custom settings pages, custom fonts, UI scale and `AETHERIS_SECUREMODE` for hidden `gethui` or CoreGui parenting.
 

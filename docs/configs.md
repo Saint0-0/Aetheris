@@ -48,11 +48,15 @@ The active theme rides along too: saving records the window's current theme, and
 
 Switch on `AutoSaveConfigs` on the UI Settings page and every change is written back to the active config about half a second after the last edit. The active config is whichever one you last saved or loaded (`configs.Active`).
 
+## Auto-load
+
+Switch on **Auto-Load Config** on the Configs page and the config you last selected for that game and window is loaded automatically after the initial UI build. The selection is stored per game and window, so different places keep different presets. Auto-load runs once per launch, after components created directly after `CreateWindow` have registered, so their saved values are restored too.
+
 ## The Configs page
 
 The built-in Configs settings page is a small manager UI over all this:
 
-* **Active Config** — a bare "Loaded: …" label showing which config the UI reflects, the auto-save toggle, a name box, and Save Current Settings (a blank name saves over the loaded config).
+* **Active Config** — a bare "Loaded: …" label showing which config the UI reflects, the auto-save and auto-load toggles, a name box, and Save Current Settings (a blank name saves over the loaded config).
 * **Config Library** — a Config Files dropdown with Load Selected, Delete Selected and Refresh List.
 * **JSON Editor** — the selected config in an editable code view. Click the code to edit, then Apply Editor to UI, Save Editor to File, or Revert Editor. Paste from Clipboard drops a shared config straight into the editor, so players can import a preset without touching the file system.
 

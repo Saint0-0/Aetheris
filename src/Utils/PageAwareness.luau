@@ -33,15 +33,15 @@ local function currentActivePage()
 	return tab and tab.ContentScroller or nil
 end
 
-local function isActiveRoot(root)
-	if not root or not root.Parent then
-		return false
-	end
-	local page = currentActivePage()
-	if not page then
+local function isActiveIn(root, page)
+	if not root or not root.Parent or not page then
 		return false
 	end
 	return root == page or root:IsDescendantOf(page)
+end
+
+local function isActiveRoot(root)
+	return isActiveIn(root, currentActivePage())
 end
 
 -- OnActive always restores; OnInactive is gated by a settings key. OnSleep and
@@ -87,6 +87,8 @@ function PageAwareness.Refresh()
 	if not attachedWindow then
 		return
 	end
+	-- One page lookup per pass: the old loop asked the window once per entry.
+	local page = currentActivePage()
 	-- Snapshot first: a handler may register or unregister as a side effect.
 	local snapshot = {}
 	for _, entry in pairs(entries) do
@@ -94,13 +96,27 @@ function PageAwareness.Refresh()
 	end
 	for _, entry in ipairs(snapshot) do
 		if entries[entry.token] then
-			local now = isActiveRoot(entry.root)
+			local now = isActiveIn(entry.root, page)
 			if now ~= entry.active then
 				entry.active = now
 				fire(entry, now)
 			end
 		end
 	end
+end
+
+-- Tab switches queue awareness so the page fade starts before the handler
+-- tweens run; bursts of clicks collapse into one pass.
+local refreshQueued = false
+function PageAwareness.QueueRefresh()
+	if refreshQueued then
+		return
+	end
+	refreshQueued = true
+	task.defer(function()
+		refreshQueued = false
+		PageAwareness.Refresh()
+	end)
 end
 
 -- Primes the entry so the first reveal has distance to cover; returns a token.

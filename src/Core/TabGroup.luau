@@ -288,11 +288,16 @@ function TabGroup:Tab(Settings)
 	ThemeManager.BindColor(SelectionStatus, "BackgroundColor3", "SecondaryColor")
 	ThemeManager.BindColor(ContentScroller, "ScrollBarImageColor3", "TertiaryColor")
 	Button.MouseButton1Click:Connect(function()
+		local wasSettings = self.Window.SettingsPages.Visible
+		local previous = self.ActiveTab
 		self.Window.SettingsPages.Visible = false
 		self.Window.TabContent.Visible = true
 		self:SetActiveTab(tab)
-		-- Refresh after SetActiveTab so the early same-tab return still sees the settings flip.
-		PageAwareness.Refresh()
+		-- SetActiveTab already refreshes on a real switch; the same-tab early
+		-- return still needs one pass after leaving the settings overlay.
+		if previous == tab and wasSettings then
+			PageAwareness.QueueRefresh()
+		end
 	end)
 	table.insert(self.Tabs, tab)
 	-- A tab created while compact starts in the one-column layout.
@@ -453,7 +458,7 @@ function TabGroup:SetActiveTab(tab)
 		end
 		-- Awareness runs after the fade captures both trees, so a dimmed
 		-- component cannot poison the stored fade base.
-		PageAwareness.Refresh()
+		PageAwareness.QueueRefresh()
 		return
 	end
 
@@ -466,7 +471,7 @@ function TabGroup:SetActiveTab(tab)
 			setPageTitle(title, tab)
 			Tween.Play(title, "Fast", { TextTransparency = 0.4 })
 		end
-		PageAwareness.Refresh()
+		PageAwareness.QueueRefresh()
 		return
 	end
 
@@ -485,7 +490,7 @@ function TabGroup:SetActiveTab(tab)
 			previous.FadeLayer.Visible = false
 		end
 	end)
-	PageAwareness.Refresh()
+	PageAwareness.QueueRefresh()
 end
 
 function TabGroup:SetActiveTabByName(name)

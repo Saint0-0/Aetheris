@@ -1,18 +1,18 @@
 # Themes
 
-Aetheris ships with 36 hand-tuned themes. Every component follows the active one automatically — you never theme a component by hand.
+Aetheris ships with 39 hand-tuned themes. Every component follows the active one automatically — you never theme a component by hand.
 
 ## The roster
 
 **Neutrals:** Basalt, Pewter, Tungsten, Flint, Obsidian, Marl, Onyx, Graphite, Sable, Verdant.
 
-**Vibrant darks:** Abyss, Riptide, Lazuli, Murex, Dahlia, Carmine, Kiln, Saffron, Malachite, Lagoon, Chartreuse, Umbra.
+**Vibrant darks:** Abyss, Riptide, Lazuli, Murex, Dahlia, Carmine, Kiln, Saffron, Malachite, Lagoon, Chartreuse, Umbra, Solstice, Belladonna.
 
 **Warm darks:** Bordeaux, Cognac, Sienna, Rosewood, Cinder.
 
 **Transparency studies:** Mist (clear content), Haze (clear sidebar), Lucent (both clear), Plinth (solid surfaces).
 
-**Lights:** Alabaster, Wheat, Glacier, Blossom, Apricot.
+**Lights:** Alabaster, Wheat, Glacier, Blossom, Apricot, Mica.
 
 `Basalt` is the default. `"Default"` in code always means the launch theme, whatever that ends up being.
 
@@ -44,4 +44,4 @@ Transparency varies per theme too: some ship a see-through sidebar over an opaqu
 
 ## Wallpapers
 
-Each theme name also names its wallpaper. Aetheris checks `Aetheris/Wallpapers/<name>`, then `assets/wallpapers/<name>.jpg` in the repository. Studio builds only bundle fallbacks for Graphite, Sable, Alabaster, Carmine, Blossom and Lucent; other themes use repository art when it loads. The set is matched by palette: 31 Pexels photographs and five friend-made pieces (Sable and Alabaster share one). Set `Wallpaper` to a file name or asset id for a custom image, or `WallpaperEnabled = false` to hide the art.
+Each theme name also names its wallpaper. Aetheris checks `Aetheris/Wallpapers/<name>`, then `assets/wallpapers/<name>.jpg` in the repository. Studio builds only bundle fallbacks for Graphite, Sable, Alabaster, Carmine, Blossom and Lucent; other themes use repository art when it loads. The set is matched by palette: 31 Pexels photographs, five friend-made pieces (Sable and Alabaster share one), and three generated low-poly scenes for Solstice, Belladonna and Mica. Set `Wallpaper` to a file name or asset id for a custom image, or `WallpaperEnabled = false` to hide the art.
