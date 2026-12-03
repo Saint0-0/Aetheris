@@ -2302,7 +2302,8 @@ function Window.new(Settings)
 			pillScrollbarTimer = nil
 		end
 
-		-- One sweep over the active-tween registry.
+		-- Spins own their handles, so drop them before the generic sweep.
+		Tween.StopSpinsUnder(ScreenGui)
 		Tween.CancelAllUnder(ScreenGui)
 
 		if self.Aurora then

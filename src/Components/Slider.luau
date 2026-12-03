@@ -351,7 +351,7 @@ function Slider.new(parent, Settings, theme)
 		end
 	end)
 
-	UserInputService.InputEnded:Connect(function(input)
+	local inputEndedConnection = UserInputService.InputEnded:Connect(function(input)
 		if
 			input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
@@ -361,7 +361,7 @@ function Slider.new(parent, Settings, theme)
 	end)
 
 	-- Losing window focus also ends the drag, since InputEnded may not fire.
-	UserInputService.WindowFocusReleased:Connect(endDrag)
+	local focusReleasedConnection = UserInputService.WindowFocusReleased:Connect(endDrag)
 
 	thumb.MouseEnter:Connect(function()
 		isHovered = true
@@ -438,6 +438,16 @@ function Slider.new(parent, Settings, theme)
 	local function disconnectAll()
 		endDrag()
 		stopSpin()
+		-- Service signals outlive the row, so drop them with the slider or the
+		-- closure keeps the whole window subtree alive.
+		if inputEndedConnection then
+			inputEndedConnection:Disconnect()
+			inputEndedConnection = nil
+		end
+		if focusReleasedConnection then
+			focusReleasedConnection:Disconnect()
+			focusReleasedConnection = nil
+		end
 	end
 	row.Destroying:Connect(disconnectAll)
 

@@ -29,6 +29,29 @@ local function isEnabled()
 	return edgeFadeEnabled
 end
 
+local function removeEntry(entry)
+	for i = #attached, 1, -1 do
+		if attached[i] == entry then
+			table.remove(attached, i)
+			return
+		end
+	end
+end
+
+-- The registry is strong, so an entry must leave when its frame or wrapper
+-- dies; otherwise the sync closure keeps the whole page alive.
+local function trackEntry(entry, scroll, owner)
+	attached[#attached + 1] = entry
+	scroll.Destroying:Connect(function()
+		removeEntry(entry)
+	end)
+	if owner and owner ~= scroll then
+		owner.Destroying:Connect(function()
+			removeEntry(entry)
+		end)
+	end
+end
+
 function ScrollFade.SetEnabled(state)
 	edgeFadeEnabled = state == true
 	local live = {}
@@ -101,7 +124,7 @@ function ScrollFade.Attach(scroll)
 	scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(sync)
 	task.defer(sync)
 
-	attached[#attached + 1] = { gradient = gradient, sync = sync }
+	trackEntry({ gradient = gradient, sync = sync }, scroll, fade)
 
 	return fade
 end
@@ -180,7 +203,7 @@ function ScrollFade.AttachOverlay(scroll, themeKey)
 	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(sync)
 	task.defer(sync)
 
-	attached[#attached + 1] = { gradient = gradient, sync = sync }
+	trackEntry({ gradient = gradient, sync = sync }, scroll, overlay)
 
 	return overlay
 end

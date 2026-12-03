@@ -196,18 +196,47 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	image.ScaleType = Enum.ScaleType.Crop
 	image.Parent = visual
 
-	-- GitHub resolutions arrive later; ignore callbacks from a superseded theme.
+	-- Card art is a small thumbnail and only resolves near the viewport. Full
+	-- 4K wallpapers stay reserved for previews and the live shell.
 	local wallpaperToken = 0
-	local function applyWallpaper()
+	local wallpaperVisible = false
+	local function resolveWallpaper()
 		wallpaperToken += 1
 		local token = wallpaperToken
-		image.Image = WallpaperManager.GetAsset(theme.Wallpaper or name, function(resolved)
-			if token == wallpaperToken and image.Parent then
+		local explicit = theme.Wallpaper
+		local function accept(resolved)
+			if token == wallpaperToken and wallpaperVisible and image.Parent then
 				image.Image = resolved
 			end
-		end)
+		end
+		if explicit ~= nil and explicit ~= "" then
+			image.Image = WallpaperManager.GetAsset(explicit, accept)
+		else
+			local thumbName = name
+			local baseName = theme.BaseTheme
+			if
+				type(baseName) == "string"
+				and baseName ~= name
+				and ThemeDefinitions.IsTheme(ThemeDefinitions[baseName])
+			then
+				thumbName = baseName
+			end
+			image.Image = WallpaperManager.GetThumbnail(thumbName, accept)
+		end
 	end
-	applyWallpaper()
+
+	local function setWallpaperVisible(visible)
+		if wallpaperVisible == visible then
+			return
+		end
+		wallpaperVisible = visible
+		if visible then
+			resolveWallpaper()
+		else
+			wallpaperToken += 1
+			image.Image = ""
+		end
+	end
 
 	local imageCorner = Instance.new("UICorner")
 	imageCorner.CornerRadius = UDim.new(0, CARD_RADIUS)
@@ -424,7 +453,11 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		wash.Color =
 			ColorSequence.new(white, isDark(base) and Color3.new(0.72, 0.72, 0.72) or Color3.new(0.9, 0.9, 0.9))
 		scrim.BackgroundColor3 = base
-		applyWallpaper()
+		if wallpaperVisible then
+			resolveWallpaper()
+		else
+			image.Image = ""
+		end
 		title.TextColor3 = textColor
 		desc.TextColor3 = textColor
 		desc.Text = THEME_DESCRIPTIONS[name] or theme.Description or "A cool theme"
@@ -496,11 +529,16 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	paint(true)
 
 	return {
+		card = card,
 		setActive = setActive,
 		prime = prime,
 		reveal = reveal,
 		refresh = refresh,
+		setWallpaperVisible = setWallpaperVisible,
 		destroy = function()
+			wallpaperToken += 1
+			wallpaperVisible = false
+			image.Image = ""
 			Tween.CancelAllUnder(card)
 			if card.Parent then
 				card:Destroy()
@@ -721,10 +759,33 @@ function Themes.Build(window, tab)
 	-- Follows the active theme even when it is not in the ordered list.
 	chipName.Text = tab._activeThemeName
 
+	-- Only cards near the viewport hold a decoded thumbnail; leaving the page
+	-- releases every card image so repeated visits settle instead of climbing.
+	local pageActive = false
+	local function syncCardWallpapers()
+		if not pageActive or not page.Visible or pageHolder.AbsoluteSize.Y <= 0 then
+			return
+		end
+		local top = pageHolder.AbsolutePosition.Y
+		local bottom = top + pageHolder.AbsoluteSize.Y
+		for _, state in ipairs(cardStates) do
+			local card = state.card
+			if card and card.Parent and card.AbsoluteSize.Y > 0 then
+				local cardTop = card.AbsolutePosition.Y
+				local cardBottom = cardTop + card.AbsoluteSize.Y
+				state.setWallpaperVisible(cardBottom >= top - CARD_H and cardTop <= bottom + CARD_H)
+			end
+		end
+	end
+	pageHolder:GetPropertyChangedSignal("CanvasPosition"):Connect(syncCardWallpapers)
+	pageHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncCardWallpapers)
+	grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncCardWallpapers)
+
 	-- Each visit re-primes the grid and staggers the cards back in.
 	local cascadeToken = 0
 	PageAwareness.Register(page, {
 		OnActive = function()
+			pageActive = true
 			cascadeToken += 1
 			local token = cascadeToken
 			for i, state in ipairs(cardStates) do
@@ -735,9 +796,24 @@ function Themes.Build(window, tab)
 					end
 				end)
 			end
+			task.defer(syncCardWallpapers)
+			task.delay(0.05, function()
+				if token == cascadeToken then
+					syncCardWallpapers()
+				end
+			end)
+			task.delay(0.25, function()
+				if token == cascadeToken then
+					syncCardWallpapers()
+				end
+			end)
 		end,
 		OnInactive = function(instant)
+			pageActive = false
 			cascadeToken += 1
+			for _, state in ipairs(cardStates) do
+				state.setWallpaperVisible(false)
+			end
 			if instant then
 				for _, state in ipairs(cardStates) do
 					state.prime()
@@ -817,6 +893,7 @@ function Themes.Build(window, tab)
 				end
 			end
 		end
+		syncCardWallpapers()
 	end)
 	window:OnDestroy(function()
 		if type(unsubscribeCustom) == "function" then

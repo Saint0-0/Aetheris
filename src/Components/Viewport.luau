@@ -399,6 +399,24 @@ function Viewport.new(parent, Settings, theme)
 		ThemeManager.BindTransparency(value, "TextTransparency", "PrimaryTextTransparency")
 	end
 
+	-- Window teardown destroys the shell without calling component Destroy
+	-- methods, so the frame itself owns the disconnect.
+	local function cleanup()
+		if renderConn then
+			renderConn:Disconnect()
+			renderConn = nil
+		end
+		if charAddedConn then
+			charAddedConn:Disconnect()
+			charAddedConn = nil
+		end
+		if healthConn then
+			healthConn:Disconnect()
+			healthConn = nil
+		end
+	end
+	frame.Destroying:Connect(cleanup)
+
 	ComponentAPI.Apply(self, {
 		Root = frame,
 		Name = Settings.Name,
@@ -432,18 +450,7 @@ function Viewport.new(parent, Settings, theme)
 			end,
 			Destroy = function(_self)
 				-- Disconnect orbit, respawn and health connections explicitly.
-				if renderConn then
-					renderConn:Disconnect()
-					renderConn = nil
-				end
-				if charAddedConn then
-					charAddedConn:Disconnect()
-					charAddedConn = nil
-				end
-				if healthConn then
-					healthConn:Disconnect()
-					healthConn = nil
-				end
+				cleanup()
 				if frame and frame.Parent then
 					frame:Destroy()
 				end

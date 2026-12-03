@@ -567,6 +567,46 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._body = body
 	self._bodyHeight = bodyHeight
 
+	-- Rows live in a clipped sibling overlay, not inside the ScrollingFrame.
+	-- CanvasPosition updates are deferred, so direct children can show blank
+	-- gaps during a fast scroll; offsetting a static canvas avoids that.
+	local overlay = Instance.new("Frame")
+	overlay.Name = UUID.Static("BodyOverlay")
+	overlay.BorderSizePixel = 0
+	overlay.BackgroundTransparency = 1
+	overlay.Active = false
+	overlay.ClipsDescendants = true
+	overlay.Position = body.Position
+	-- Leave the thin scrollbar uncovered on the right edge.
+	overlay.Size = UDim2.new(
+		body.Size.X.Scale,
+		body.Size.X.Offset - body.ScrollBarThickness,
+		body.Size.Y.Scale,
+		body.Size.Y.Offset
+	)
+	overlay.ZIndex = 2
+	overlay.Parent = popup
+	self._bodyOverlay = overlay
+
+	local bodyCanvas = Instance.new("Frame")
+	bodyCanvas.Name = UUID.Static("BodyCanvas")
+	bodyCanvas.BorderSizePixel = 0
+	bodyCanvas.BackgroundTransparency = 1
+	bodyCanvas.Active = false
+	bodyCanvas.Position = UDim2.fromOffset(0, 0)
+	bodyCanvas.Size = UDim2.fromOffset(body.AbsoluteSize.X, 0)
+	bodyCanvas.Parent = overlay
+	self._bodyCanvas = bodyCanvas
+
+	local function syncBodyCanvas()
+		local position = body.CanvasPosition
+		local offset = UDim2.fromOffset(-position.X, -position.Y)
+		if bodyCanvas.Position ~= offset then
+			bodyCanvas.Position = offset
+		end
+	end
+	self._syncBodyCanvas = syncBodyCanvas
+
 	self._scrollConn = body:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
 		if self._syncingScroll then
 			return
@@ -575,6 +615,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		self._syncingScroll = true
 		columnBar.CanvasPosition = Vector2.new(position.X, 0)
 		self._syncingScroll = false
+		syncBodyCanvas()
 		Tween.Play(body, "Fast", { ScrollBarImageTransparency = 0.5 })
 		if self._scrollbarTimer then
 			task.cancel(self._scrollbarTimer)
@@ -584,6 +625,46 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 			self._scrollbarTimer = nil
 		end)
 		self:_updateVisibleRows(false)
+	end)
+
+	-- Rows no longer have a full-width hit button, so the empty body keeps
+	-- wheel/touch scrolling and a short tap maps back to the row slot.
+	local tapStart = nil
+	body.InputBegan:Connect(function(input)
+		local inputType = input.UserInputType
+		if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		tapStart = { Position = input.Position, Clock = os.clock(), Type = inputType }
+	end)
+	body.InputEnded:Connect(function(input)
+		local start = tapStart
+		if not start or input.UserInputType ~= start.Type then
+			return
+		end
+		tapStart = nil
+		if not self.OnRowClick then
+			return
+		end
+		local delta = input.Position - start.Position
+		if math.abs(delta.X) > 8 or math.abs(delta.Y) > 8 or os.clock() - start.Clock > 0.45 then
+			return
+		end
+		local localX = input.Position.X - body.AbsolutePosition.X
+		local localY = input.Position.Y - body.AbsolutePosition.Y
+		if localX < 0 or localY < 0 or localX > body.AbsoluteSize.X - 4 or localY > body.AbsoluteSize.Y then
+			return
+		end
+		local contentY = localY + body.CanvasPosition.Y
+		local index = math.floor(contentY / (self._rowHeight + self._rowGap)) + 1
+		local offset = contentY - (index - 1) * (self._rowHeight + self._rowGap)
+		if offset > self._rowHeight then
+			return
+		end
+		local row = self._visibleRows[index]
+		if row and row._id ~= nil then
+			self.OnRowClick(row._id, row)
+		end
 	end)
 
 	local emptyLabel = Instance.new("TextLabel")
@@ -764,28 +845,8 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		frame.Size = UDim2.fromOffset(contentWidth, rowHeight)
 		frame.Position = UDim2.fromOffset(0, 0)
 		frame.Visible = false
-		frame.Parent = body
+		frame.Parent = bodyCanvas
 		addCorner(frame, UDim.new(0, CORNER_CARD))
-
-		local hit
-		if self.OnRowClick then
-			hit = Instance.new("TextButton")
-			hit.Name = UUID.Generate("DataTablePopupRowHit")
-			hit.BorderSizePixel = 0
-			hit.AutoButtonColor = false
-			hit.BackgroundTransparency = 1
-			hit.Text = ""
-			hit.Size = UDim2.fromScale(1, 1)
-			hit.Parent = frame
-			hit.MouseButton1Click:Connect(function()
-				local view = self._viewByFrame[frame]
-				local id = view and view.Id or nil
-				local row = id ~= nil and self._rowById[id] or nil
-				if row and self.OnRowClick then
-					self.OnRowClick(id, row)
-				end
-			end)
-		end
 
 		local cells = Instance.new("Frame")
 		cells.Name = UUID.Static("RowCells")
@@ -873,7 +934,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		self._debugRowsCreated += 1
 		return {
 			Frame = frame,
-			Hit = hit,
 			Cells = cellViews,
 			ActionStates = actionStates,
 			Hovered = false,
@@ -1046,6 +1106,7 @@ function DataTablePopUp:_updateVisibleRows(force)
 	if not self._body or viewport <= 0 then
 		return
 	end
+	self:_syncBodyCanvas()
 	local y = self._body.CanvasPosition.Y
 	local first = math.max(1, math.floor(y / step) + 1 - OVERSCAN)
 	local last = math.min(#rows, math.ceil((y + viewport) / step) + OVERSCAN)
@@ -1124,6 +1185,10 @@ function DataTablePopUp:_refreshRows(force)
 	local bodySize = UDim2.fromOffset(contentWidth, math.max(total, 1))
 	if self._body.CanvasSize ~= bodySize then
 		self._body.CanvasSize = bodySize
+	end
+	local canvasSize = UDim2.fromOffset(contentWidth, math.max(total, 1))
+	if self._bodyCanvas.Size ~= canvasSize then
+		self._bodyCanvas.Size = canvasSize
 	end
 	local columnSize = UDim2.fromOffset(contentWidth, HEADER_H)
 	if self._columnBar.CanvasSize ~= columnSize then
@@ -1487,6 +1552,7 @@ function DataTablePopUp:SetContent(content)
 	end
 	if me._bodyHeight ~= cardBodyHeight then
 		me._body.Size = UDim2.new(1, -SIDE_PAD * 2, 0, cardBodyHeight)
+		me._bodyOverlay.Size = UDim2.new(1, -SIDE_PAD * 2 - me._body.ScrollBarThickness, 0, cardBodyHeight)
 		me._bodyHeight = cardBodyHeight
 		me._emptyLabel.Position = UDim2.fromOffset(SIDE_PAD, BODY_TOP + cardBodyHeight / 2 - 10)
 	end

@@ -319,6 +319,22 @@ function TweenUtil.StopSpin(instance)
 	end
 end
 
+-- Drop every registered spin under a root before a generic teardown sweep.
+function TweenUtil.StopSpinsUnder(root)
+	if not root then
+		return
+	end
+	local snapshot = {}
+	for instance in pairs(spinHandles) do
+		if instance == root or instance:IsDescendantOf(root) then
+			table.insert(snapshot, instance)
+		end
+	end
+	for _, instance in ipairs(snapshot) do
+		TweenUtil.StopSpin(instance)
+	end
+end
+
 -- Pause without losing the current angle; StopSpin forgets instead.
 function TweenUtil.PauseSpin(instance)
 	local data = spinHandles[instance]
@@ -407,7 +423,7 @@ function TweenUtil.GateSpinOnVisibility(instance)
 	bind()
 	state.ancestry = instance.AncestryChanged:Connect(bind)
 	state.destroying = instance.Destroying:Connect(function()
-		TweenUtil.UngateSpin(instance)
+		TweenUtil.StopSpin(instance)
 	end)
 	sync()
 end

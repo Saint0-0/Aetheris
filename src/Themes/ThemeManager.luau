@@ -23,8 +23,17 @@ ThemeManager.DefaultTheme = "Basalt"
 ThemeManager._components = setmetatable({}, { __mode = "k" })
 
 function ThemeManager.Register(root, component)
-	if root and component then
-		ThemeManager._components[root] = component
+	if not (root and component) then
+		return
+	end
+	local hadEntry = ThemeManager._components[root] ~= nil
+	ThemeManager._components[root] = component
+	-- The value holds the component (and often its window) while the key is
+	-- weak, so clear explicitly or the pair survives every teardown.
+	if not hadEntry and typeof(root) == "Instance" then
+		root.Destroying:Connect(function()
+			ThemeManager._components[root] = nil
+		end)
 	end
 end
 

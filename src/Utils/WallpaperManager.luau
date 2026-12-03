@@ -322,6 +322,40 @@ function WallpaperManager.Prefetch(names, onProgress)
 	end
 end
 
+-- Card art: resolve the small `<name>_thumb` JPG first so a gallery never
+-- decodes full-size wallpapers. Custom files and asset ids pass through.
+function WallpaperManager.GetThumbnail(wallpaperInput, callback)
+	if wallpaperInput == nil or wallpaperInput == "" then
+		return Constants.FallbackImage
+	end
+	if type(wallpaperInput) == "number" then
+		return string.format("rbxassetid://%d", wallpaperInput)
+	end
+	local str = tostring(wallpaperInput)
+	if
+		string.sub(str, 1, 13) == "rbxassetid://"
+		or string.sub(str, 1, 11) == "rbxasset://"
+		or string.sub(str, 1, 7) == "http://"
+		or string.sub(str, 1, 8) == "https://"
+	then
+		return str
+	end
+	if tonumber(str) then
+		return "rbxassetid://" .. str
+	end
+
+	local thumb = str .. "_thumb"
+	local asset, final = assetFor(thumb, callback)
+	if asset ~= nil and asset ~= "" then
+		return asset
+	end
+	if final then
+		-- Older installs may have the full JPG but no thumbnail.
+		return WallpaperManager.GetAsset(str, callback)
+	end
+	return ""
+end
+
 function WallpaperManager.GetAsset(wallpaperInput, callback)
 	if wallpaperInput == nil or wallpaperInput == "" then
 		return Constants.FallbackImage

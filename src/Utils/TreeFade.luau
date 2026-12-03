@@ -30,6 +30,28 @@ local states = setmetatable({}, { __mode = "k" })
 -- (a fast tab double-click, a theme switch) then decline to run.
 local generations = setmetatable({}, { __mode = "k" })
 
+-- The tree shape only changes when descendants are added or removed, so a
+-- page switch reuses the instance/property list and just reads live values.
+local shapes = setmetatable({}, { __mode = "k" })
+
+-- Weak keys do not break a value -> key cycle: a captured state references the
+-- root it belongs to, so a closed window would stay alive. Drop it explicitly.
+local watched = setmetatable({}, { __mode = "k" })
+
+local function watchRoot(root)
+	if watched[root] then
+		return
+	end
+	watched[root] = true
+	root.Destroying:Connect(function()
+		roots[root] = nil
+		states[root] = nil
+		generations[root] = nil
+		shapes[root] = nil
+		watched[root] = nil
+	end)
+end
+
 local HIDDEN_ATTRIBUTE = UUID.Static("FadeHidden")
 local VEIL_ATTRIBUTE = UUID.Static("IsFadeVeil")
 
@@ -57,6 +79,7 @@ local MODE_VEIL = 2
 
 function TreeFade.MarkRoot(root)
 	if root then
+		watchRoot(root)
 		roots[root] = true
 	end
 end
@@ -136,10 +159,6 @@ local function captureInstance(entries, inst, shapeOnly)
 		captureProperty(entries, inst, "ScrollBarImageTransparency", MODE_VALUE, nil, shapeOnly)
 	end
 end
-
--- The tree shape only changes when descendants are added or removed, so a
--- page switch reuses the instance/property list and just reads live values.
-local shapes = setmetatable({}, { __mode = "k" })
 
 local function shapeFor(root, skipRoots)
 	local cached = shapes[root]
@@ -325,6 +344,7 @@ function TreeFade.Set(root, hidden, instant, preset, onComplete, skipRoots)
 		end
 		return
 	end
+	watchRoot(root)
 	local state
 	if hidden then
 		state = stateForHide(root, skipRoots)
@@ -358,6 +378,7 @@ function TreeFade.Snap(root, hidden, skipRoots)
 	if not root then
 		return
 	end
+	watchRoot(root)
 	local state
 	if hidden then
 		state = stateForHide(root, skipRoots)
