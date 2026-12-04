@@ -57,8 +57,7 @@ function Interaction.ResetUnder(root)
 	end
 end
 
--- Debug-only snapshot for the benchmark: how many roots currently hold a
--- reset. Entries must return to baseline after their roots are destroyed.
+-- Debug-only count of registered roots for the benchmark.
 function Interaction.GetDebugStats()
 	local registered = 0
 	for _ in pairs(resets) do

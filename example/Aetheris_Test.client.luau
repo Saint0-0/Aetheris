@@ -1958,14 +1958,8 @@ local function runBenchmark()
 	benchRunning = false
 end
 
--- Memory test: repeated bind/unbind, interaction registration and popup churn
--- should leave no retained Luau objects. ThemeManager.GetDebugStats gives an
--- exact binding-array check; Interaction.GetDebugStats gives an exact
--- reset-registry check; gcinfo() reports the Luau heap only and Roblox scripts
--- cannot force a collection (only collectgarbage("count") is allowed), so
--- Studio settles for the incremental collector and reports heap as
--- informational. Executors that allow collectgarbage("collect") get exact heap
--- PASS/FAIL too.
+-- Repeated bind/unbind, interaction and popup churn must leave no retained
+-- Luau objects; the debug counters are exact, heap is informational in Studio.
 local MEMORY_TOLERANCE_KB = 256
 local MEMORY_TOLERANCE_INSTANCES = 8
 local CAN_FORCE_GC = pcall(collectgarbage, "collect")
@@ -2126,9 +2120,7 @@ local function runMemoryTest()
 		local popupKb = collectHeapKb() - popupBaseline
 		local popupInstances = uiInstanceCount() - popupBaselineInstances
 
-		-- The interaction reset registry attaches one Destroying cleanup per
-		-- root. Register a batch, reset it repeatedly, then destroy it: the
-		-- entry count must return to baseline instead of growing per cycle.
+		-- 64 roots: entries must return to baseline after destroy.
 		local interaction = Aetheris.Interaction
 		local interactionKb = 0
 		local interactionGrowth = 0
@@ -2158,7 +2150,6 @@ local function runMemoryTest()
 				end)
 			end
 			interactionGrowth = interaction.GetDebugStats().Registered - interactionBaseline
-			-- Repeated resets must reuse the same entries, not add new ones.
 			for _ = 1, 16 do
 				interaction.ResetUnder(interactionHolder)
 			end
