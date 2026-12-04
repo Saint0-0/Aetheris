@@ -9,7 +9,7 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.10.0"
+UIChangelog.Version = "1.11.0"
 
 UIChangelog.Entries = {
 	{
