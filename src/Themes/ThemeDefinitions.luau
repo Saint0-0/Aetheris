@@ -909,6 +909,29 @@ ThemeDefinitions.Belladonna = makeTheme({
 	sectionOpacity = 0.8,
 })
 
+-- Vapor: black-on-black surfaces under electric azure and ice cyan. The
+-- surfaces stay neutral so the blue does the talking.
+ThemeDefinitions.Vapor = makeTheme({
+	window = { 8, 8, 9 },
+	sidebar = { 14, 14, 16 },
+	content = { 10, 10, 12 },
+	input = { 22, 22, 25 },
+	popup = { 12, 12, 14 },
+	primary = { 0, 190, 255 },
+	secondary = { 16, 48, 96 },
+	accent = { 60, 120, 255 },
+	text = { 240, 244, 252 },
+	muted = { 150, 156, 168 },
+	control = { 235, 242, 255 },
+	contrast = { 120, 230, 255 },
+	neutralSurfaces = true,
+	windowTransparency = 0.08,
+	sidebarTransparency = 0.45,
+	contentTransparency = 0.02,
+	sectionOpacity = 0.86,
+	popupTransparency = 0.02,
+})
+
 -- Fluent x Material: WinUI Mica neutrals under Material 3 tonal lavender,
 -- with a Material teal second hue. The explicit active tab keeps dark text
 -- readable before the wallpaper resolves.
@@ -1111,6 +1134,7 @@ local THEME_WALLPAPERS = {
 	Umbra = "rbxassetid://117181831707416",
 	Solstice = "rbxassetid://72814952517598",
 	Belladonna = "rbxassetid://109681117549974",
+	Vapor = "rbxassetid://135568871834704",
 	Bordeaux = "rbxassetid://138449744592264",
 	Cognac = "rbxassetid://84120523395389",
 	Sienna = "rbxassetid://84153724606558",

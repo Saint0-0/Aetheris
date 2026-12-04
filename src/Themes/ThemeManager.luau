@@ -585,6 +585,13 @@ function ThemeManager.GetTheme(themeInput)
 			theme[k] = v
 		end
 	end
+	-- Base is the fallback key set, but themes also carry keys Base does not
+	-- define (explicit ContrastColor, Wallpaper, neutralSurfaces). Keep those.
+	for k, v in pairs(themeTable) do
+		if k ~= "Name" and theme[k] == nil then
+			theme[k] = v
+		end
+	end
 	-- Built-ins carry their wallpaper id; custom tables may carry a file or id.
 	theme.Name = themeTable.Name or key or "Base"
 	-- Custom themes get the same second hue derivation as the built-ins.

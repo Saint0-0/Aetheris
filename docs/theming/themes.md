@@ -1,12 +1,12 @@
 # Themes
 
-Aetheris ships with 39 hand-tuned themes. Every component follows the active one automatically — you never theme a component by hand.
+Aetheris ships with 40 hand-tuned themes. Every component follows the active one automatically — you never theme a component by hand.
 
 ## The roster
 
 **Neutrals:** Basalt, Pewter, Tungsten, Flint, Obsidian, Marl, Onyx, Graphite, Sable, Verdant.
 
-**Vibrant darks:** Abyss, Riptide, Lazuli, Murex, Dahlia, Carmine, Kiln, Saffron, Malachite, Lagoon, Chartreuse, Umbra, Solstice, Belladonna.
+**Vibrant darks:** Abyss, Riptide, Lazuli, Murex, Dahlia, Carmine, Kiln, Saffron, Malachite, Lagoon, Chartreuse, Umbra, Solstice, Belladonna, Vapor.
 
 **Warm darks:** Bordeaux, Cognac, Sienna, Rosewood, Cinder.
 
@@ -15,6 +15,8 @@ Aetheris ships with 39 hand-tuned themes. Every component follows the active one
 **Lights:** Alabaster, Wheat, Glacier, Blossom, Apricot, Mica.
 
 `Basalt` is the default. `"Default"` in code always means the launch theme, whatever that ends up being.
+
+`Vapor` is the neon outlier: near-neutral black surfaces under electric azure and ice-cyan highlights.
 
 ## Setting a theme
 
@@ -45,6 +47,6 @@ Transparency varies per theme too: some ship a see-through sidebar over an opaqu
 
 ## Wallpapers
 
-Every native theme carries its own uploaded Roblox wallpaper asset id, named for that theme. Nothing is downloaded at runtime. The gallery loads small `rbxthumb://` crops near the viewport, while the live shell and preview popup use the full asset; leaving the Themes page releases the card art. Base keeps the neutral slate fallback because it has no dedicated art.
+Every native theme carries its own Roblox wallpaper asset id, named for that theme. Nothing is downloaded at runtime. The gallery loads small `rbxthumb://` crops near the viewport, while the live shell and preview popup use the full asset; leaving the Themes page releases the card art. Base keeps the neutral slate fallback because it has no dedicated art.
 
 Set `Wallpaper` to a local file in `Aetheris/Wallpapers/`, an asset id, or another theme name to override the art. `WallpaperEnabled = false` hides the wallpaper without changing the palette. The JPGs under `assets/wallpapers/` are kept as source art only — builds no longer read them.
