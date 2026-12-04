@@ -22,7 +22,6 @@ end
 function Security.ParentHidden(gui, player)
 	-- selene: allow(global_usage)
 	local globals = _G
-	-- Executors often expose these as bare globals rather than _G entries.
 	local function tryContainer(containerFn)
 		if type(containerFn) ~= "function" then
 			return false
@@ -68,7 +67,6 @@ function Security.Protect(gui)
 	if syn and type(syn.protect_gui) == "function" then
 		pcall(syn.protect_gui, gui)
 	end
-	-- Bare reads catch executors that only define the hook as a global.
 	-- selene: allow(undefined_variable)
 	local protect = globals.protect_gui or protect_gui
 	if type(protect) == "function" then

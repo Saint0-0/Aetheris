@@ -61,7 +61,7 @@ function Label.new(parent, Settings, theme, window)
 		stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
 	else
 		stroke.Transparency = 1
-		-- Mark the stroke caller-owned; ThemeManager then skips it.
+		-- A caller-owned stroke is marked so ThemeManager leaves it alone.
 		stroke:SetAttribute(UUID.Static("ThemeOverride_Transparency"), 1)
 	end
 	stroke.Color = (theme and theme.StrokeColor)
@@ -100,7 +100,6 @@ function Label.new(parent, Settings, theme, window)
 
 	local renderer
 	if hasLinks then
-		-- Hide the plain label but keep it as the locale/search proxy.
 		label.Visible = false
 		label.Size = UDim2.fromOffset(0, 0)
 		label.AutomaticSize = Enum.AutomaticSize.None
@@ -146,7 +145,6 @@ function Label.new(parent, Settings, theme, window)
 	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
 	local textTransBinding = ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	local strokeTransBinding = ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Disable bindings whose condition fails and set the value directly.
 	if not showContainer then
 		bgTransBinding:SetEnabled(false)
 		container:SetAttribute(UUID.Static("ThemeOverride_BackgroundTransparency"), 1)
@@ -214,7 +212,6 @@ function Label.new(parent, Settings, theme, window)
 				end
 			end,
 			Destroy = function(_self)
-				-- Drop the bindings so nothing stays in the ThemeManager registry.
 				ThemeManager.UnbindInstance(label)
 				ThemeManager.UnbindInstance(container)
 				ThemeManager.UnbindInstance(stroke)

@@ -3,13 +3,11 @@
 
 	Builds the main window shell and exposes tabs, themes, popups and
 	notifications. Teardown disconnects listeners and cancels pending tweens.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
 
 --# selene: allow(undefined_variable)
--- setclipboard is an executor global, injected at runtime.
 
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -47,11 +45,9 @@ local UUID = require("../Utils/UUID")
 local Window = {}
 Window.__index = Window
 
--- Per-window animation and drag style defaults.
 Window.AnimationStyle = "Smooth"
 Window.DragStyle = "Instant"
 
--- Shell wash gradients multiply what they paint; dark themes take a stronger stop.
 local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
@@ -68,9 +64,8 @@ end
 function Window.new(Settings)
 	Settings = Settings or {}
 
-	-- Persisted settings win over CreateWindow's Theme and MinimizeKey.
 	SettingsStore.Load()
-	-- The locale must be active before any page or popup builds.
+	-- The locale must be active before pages or popups resolve their strings.
 	Locale.setActive(SettingsStore.Get("Locale"))
 	local savedTheme = SettingsStore.Get("Theme")
 	local savedKey = SettingsStore.Get("MinimizeKey")
@@ -82,51 +77,41 @@ function Window.new(Settings)
 	end
 	Sound.SetVolume(SettingsStore.Get("Volume"))
 	Tween.SpinsEnabled = SettingsStore.Get("SpinsEnabled")
-	-- Apply the saved font before components read Constants.Font().
 	Constants.SetFontAsset(SettingsStore.Get("Font"))
 
 	local resolvedTheme = ThemeManager.GetTheme(Settings.Theme)
 	local theme = resolvedTheme
-	-- Wallpapers resolve by theme name first, so keep the name available
-	-- before the window object exists.
 	local activeThemeName = type(Settings.Theme) == "string" and Settings.Theme or ThemeManager.DefaultTheme
 
 	local player = Players.LocalPlayer
 	local secureMode = Settings.AETHERIS_SECUREMODE == true
-	-- Secure mode hides UUID semantics in the Explorer.
 	UUID.SetSecureMode(secureMode)
 
-	-- Forward-declared so early closures can reach the finished window.
 	local self
 
-	-- Hoisted so every handler sees this window's styles.
 	local animationStyle = Settings.AnimationStyle or "Smooth"
 	local dragStyle = Settings.DragStyle or "Instant"
 
-	-- Tracked here because they are not ScreenGui children.
 	local dragInputConnection
 	local resizeInputConnection
 	local resizeStepConnection
 	local minimizeKeyConnection
-	local inputEndedConnection -- Recreated per drag or resize gesture.
+	local inputEndedConnection
 	local clockStopped = false
 
 	local ScreenGui = Instance.new("ScreenGui")
 	ScreenGui.Name = Settings.ScreenGuiName or UUID.Static("Aetheris")
 	ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	ScreenGui.ResetOnSpawn = false
-	-- DisplayOrder, inset and Parent are caller-settable.
 	if Settings.DisplayOrder ~= nil then
 		ScreenGui.DisplayOrder = Settings.DisplayOrder
 	end
 	ScreenGui.IgnoreGuiInset = Settings.IgnoreGuiInset == true
 	if secureMode then
-		-- Secure mode prefers a hidden gethui, then CoreGui.
 		Security.Apply(ScreenGui, { Parent = Settings.Parent, Player = player })
 	elseif Settings.Parent ~= nil then
 		ScreenGui.Parent = Settings.Parent
 	else
-		-- Bounded wait so a missing PlayerGui cannot hang the load.
 		local playerGui = player and player:FindFirstChild("PlayerGui")
 		if not playerGui and player then
 			playerGui = player:WaitForChild("PlayerGui", 5)
@@ -134,10 +119,6 @@ function Window.new(Settings)
 		ScreenGui.Parent = playerGui or game:GetService("CoreGui")
 	end
 
-	-- Plain Frame so the shell is never rasterised into a CanvasGroup texture
-	-- (that 1024px cap is what blurred text as the window widened). PageFade
-	-- walks the tree instead. Page layers marked by PageFade.Layer are skipped
-	-- here so window and page fades never clobber each other.
 	local MainFrame = Instance.new("Frame")
 	MainFrame.Name = UUID.Static("Window")
 	MainFrame.BorderSizePixel = 0
@@ -146,7 +127,6 @@ function Window.new(Settings)
 	MainFrame.AnchorPoint = Vector2.new(0, 0)
 	MainFrame.Size = UDim2.fromScale(0.72026, 0.96995)
 	MainFrame.Position = UDim2.fromScale(0.013, 0.015)
-	-- Cosmetic only, but kept in sync with the theme stroke.
 	MainFrame.BorderColor3 = theme.StrokeColor or Color3.fromRGB(41, 41, 41)
 	MainFrame:SetAttribute(UUID.Static("SkipFadeRoots"), true)
 	MainFrame.Parent = ScreenGui
@@ -216,7 +196,6 @@ function Window.new(Settings)
 	MainFrameCorner.CornerRadius = UDim.new(0, 12)
 	MainFrameCorner.Parent = MainFrame
 
-	-- Shell wash: a static multiplier over the theme fill.
 	local shellWash = Instance.new("UIGradient")
 	shellWash.Name = UUID.Static("WindowWash")
 	shellWash.Rotation = 90
@@ -226,13 +205,11 @@ function Window.new(Settings)
 	})
 	shellWash.Parent = MainFrame
 
-	-- UI scale; the window resizes around its top-left anchor.
 	local MainFrameScale = Instance.new("UIScale")
 	MainFrameScale.Name = UUID.Static("WindowScale")
 	MainFrameScale.Scale = SettingsStore.Get("UIScale") or 1
 	MainFrameScale.Parent = MainFrame
 
-	-- Shadow colour is themed at construction; its geometry is fixed.
 	local MainFrameShadow = Instance.new("UIShadow")
 	MainFrameShadow.Color = theme.MainframeShadowColor or MainFrameShadow.Color
 	MainFrameShadow.Transparency = 0.45
@@ -244,20 +221,17 @@ function Window.new(Settings)
 	MainFrameSizeConstraint.MinSize = Vector2.new(425, 360)
 	MainFrameSizeConstraint.Parent = MainFrame
 
-	-- Wallpaper art melts downward into the fill below it.
 	local function newWallpaper(parent, name)
 		local image = Instance.new("ImageLabel")
 		image.Name = UUID.Static(name)
 		image.BorderSizePixel = 0
 		image.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 		image.BackgroundTransparency = 1
-		-- Seed the theme's art immediately; custom local art resolves in place.
 		WallpaperManager.ApplyTo(image, theme, "Base")
 		image.Size = UDim2.fromScale(1, 1)
 		image.ScaleType = Enum.ScaleType.Crop
 		image.Parent = parent
 
-		-- The art eases into the fill rather than holding a hard band.
 		local melt = Instance.new("UIGradient")
 		melt.Rotation = 90
 		melt.Transparency = NumberSequence.new({
@@ -273,19 +247,16 @@ function Window.new(Settings)
 		return image
 	end
 
-	-- Created before the content fill so it shows through translucent surfaces.
 	local windowWallpaper = newWallpaper(MainFrame, "WindowWallpaper")
 	local windowWallpaperCorner = Instance.new("UICorner")
 	windowWallpaperCorner.CornerRadius = MainFrameCorner.CornerRadius
 	windowWallpaperCorner.Parent = windowWallpaper
 
-	-- Separate fill right of the sidebar keeps content readable.
 	local ContentBackground = Instance.new("Frame")
 	ContentBackground.Name = UUID.Static("ContentBackground")
 	ContentBackground.BorderSizePixel = 0
 	ContentBackground.BackgroundColor3 = theme.ContentBackgroundColor or theme.WindowColor
 	ContentBackground.BackgroundTransparency = theme.ContentBackgroundTransparency or theme.WindowTransparency or 0
-	-- Sidebar is clamped to 186px; anchor (1, 0.5) pins the right edge.
 	ContentBackground.AnchorPoint = Vector2.new(1, 0.5)
 	ContentBackground.Position = UDim2.fromScale(1, 0.5)
 	ContentBackground.Size = UDim2.new(1, -186, 1, 0)
@@ -299,7 +270,6 @@ function Window.new(Settings)
 	ContentBackgroundCorner.BottomRightRadius = UDim.new(0, 12)
 	ContentBackgroundCorner.Parent = ContentBackground
 
-	-- Content layer sits on the content fill and mirrors its corners.
 	local contentWallpaper = newWallpaper(ContentBackground, "ContentWallpaper")
 	local contentWallpaperCorner = Instance.new("UICorner")
 	contentWallpaperCorner.TopLeftRadius = ContentBackgroundCorner.TopLeftRadius
@@ -308,18 +278,13 @@ function Window.new(Settings)
 	contentWallpaperCorner.BottomRightRadius = ContentBackgroundCorner.BottomRightRadius
 	contentWallpaperCorner.Parent = contentWallpaper
 
-	-- Art follows the active theme; transparency and visibility come from UI
-	-- Settings. The store is the source of truth so a theme switch or a late
-	-- settings write cannot resurrect a disabled layer from stale locals.
 	local function refreshWallpapers(t)
 		t = t or {}
-		-- Custom themes may override the shared art with a local file or asset id.
 		WallpaperManager.ApplyTo(windowWallpaper, t, "Base")
 		WallpaperManager.ApplyTo(contentWallpaper, t, "Base")
 		local trans = math.clamp(SettingsStore.Get("WallpaperTransparency") or 0.85, 0, 1)
 		local windowOn = SettingsStore.Get("WindowWallpaperEnabled") == true
 		local contentOn = SettingsStore.Get("ContentWallpaperEnabled") == true
-		-- With both layers on, content wins, matching the UISettings default.
 		if contentOn and windowOn then
 			windowOn = false
 		end
@@ -330,7 +295,6 @@ function Window.new(Settings)
 	end
 	refreshWallpapers(theme)
 
-	-- Full-size bloom layer; the glow fades before the rounded edge, so no inner cut shows.
 	local aurora = Aurora.new(MainFrame, {
 		Theme = theme,
 		CornerRadius = MainFrameCorner.CornerRadius,
@@ -357,7 +321,6 @@ function Window.new(Settings)
 	WindowControlsLayout.FillDirection = Enum.FillDirection.Horizontal
 	WindowControlsLayout.Parent = WindowControls
 
-	-- Each control gets a UIScale for hover and press feedback.
 	local function makeControlButton(name, icon, layoutOrder, parent)
 		local btn = Instance.new("ImageButton")
 		btn.Name = UUID.Static("WindowControl:" .. name)
@@ -403,7 +366,6 @@ function Window.new(Settings)
 		makeControlButton("MaximizeButton", Icons["maximize"] or "rbxassetid://76045941763188", 2, WindowControls)
 	local CloseButton =
 		makeControlButton("CloseButton", Icons["x"] or "rbxassetid://110786993356448", 3, WindowControls)
-	-- Settings gear sits first in the cluster; its handler is wired below.
 	local SettingsButton = makeControlButton("SettingsButton", Icons["settings"], 0, WindowControls)
 
 	local PageTitle = Instance.new("TextLabel")
@@ -414,13 +376,11 @@ function Window.new(Settings)
 	PageTitle.TextXAlignment = Enum.TextXAlignment.Left
 	PageTitle.TextTransparency = 0.3
 	PageTitle.BackgroundTransparency = 1
-	-- Regular base weight; Medium comes from weight spans, not <b>.
 	PageTitle.FontFace = Constants.Font(Enum.FontWeight.Regular)
 	PageTitle.TextColor3 = theme.TitleTextColor
 	PageTitle.RichText = true
 	PageTitle.AutomaticSize = Enum.AutomaticSize.X
 	PageTitle.Size = UDim2.fromScale(0, 0.06849)
-	-- Offset X keeps the title put on resize (186px sidebar plus 14 gap).
 	PageTitle.Position = UDim2.new(0, 200, 0.045, 0)
 	PageTitle.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	PageTitle.Text = '<font weight="500">Settings | </font>General'
@@ -440,13 +400,11 @@ function Window.new(Settings)
 	Content.Name = UUID.Static("Content")
 	Content.BorderSizePixel = 0
 	Content.BackgroundTransparency = 1
-	-- Offset X of 200px keeps the content put on resize.
 	Content.Size = UDim2.new(1, -200, 0.83149, 0)
 	Content.Position = UDim2.new(0, 200, 0.14851, 0)
 	Content.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	Content.Parent = MainFrame
 
-	-- Popups sit at window level so the ZIndex 50 tab row cannot cover them.
 	local PopUpsLayer = Instance.new("Frame")
 	PopUpsLayer.Name = UUID.Static("PopUps")
 	PopUpsLayer.BorderSizePixel = 0
@@ -466,8 +424,6 @@ function Window.new(Settings)
 	Content:GetPropertyChangedSignal("Position"):Connect(mirrorPopupsRect)
 	Content:GetPropertyChangedSignal("AnchorPoint"):Connect(mirrorPopupsRect)
 
-	-- Popovers need screen coordinates, so they live in their own full-screen
-	-- layer above the window and the modal popup layer.
 	local PopoverLayer = Instance.new("Frame")
 	PopoverLayer.Name = UUID.Static("Popovers")
 	PopoverLayer.BorderSizePixel = 0
@@ -478,7 +434,6 @@ function Window.new(Settings)
 	PopoverLayer.ZIndex = 60
 	PopoverLayer.Parent = ScreenGui
 
-	-- Toasts sit above the window, stacked bottom-centre, unclipped.
 	local Notifications = Instance.new("Frame")
 	Notifications.Name = UUID.Static("Notifications")
 	Notifications.BorderSizePixel = 0
@@ -501,7 +456,6 @@ function Window.new(Settings)
 	NotificationsPadding.PaddingBottom = UDim.new(0, 14)
 	NotificationsPadding.Parent = Notifications
 
-	-- Settings pages overlay; the default pages are built later.
 	local SettingsPages = Instance.new("Frame")
 	SettingsPages.Name = UUID.Static("SettingsPages")
 	SettingsPages.Visible = false
@@ -571,19 +525,16 @@ function Window.new(Settings)
 	TabList.BackgroundTransparency = 1
 	TabList.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left
 	TabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	-- The bottom offset leaves room for the divider and user info.
 	TabList.Size = UDim2.new(1, 0, 1, -145)
 	TabList.Position = UDim2.fromOffset(0, 94)
 	TabList.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	TabList.ScrollBarThickness = 1
 	TabList.ScrollBarImageColor3 = theme.TertiaryColor
 	TabList.Parent = Sidebar
-	-- Labels melt into the sidebar at both scroll edges.
 	ScrollFade.Attach(TabList)
 
 	local tabListScrollbarTimer
 	TabList:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		-- Compact hides the scrollbar entirely.
 		if TabList:GetAttribute(UUID.Static("CompactNoScrollbar")) then
 			TabList.ScrollBarImageTransparency = 1
 			return
@@ -610,7 +561,6 @@ function Window.new(Settings)
 	SearchBar.BackgroundColor3 = theme.SearchBarBackgroundColor
 	SearchBar.BackgroundTransparency = 1
 	SearchBar:SetAttribute(UUID.Static("IsSearchFocused"), false)
-	-- Fixed offset below the script info.
 	SearchBar.Size = UDim2.new(1, 0, 0, 26)
 	SearchBar.Position = UDim2.fromOffset(0, 48)
 	SearchBar.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -668,11 +618,9 @@ function Window.new(Settings)
 	SearchBarBottomDivider.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	SearchBarBottomDivider.Parent = SearchBar
 
-	-- Focus sharpens the bar, stroke, icon and divider.
 	SearchBar.BackgroundTransparency = 1
 	SearchBox.Focused:Connect(function()
 		SearchBar:SetAttribute(UUID.Static("IsSearchFocused"), true)
-		-- Read the live theme so focus follows later theme switches.
 		local liveTheme = self._theme or theme
 		Tween.Play(SearchBar, "Fast", { BackgroundTransparency = liveTheme.SearchBarBackgroundTransparency or 0 })
 		SearchBoxStroke.Color = liveTheme.StrokeColor or SearchBoxStroke.Color
@@ -688,8 +636,6 @@ function Window.new(Settings)
 		Tween.Play(SearchBarBottomDivider, "Fast", { BackgroundTransparency = 0.9 })
 	end)
 
-	-- Filter immediately; SearchFilter reuses its cached page index, so the
-	-- per-keystroke work is only the label scan.
 	SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
 		if self and self.ApplySearch and SearchBox.Parent then
 			self:ApplySearch()
@@ -701,7 +647,6 @@ function Window.new(Settings)
 	SidebarDivider.BorderSizePixel = 0
 	SidebarDivider.BackgroundColor3 = theme.TertiaryColor
 	SidebarDivider.BackgroundTransparency = 0.9
-	-- Bottom-anchored above the user info.
 	SidebarDivider.AnchorPoint = Vector2.new(0.5, 1)
 	SidebarDivider.Size = UDim2.new(0.8, 1, 0, 1)
 	SidebarDivider.Position = UDim2.new(0.5, 0, 1, -48)
@@ -751,12 +696,10 @@ function Window.new(Settings)
 	PlayerHeadshotCorner.CornerRadius = UDim.new(0, 10)
 	PlayerHeadshotCorner.Parent = PlayerHeadshot
 
-	-- Toggles the overlay from its live visibility state.
 	SettingsButton.MouseButton1Click:Connect(function()
 		if SettingsPages.Visible then
 			SettingsPages.Visible = false
 			TabContent.Visible = true
-			-- Hand the title back to the sidebar tab underneath.
 			if self.TabGroup then
 				self.TabGroup:SyncTitle()
 			end
@@ -767,7 +710,6 @@ function Window.new(Settings)
 				self.SettingsTabGroup:RefreshTitle()
 			end
 		end
-		-- The active page changes with the overlay.
 		PageAwareness.Refresh()
 	end)
 
@@ -828,15 +770,12 @@ function Window.new(Settings)
 	DisplayName.Text = player and player.DisplayName or "Guest"
 	DisplayName.Parent = NameContainer
 
-	-- Auto-mask hides the names at startup; a click then only offers to disable it.
 	local originalDisplayName = DisplayName.Text
 	local originalUsername = Username.Text
-	-- A fixed width regardless of name length, so nothing leaks through.
 	local function maskOf()
 		return "********"
 	end
 	local autoMask = SettingsStore.Get("MaskDisplayName") == true
-	-- Session-only mask state, used while auto-mask is off.
 	local manualMask = false
 	local function isMasked()
 		return autoMask or manualMask
@@ -864,10 +803,8 @@ function Window.new(Settings)
 			Username.Text = showMask and maskOf() or originalUsername
 		end
 	end
-	-- Startup paint applies auto-mask immediately.
 	applyMask(false)
 
-	-- Single source of truth for auto-mask; idempotent so callbacks cannot loop.
 	local function setMaskEnabled(on, animate)
 		on = on == true
 		if autoMask == on and not manualMask then
@@ -877,7 +814,6 @@ function Window.new(Settings)
 		manualMask = false
 		SettingsStore.Set("MaskDisplayName", on)
 		if self and self._maskToggle and self._maskToggle.GetState and self._maskToggle:GetState() ~= on then
-			-- UpdateState re-enters here, where the guard returns early.
 			self._maskToggle:UpdateState(on)
 		end
 		applyMask(animate ~= false)
@@ -888,7 +824,6 @@ function Window.new(Settings)
 			return
 		end
 		if autoMask then
-			-- Auto-mask owns the state, so ask before unmasking.
 			self:Toast({
 				Title = "Auto-mask is on",
 				Description = "Turn auto-mask off to show your name?",
@@ -907,7 +842,6 @@ function Window.new(Settings)
 				},
 			})
 		else
-			-- With auto-mask off, a click toggles the mask silently.
 			manualMask = not manualMask
 			applyMask(true)
 		end
@@ -939,7 +873,6 @@ function Window.new(Settings)
 	TimeLabel.Position = UDim2.fromScale(0.83, 0.89262)
 	TimeLabel.Parent = UserInfoGroup
 
-	-- The loop exits on teardown or when the label is gone.
 	task.spawn(function()
 		while not clockStopped do
 			task.wait(1)
@@ -1017,24 +950,20 @@ function Window.new(Settings)
 	ScriptName.Size = UDim2.fromScale(1.36294, 0.44828)
 	ScriptName.RichText = true
 	ScriptName.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	-- Secure mode ships no default title, which would fingerprint the UI.
 	ScriptName.Text = if secureMode then "" else "Aetheris | Jailbreak"
 	ScriptName.LayoutOrder = 1
 	ScriptName.AutomaticSize = Enum.AutomaticSize.XY
 	ScriptName.Position = UDim2.fromScale(0, 0)
 	ScriptName.Parent = ScriptInfoContainer
 
-	-- Pinned tag colours live on attributes; nil follows the theme.
 	local tagGradients = {}
 
-	-- Restamp tag gradients; a pinned base or accent wins over the theme.
 	local function restampThemeGradients(t)
 		local accent = t.AccentColor or Color3.fromRGB(108, 140, 255)
 		local base = t.PopupBackgroundColor or t.WindowColor or Color3.fromRGB(20, 20, 22)
 		for _, g in ipairs(tagGradients) do
 			local pill = g and g.Parent
 			if pill then
-				-- The fill and the gradient target are independent.
 				local pinnedBase = g:GetAttribute(UUID.Static("TagBaseColor"))
 				local pinnedAccent = g:GetAttribute(UUID.Static("TagAccentColor"))
 				local fill = (typeof(pinnedBase) == "Color3") and pinnedBase or base
@@ -1050,7 +979,6 @@ function Window.new(Settings)
 	end
 	restampThemeGradients(theme)
 
-	-- Up to 3 tag pills; table entries may pin their colours.
 	local TagsContainer = Instance.new("Frame")
 	TagsContainer.Name = UUID.Static("ScriptTags")
 	TagsContainer.BorderSizePixel = 0
@@ -1078,13 +1006,11 @@ function Window.new(Settings)
 			name = tostring(spec)
 		end
 
-		-- Each pill gets 1/total of the row minus its share of the gaps.
 		local widthOffset = -(TAG_GAP * (total - 1)) / total
 
 		local pill = Instance.new("Frame")
 		pill.Name = UUID.Generate("TagPill")
 		pill.BorderSizePixel = 0
-		-- The gradient below fades the fill toward the accent.
 		pill.BackgroundColor3 = bgColor or theme.PopupBackgroundColor or theme.WindowColor or Color3.fromRGB(20, 20, 22)
 		pill.BackgroundTransparency = 0
 		pill.Size = UDim2.new(1 / total, widthOffset, 0, 14)
@@ -1098,14 +1024,12 @@ function Window.new(Settings)
 
 		local pillGradient = Instance.new("UIGradient")
 		pillGradient.Rotation = -55
-		-- Record pinned colours so a theme switch preserves them.
 		if bgColor then
 			pillGradient:SetAttribute(UUID.Static("TagBaseColor"), bgColor)
 		end
 		if accColor then
 			pillGradient:SetAttribute(UUID.Static("TagAccentColor"), accColor)
 		end
-		-- White to accent sheen across the pill.
 		pillGradient.Color = ColorSequence.new(
 			Color3.fromRGB(255, 255, 255),
 			accColor or theme.AccentColor or Color3.fromRGB(108, 140, 255)
@@ -1117,7 +1041,6 @@ function Window.new(Settings)
 		pillGradient.Parent = pill
 		table.insert(tagGradients, pillGradient)
 
-		-- Bloom matches the pill fill, not the accent.
 		local glow = Instance.new("UIShadow")
 		glow.Color = bgColor or theme.PopupBackgroundColor or theme.WindowColor or Color3.fromRGB(20, 20, 22)
 		glow.Transparency = 0.6
@@ -1141,7 +1064,6 @@ function Window.new(Settings)
 		label.Size = UDim2.fromScale(1, 1)
 		label.Parent = pill
 
-		-- The solid fill owns the colour; the gradient is only a sheen.
 		if txtColor then
 			ThemeManager.SetColorOverride(label, "TextColor3", txtColor)
 		else
@@ -1196,16 +1118,12 @@ function Window.new(Settings)
 	self.DragStyle = dragStyle
 	self.MainFrameShadow = MainFrameShadow
 	self.Aurora = aurora
-	-- Attach as a method; call sites use colon syntax.
 	self.SetMaskEnabled = function(_me, on, animate)
 		setMaskEnabled(on, animate)
 	end
 
-	-- Stored before settings pages and scripts build.
 	self._theme = theme
 
-	-- Wallpaper toggles persist immediately so a re-execution cannot restore a
-	-- stale layer from the debounced save; the store also gates theme switches.
 	self.SetWindowWallpaper = function(_me, on)
 		SettingsStore.Set("WindowWallpaperEnabled", on == true)
 		SettingsStore.Flush()
@@ -1217,16 +1135,12 @@ function Window.new(Settings)
 		refreshWallpapers(_me._theme)
 	end
 	self.SetWallpaperTransparency = function(_me, value)
-		-- Sliders fire every frame while dragging, so this stays on the shared
-		-- debounce instead of writing the settings file per tick.
 		SettingsStore.Set("WallpaperTransparency", math.clamp(value, 0, 1))
 		refreshWallpapers(_me._theme)
 	end
 
-	-- Original theme name, used to mark the active card.
 	self._themeName = activeThemeName
 
-	-- Only a single letter is uppercased; key names match Enum.KeyCode.Name.
 	local mk = Settings.MinimizeKey
 	if type(mk) ~= "string" or mk == "" then
 		self._minimizeKey = "M"
@@ -1240,7 +1154,7 @@ function Window.new(Settings)
 	self.Notifications = Notifications
 	self.ContentBackground = ContentBackground
 	self.Content = Content
-	self.PopUpsFolder = PopUpsLayer -- Kept for API stability.
+	self.PopUpsFolder = PopUpsLayer
 	self.PopoverLayer = PopoverLayer
 	self.SettingsPages = SettingsPages
 	self.TabContent = TabContent
@@ -1256,10 +1170,8 @@ function Window.new(Settings)
 		local resizeHovered = false
 		local resizeStart
 		local startSize
-		local pendingResize -- New size queued for the next frame.
+		local pendingResize
 
-		-- One size write per frame: InputChanged can fire several times per
-		-- frame, and every write re-lays out the tree.
 		local function flushResize()
 			if not pendingResize then
 				return
@@ -1276,7 +1188,6 @@ function Window.new(Settings)
 			end
 		end
 
-		-- Faint on hover, fully visible while dragging.
 		local function updateResizeVisual()
 			local target = 1
 			if resizing then
@@ -1345,7 +1256,6 @@ function Window.new(Settings)
 		end)
 	end
 
-	-- Shared tooltip for the pill buttons.
 	local tooltip = Tooltip.new(ScreenGui, theme)
 	self.Tooltip = tooltip
 
@@ -1353,19 +1263,17 @@ function Window.new(Settings)
 		return animationStyle == "Snappy" and "WindowToggleSnappy" or "WindowToggle"
 	end
 
-	-- GroupTransparency dims the whole pill at rest in one property.
-	local PILL_CROSS = 64 -- Cross-axis size: a 40px button plus hover breathing room.
-	local PILL_MAIN_PAD = 15 -- Blank travel at each end so hover-scaled icons never clip.
+	local PILL_CROSS = 64
+	local PILL_MAIN_PAD = 15
 	local pill = Instance.new("CanvasGroup")
 	pill.Name = UUID.Generate("MinimizePill")
 	pill.AutomaticSize = Enum.AutomaticSize.None
 	pill.Size = UDim2.fromOffset(PILL_CROSS, PILL_CROSS)
 
-	local pillLayout -- Forward declaration; created below.
-	local pillScroll -- Forward declaration; created below.
-	local pillPad -- Forward declaration; padding follows the dock axis.
+	local pillLayout
+	local pillScroll
+	local pillPad
 
-	-- Pill position and tooltip side come from the stored side.
 	local PILL_SIDES = {
 		right = { anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -12, 0.5, 0), tip = "Left" },
 		left = { anchor = Vector2.new(0, 0.5), position = UDim2.new(0, 12, 0.5, 0), tip = "Right" },
@@ -1377,7 +1285,6 @@ function Window.new(Settings)
 		return PILL_SIDES[s] and s or "right"
 	end
 
-	-- Size the pill to its buttons, capped so long tab lists scroll.
 	local function updatePillSize()
 		if not (pillScroll and pillLayout) then
 			return
@@ -1386,7 +1293,6 @@ function Window.new(Settings)
 		local horizontal = (side == "top" or side == "bottom")
 		local count = (self.TabGroup and #self.TabGroup.Tabs) or 0
 		local content = count > 0 and (count * 40 + (count - 1) * 8) or 40
-		-- The canvas is computed by hand, so it carries the main-axis padding.
 		local canvas = content + PILL_MAIN_PAD * 2
 
 		local viewport = ScreenGui.AbsoluteSize
@@ -1394,7 +1300,6 @@ function Window.new(Settings)
 			local cam = workspace.CurrentCamera
 			viewport = (cam and cam.ViewportSize) or Vector2.new(1920, 1080)
 		end
-		-- Seven tabs fit; an eighth turns the pill into a scroller.
 		local scrollable = count > 7
 		local limit = horizontal and math.max(160, viewport.X * 0.8) or math.max(160, viewport.Y * 0.6)
 		local visible = scrollable and math.min(canvas, limit) or canvas
@@ -1420,7 +1325,6 @@ function Window.new(Settings)
 		local def = PILL_SIDES[side]
 		pill.AnchorPoint = def.anchor
 		pill.Position = def.position
-		-- Top and bottom docks run horizontally.
 		local horizontal = (side == "top" or side == "bottom")
 		if pillLayout then
 			pillLayout.FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical
@@ -1433,9 +1337,6 @@ function Window.new(Settings)
 			pillScroll.AutomaticCanvasSize = Enum.AutomaticSize.None
 		end
 		if pillPad then
-			-- Padding follows the dock: the cross axis carries the breathing
-			-- room a hover-scaled button needs, the main axis pads both ends so
-			-- the first and last icon never clip against the pill edge.
 			local cross = 8
 			local main = PILL_MAIN_PAD
 			pillPad.PaddingTop = UDim.new(0, horizontal and cross or main)
@@ -1453,13 +1354,12 @@ function Window.new(Settings)
 		applyPillPosition()
 	end
 
-	-- Compact mode collapses the sidebar and moves the tabs under the title bar.
 	do
-		local COMPACT_ENTER = 672 -- Below this width the layout compacts.
-		local COMPACT_EXIT = 712 -- Above this width it expands again.
+		local COMPACT_ENTER = 672
+		local COMPACT_EXIT = 712
 		local compact = false
-		local saved = nil -- Captured expanded values for restore.
-		local initialized = false -- Gates auto mode after the first resolve.
+		local saved = nil
+		local initialized = false
 
 		local function captureExpanded()
 			return {
@@ -1496,12 +1396,10 @@ function Window.new(Settings)
 			}
 		end
 
-		-- Restyle the button and its children together.
 		local function styleTabButton(btn, horizontal)
 			if not btn or not btn:IsA("TextButton") then
 				return
 			end
-			-- Raise the button above the content layers.
 			btn.ZIndex = 60
 			local tabName = btn:FindFirstChild(UUID.Static("TabName"))
 			local tabImage = btn:FindFirstChild(UUID.Static("TabImage"))
@@ -1547,7 +1445,6 @@ function Window.new(Settings)
 				saved = captureExpanded()
 			end
 			if on then
-				-- Reparent before hiding the sidebar, or tab spins pause permanently.
 				TabList.LayoutOrder = -1
 				TabList.ZIndex = 50
 				TabList.ClipsDescendants = true
@@ -1557,13 +1454,11 @@ function Window.new(Settings)
 				TabList:SetAttribute(UUID.Static("CompactNoScrollbar"), true)
 				TabList.ScrollBarImageTransparency = 1
 				TabList.AutomaticCanvasSize = Enum.AutomaticSize.X
-				-- Pin canvas height, or centred pills render at the canvas bottom.
 				TabList.CanvasSize = UDim2.fromScale(0, 1)
 				TabList.CanvasPosition = Vector2.new(0, 0)
 				TabList.AnchorPoint = Vector2.new(0.5, 0)
 				TabList.Position = UDim2.new(0.5, 0, 0, 65)
 				TabList.Size = UDim2.new(0.95, 0, 0, 40)
-				-- Compact padding; sidebar dividers are hidden below.
 				local compactPad = TabList:FindFirstChild(UUID.Static("CompactPad"))
 				if not compactPad then
 					compactPad = Instance.new("UIPadding")
@@ -1581,7 +1476,6 @@ function Window.new(Settings)
 				TabListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 				TabListLayout.VerticalAlignment = Enum.VerticalAlignment.Top
 				restyleTabButtons(true)
-				-- Search docks into the window-controls cluster.
 				SearchBar.Parent = WindowControls
 				SearchBar.AnchorPoint = Vector2.new(0, 0)
 				SearchBar.LayoutOrder = -1
@@ -1589,14 +1483,12 @@ function Window.new(Settings)
 				SearchBar.Position = UDim2.fromScale(0, 0)
 				SearchBarBottomDivider.Position = UDim2.new(0.5, 0, 0, 30)
 				SearchBarBottomDivider.Visible = false
-				-- Content spans the full width below the tab row.
 				Content.Size = UDim2.new(1, -16, 1, -124)
 				Content.Position = UDim2.fromOffset(8, 90)
 				Tween.Play(Content, "Smooth", { Position = UDim2.fromOffset(8, 100) })
 				ContentBackground.AnchorPoint = Vector2.new(0, 0)
 				ContentBackground.Size = UDim2.fromScale(1, 1)
 				ContentBackground.Position = UDim2.fromScale(0, 0)
-				-- Compact content is full-bleed, so every corner rounds.
 				ContentBackgroundCorner.TopLeftRadius = UDim.new(0, 12)
 				ContentBackgroundCorner.BottomLeftRadius = UDim.new(0, 12)
 				ContentBackgroundCorner.TopRightRadius = UDim.new(0, 12)
@@ -1605,26 +1497,20 @@ function Window.new(Settings)
 				contentWallpaperCorner.BottomLeftRadius = ContentBackgroundCorner.BottomLeftRadius
 				contentWallpaperCorner.TopRightRadius = ContentBackgroundCorner.TopRightRadius
 				contentWallpaperCorner.BottomRightRadius = ContentBackgroundCorner.BottomRightRadius
-				-- Script info replaces the page title in compact mode.
 				PageTitle.Visible = false
-				-- Push settings pages clear of the compact title bar.
 				SettingsPages.Position = UDim2.new(0.5, 0, 0.5, 12)
 				TabContent.Position = UDim2.fromScale(0.5, 0.55)
 				TabContentPadding.PaddingTop = UDim.new(0, 0)
 				ScriptInfo.Parent = MainFrame
 				ScriptInfo.Size = UDim2.fromOffset(200, 40)
 				ScriptInfo.Position = UDim2.fromOffset(5, 5)
-				-- Content drops to one column.
 				if self.TabGroup and self.TabGroup.SetCompact then
 					self.TabGroup:SetCompact(true)
 				end
-				-- Lower minimum size so the window can shrink.
 				MainFrameSizeConstraint.MinSize = Vector2.new(425, 380)
-				-- The row slides down into place.
 				TabList.Position = UDim2.new(0.5, 0, 0, 60)
 				Tween.Play(TabList, "Smooth", { Position = UDim2.new(0.5, 0, 0, 65) })
 			else
-				-- Cancel entry tweens first, or a rapid flip leaves them running and misplaces the layout.
 				Tween.CancelProperty(Content, "Position")
 				Tween.CancelProperty(TabList, "Position")
 				if not saved then
@@ -1665,7 +1551,6 @@ function Window.new(Settings)
 				ContentBackground.AnchorPoint = saved.contentBgAnchor
 				ContentBackground.Size = saved.contentBgSize
 				ContentBackground.Position = saved.contentBgPos
-				-- Restore the expanded corner treatment.
 				ContentBackgroundCorner.TopLeftRadius = UDim.new(0, 0)
 				ContentBackgroundCorner.BottomLeftRadius = UDim.new(0, 0)
 				ContentBackgroundCorner.TopRightRadius = UDim.new(0, 12)
@@ -1682,19 +1567,16 @@ function Window.new(Settings)
 				ScriptInfo.Parent = saved.scriptInfoParent
 				ScriptInfo.Size = saved.scriptInfoSize
 				ScriptInfo.Position = saved.scriptInfoPos
-				-- Restore two columns.
 				if self.TabGroup and self.TabGroup.SetCompact then
 					self.TabGroup:SetCompact(false)
 				end
 				MainFrameSizeConstraint.MinSize = saved.minSize
-				-- Re-capture on the next enter so restores use the current layout.
 				saved = nil
 			end
 		end
 
 		self.SetCompact = function(_self, on)
 			local want = on and true or false
-			-- Same-state calls are no-ops.
 			if want == compact then
 				return
 			end
@@ -1715,7 +1597,6 @@ function Window.new(Settings)
 					applyCompact(false)
 				end
 			else
-				-- Auto reacts only to real resizes; the window may start narrow.
 				if not initialized then
 					return
 				end
@@ -1731,7 +1612,6 @@ function Window.new(Settings)
 		end
 		self._ResolveCompact = resolveAndApply
 
-		-- Tabs added while compact get the compact styling.
 		TabList.ChildAdded:Connect(function(child)
 			if not compact then
 				return
@@ -1744,7 +1624,6 @@ function Window.new(Settings)
 		end)
 
 		MainFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(resolveAndApply)
-		-- The first pass applies only a forced mode; auto waits for a resize.
 		task.defer(function()
 			local mode = SettingsStore.Get("CompactMode") or "auto"
 			if mode == "always" or mode == "never" then
@@ -1766,7 +1645,6 @@ function Window.new(Settings)
 	pillCorner.Parent = pill
 	local pillStroke = Instance.new("UIStroke")
 	pillStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	-- Hover alone gates the stroke, so it is not theme-bound.
 	pillStroke.Transparency = 1
 	pillStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	pillStroke:SetAttribute(UUID.Static("PageFadeBase"), 1)
@@ -1781,7 +1659,6 @@ function Window.new(Settings)
 	pillScale.Scale = 1
 	pillScale.Parent = pill
 
-	-- The pill is a CanvasGroup, so the shade lives on a plain child frame.
 	local pillWash = Instance.new("Frame")
 	pillWash.Name = UUID.Static("PillWash")
 	pillWash.BorderSizePixel = 0
@@ -1797,7 +1674,6 @@ function Window.new(Settings)
 	stampWash(pillWashGradient, pillWash.BackgroundColor3)
 	pillWashGradient.Parent = pillWash
 
-	-- Dim and small at rest so the pill does not block the view.
 	local PILL_REST_GROUP = 0.55
 	local PILL_HOVER_GROUP = 0
 	local PILL_REST_SCALE = 0.85
@@ -1805,12 +1681,10 @@ function Window.new(Settings)
 	local pillHovered = false
 	pill.GroupTransparency = PILL_REST_GROUP
 
-	-- Group transparency does not cover the shadow, so it is gated separately.
 	local function applyPillShadow()
 		pillShadow.Transparency = (pillHovered and pill.Visible) and 0.5 or 1
 	end
 
-	-- The stroke is gated the same way, with the live theme colour on hover.
 	local function applyPillStroke()
 		local live = self._theme or theme
 		pillStroke.Transparency = (pillHovered and pill.Visible) and (live.StrokeTransparency or 0.93) or 1
@@ -1831,7 +1705,6 @@ function Window.new(Settings)
 		applyPillStroke()
 	end)
 
-	-- The strip scrolls so long tab lists stay on screen.
 	pillScroll = Instance.new("ScrollingFrame")
 	pillScroll.Name = UUID.Static("MinimizePillScroll")
 	pillScroll.Active = true
@@ -1866,8 +1739,6 @@ function Window.new(Settings)
 	end)
 
 	pillPad = Instance.new("UIPadding")
-	-- Cross-axis breathing room so hover-scaled buttons never clip while the
-	-- strip scrolls; values are re-applied per dock in applyPillPosition.
 	pillPad.PaddingTop = UDim.new(0, 4)
 	pillPad.PaddingBottom = UDim.new(0, 4)
 	pillPad.PaddingLeft = UDim.new(0, 4)
@@ -1883,7 +1754,6 @@ function Window.new(Settings)
 
 	local minimizeWindow
 	local restoreWindow
-	-- Built once per tab and reused across minimize cycles.
 	local pillButtonByTab = {}
 
 	local function stylePillContainer(t)
@@ -1893,7 +1763,6 @@ function Window.new(Settings)
 		pillWash.BackgroundColor3 = t.PopupBackgroundColor or Color3.fromRGB(15, 15, 16)
 		stampWash(pillWashGradient, pillWash.BackgroundColor3)
 		pillStroke.Color = t.StrokeColor or Color3.fromRGB(255, 255, 255)
-		-- Stroke transparency stays hover-gated, never stamped here.
 		applyPillStroke()
 		pillShadow.Color = t.PopupShadowColor or Color3.fromRGB(0, 0, 0)
 		applyPillShadow()
@@ -1902,16 +1771,13 @@ function Window.new(Settings)
 		end
 	end
 
-	-- Restyle one existing pill button for its tab's active state.
 	local function stylePillButton(btn, tab, t, isActive)
 		btn.BackgroundColor3 = t.ActiveTabButtonColor or t.PrimaryColor or Color3.fromRGB(99, 102, 241)
 		btn.BackgroundTransparency = isActive and 0.1 or 1
 		local back = btn:FindFirstChild(UUID.Static("BackImage"))
 		if back then
-			-- Resolve from the incoming theme, not the tab's possibly stale art.
 			WallpaperManager.ApplyThumb(back, t, "Base")
 			back.ImageTransparency = isActive and 0 or 1
-			-- Restart the spin only when the active state changes.
 			local wasActive = btn:GetAttribute(UUID.Static("PillActive")) == true
 			if isActive ~= wasActive then
 				btn:SetAttribute(UUID.Static("PillActive"), isActive)
@@ -1935,13 +1801,11 @@ function Window.new(Settings)
 		end
 	end
 
-	-- Build a pill button; called once per tab.
 	local function createPillButton(tab, i, t)
 		local isActive = (tab == (self.TabGroup and self.TabGroup.ActiveTab))
 		local btn = Instance.new("TextButton")
 		btn.Name = UUID.Generate("PillTab")
 		btn.Size = UDim2.fromOffset(40, 40)
-		-- Only the active tab shows a filled background.
 		btn.BackgroundColor3 = t.ActiveTabButtonColor or t.PrimaryColor or Color3.fromRGB(99, 102, 241)
 		btn.BackgroundTransparency = isActive and 0.1 or 1
 		btn.AutoButtonColor = false
@@ -1952,17 +1816,14 @@ function Window.new(Settings)
 		local c = Instance.new("UICorner")
 		c.CornerRadius = UDim.new(1, 0)
 		c.Parent = btn
-		-- UIScale grows from the center for the hover bounce.
 		local btnScale = Instance.new("UIScale")
 		btnScale.Scale = 1
 		btnScale.Parent = btn
-		-- Spinning-gradient backdrop, matching the sidebar tab buttons.
 		local back = Instance.new("ImageLabel")
 		back.Name = UUID.Static("BackImage")
 		back.BorderSizePixel = 0
 		back.BackgroundTransparency = 1
 		WallpaperManager.ApplyThumb(back, t, "Base")
-		-- Backdrop and spin only on the active tab.
 		back.ImageTransparency = isActive and 0 or 1
 		back.Size = UDim2.fromScale(1, 1)
 		back.ZIndex = 1501
@@ -1983,7 +1844,6 @@ function Window.new(Settings)
 			NumberSequenceKeypoint.new(1.000, 1),
 		})
 		grad.Parent = back
-		-- White hover lift between backdrop and icon.
 		local lift = Instance.new("Frame")
 		lift.Name = UUID.Static("PillLift")
 		lift.BorderSizePixel = 0
@@ -2022,7 +1882,6 @@ function Window.new(Settings)
 			Tween.Play(lift, "Lift", { BackgroundTransparency = 1 })
 			tooltip:Hide()
 		end)
-		-- Press dips the grown scale and springs back.
 		btn.MouseButton1Down:Connect(function()
 			Tween.Play(btnScale, "PressIn", { Scale = (hovered and 1.18 or 1) * 0.94 })
 		end)
@@ -2030,7 +1889,6 @@ function Window.new(Settings)
 			Tween.Play(btnScale, "PressOut", { Scale = hovered and 1.18 or 1 })
 		end)
 		btn.MouseButton1Click:Connect(function()
-			-- Mirror a sidebar tab click.
 			if self.SettingsPages then
 				self.SettingsPages.Visible = false
 			end
@@ -2040,7 +1898,6 @@ function Window.new(Settings)
 			if self.TabGroup then
 				self.TabGroup:SetActiveTab(tab)
 			end
-			-- SetActiveTab early-returns on the active tab, so force the fade layer visible.
 			if tab and tab.FadeLayer then
 				tab.FadeLayer.Visible = true
 				PageFade.Snap(tab.FadeLayer, 0)
@@ -2051,7 +1908,6 @@ function Window.new(Settings)
 		stylePillButton(btn, tab, t, isActive)
 	end
 
-	-- Ensure each tab has a pill button and restyle them all.
 	local function buildPill(themeOverride)
 		local t = themeOverride or self._theme or theme
 		tooltip:SetTheme(t)
@@ -2081,15 +1937,11 @@ function Window.new(Settings)
 		updatePillSize()
 	end
 
-	-- Exposed so Window:Tab and ApplyTheme keep the pill in sync.
 	self._refreshPill = buildPill
 
-	-- Only stable states accept a toggle, so spamming the keybind is safe.
 	local minimizeState = "shown"
 
-	-- The page layer actually on screen. Page layers are PageFade roots that the
-	-- shell fade skips, so minimize/restore fades these explicitly; otherwise
-	-- settings content or the active page would stay opaque during the fade.
+	-- Page layers are skipped by the shell fade, so minimize and restore fade them explicitly.
 	local minimizedPageLayers = {}
 
 	local function visiblePageLayer()
@@ -2107,15 +1959,12 @@ function Window.new(Settings)
 		end
 		minimizeState = "minimizing"
 		self._minimized = true
-		-- Dismiss a popover left open on the expanded shell; one opened over
-		-- the pill after this point is allowed to stay.
 		if self._popover then
 			self._popover:Hide()
 		end
 		PageAwareness.Refresh()
 		Sound.Play("UIClose")
 		self._windowFaded = true
-		-- Cancel the hide timer, then fade the scrollbar out explicitly.
 		if tabListScrollbarTimer then
 			task.cancel(tabListScrollbarTimer)
 			tabListScrollbarTimer = nil
@@ -2124,15 +1973,12 @@ function Window.new(Settings)
 			Tween.Play(TabList, "Fast", { ScrollBarImageTransparency = 1 })
 		end
 		buildPill()
-		-- Page layers are skipped by the shell fade so their own state stays
-		-- intact; fade the visible one alongside the chrome.
 		table.clear(minimizedPageLayers)
 		local activeLayer = visiblePageLayer()
 		if activeLayer and activeLayer.Visible then
 			minimizedPageLayers[#minimizedPageLayers + 1] = activeLayer
 			PageFade.Hide(activeLayer, false, nil, PageFade.WINDOW_PRESET)
 		end
-		-- Reveal the pill only after the window fade completes.
 		PageFade.Hide(MainFrame, false, function()
 			MainFrame.Visible = false
 			pillHovered = false
@@ -2140,9 +1986,7 @@ function Window.new(Settings)
 			pill.BackgroundTransparency = 0.05
 			pill.GroupTransparency = 1
 			pillScale.Scale = 0.7
-			-- Group transparency skips stroke and shadow; snap them hidden first.
 			PageFade.FadeDecorations(pill, true, true)
-			-- Pop in to the dim resting state.
 			Tween.Play(pill, "Fast", { GroupTransparency = PILL_REST_GROUP })
 			PageFade.FadeDecorations(pill, false, false)
 			Tween.Play(pillScale, "HoverIn", { Scale = PILL_REST_SCALE })
@@ -2160,10 +2004,7 @@ function Window.new(Settings)
 		self._minimized = false
 		Sound.Play("UIOpen")
 		tooltip:Hide()
-		-- Reveal the window in parallel with the pill fading out.
 		MainFrame.Visible = true
-		-- Restore every layer the minimize pass hid, not just the one on screen
-		-- now: a settings page can be replaced by a pill click while minimized.
 		for _, layer in ipairs(minimizedPageLayers) do
 			if layer.Parent then
 				PageFade.Show(layer, false, nil, PageFade.WINDOW_PRESET)
@@ -2178,16 +2019,11 @@ function Window.new(Settings)
 		PageFade.Show(MainFrame, false, function()
 			self._windowFaded = false
 			minimizeState = "shown"
-			-- Restore component state only after the fade lands: the show tweens
-			-- replay the dim look captured on hide, so running OnActive earlier
-			-- lets those tweens overwrite the restored values.
 			PageAwareness.Refresh()
 		end, PageFade.WINDOW_PRESET)
 		pillHovered = false
 		applyPillShadow()
 		applyPillStroke()
-		-- The pill is still a CanvasGroup, so fade its GroupTransparency (plus
-		-- the stroke and shadow it skips) rather than running TreeFade over it.
 		Tween.Play(pill, "Fast", { GroupTransparency = 1 })
 		PageFade.FadeDecorations(pill, true, false)
 		Tween.Play(pillScale, "Fast", { Scale = 0.85 })
@@ -2200,7 +2036,6 @@ function Window.new(Settings)
 		end)
 	end
 
-	-- External entry point; only acts from a stable state.
 	self.ToggleMinimize = function()
 		if self._destroyed then
 			return
@@ -2216,7 +2051,6 @@ function Window.new(Settings)
 		self.ToggleMinimize()
 	end)
 
-	-- Ignored while a TextBox has focus.
 	minimizeKeyConnection = UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return
@@ -2229,7 +2063,6 @@ function Window.new(Settings)
 		end
 	end)
 
-	-- Restore the default position and size.
 	self.ResetLayout = function()
 		Tween.Play(MainFrame, minimizePreset(), {
 			Size = UDim2.fromScale(0.72026, 0.96995),
@@ -2240,9 +2073,7 @@ function Window.new(Settings)
 	local preMaxSize = MainFrame.Size
 	local preMaxPosition = MainFrame.Position
 	MaximizeButton.MouseButton1Click:Connect(function()
-		-- Decide from the actual size, since a manual resize leaves a flag stale.
 		local isFull = MainFrame.Size.X.Scale >= 0.999 and MainFrame.Size.Y.Scale >= 0.999
-		-- Expand quickly; the window toggle preset is too slow here.
 		if isFull then
 			Tween.Play(MainFrame, "Fast", {
 				Size = preMaxSize,
@@ -2258,7 +2089,6 @@ function Window.new(Settings)
 		end
 	end)
 
-	-- Tear down listeners, tasks, tweens and cached popups on close.
 	self._teardown = function()
 		if self._destroyed then
 			return
@@ -2287,12 +2117,9 @@ function Window.new(Settings)
 		end
 		clockStopped = true
 
-		-- Stop tracking page state before the tree goes away.
 		PageAwareness.Detach()
 
-		-- Persist any debounced settings change before the window goes away.
 		SettingsStore.Flush()
-		-- Write any pending config auto-save while components still exist.
 		if self.ConfigManager then
 			self.ConfigManager:Flush()
 		end
@@ -2306,7 +2133,6 @@ function Window.new(Settings)
 			pillScrollbarTimer = nil
 		end
 
-		-- Spins own their handles, so drop them before the generic sweep.
 		Tween.StopSpinsUnder(ScreenGui)
 		Tween.CancelAllUnder(ScreenGui)
 
@@ -2335,17 +2161,14 @@ function Window.new(Settings)
 	end
 
 	local function doClose()
-		-- Single close pipeline; Destroy owns sound and teardown.
 		self:Destroy()
 	end
 
 	CloseButton.MouseButton1Click:Connect(function()
-		-- Confirm unless confirmation is disabled.
 		if not SettingsStore.Get("ConfirmClose") then
 			doClose()
 			return
 		end
-		-- Name the prompt after the script title.
 		local appName = (ScriptName.Text ~= "" and ScriptName.Text) or Locale.resolve("the UI")
 		self:UINotification({
 			Title = string.format(Locale.resolve("Close %s?"), appName),
@@ -2362,16 +2185,12 @@ function Window.new(Settings)
 
 	self.TabGroup = TabGroup.new(self, theme)
 	self.SettingsTabGroup = SettingsTabGroup.new(self, theme)
-	-- Attach before components register.
 	PageAwareness.Attach(self)
 
-	-- Created before the settings pages that use it.
 	self.ConfigManager = ConfigManager.new(self)
 
-	-- Default settings pages come first.
 	SettingsSystem.BuildDefaultPages(self)
 
-	-- Extra pages get Build(window, tab) and a scrolling column.
 	if type(Settings.SettingsPages) == "table" then
 		for _, page in ipairs(Settings.SettingsPages) do
 			local tab = self.SettingsTabGroup:Tab({
@@ -2386,15 +2205,12 @@ function Window.new(Settings)
 		end
 	end
 
-	-- Optionally override the initially active settings page.
 	if Settings.DefaultSettingsPage then
 		self.SettingsTabGroup:SetActiveTabByName(Settings.DefaultSettingsPage)
 	end
 
 	ThemeManager.ApplyTheme(self, theme)
 
-	-- Fade the window in from hidden. Page layers are skipped by the shell fade
-	-- so the active page gets its own fade in parallel, at the same duration.
 	Sound.Play("UIStart")
 	local startupTab = self.TabGroup and self.TabGroup.ActiveTab
 	if startupTab and startupTab.FadeLayer then
@@ -2404,7 +2220,6 @@ function Window.new(Settings)
 	PageFade.Snap(MainFrame, 1)
 	PageFade.Show(MainFrame, false, nil, PageFade.WINDOW_PRESET)
 
-	-- The page the sidebar search filters.
 	self.GetActivePage = function(me)
 		if me.SettingsPages and me.SettingsPages.Visible then
 			local stab = me.SettingsTabGroup and me.SettingsTabGroup.ActiveTab
@@ -2414,7 +2229,6 @@ function Window.new(Settings)
 		return tab and tab.ContentScroller or nil
 	end
 
-	-- Apply the search text to the active page.
 	self.ApplySearch = function(me)
 		local page = me:GetActivePage()
 		if not page then
@@ -2423,7 +2237,6 @@ function Window.new(Settings)
 		SearchFilter.Apply(page, me.SearchBox.Text, me._theme)
 	end
 
-	-- State-independent shell properties are bindings; focus ones stay imperative.
 	ThemeManager.BindColor(MainFrame, "BackgroundColor3", "WindowColor")
 	ThemeManager.BindTransparency(MainFrame, "BackgroundTransparency", "WindowTransparency")
 	ThemeManager.BindColor(ContentBackground, "BackgroundColor3", "ContentBackgroundColor")
@@ -2438,7 +2251,6 @@ function Window.new(Settings)
 		end
 	end
 	ThemeManager.BindColor(PageTitle, "TextColor3", "TitleTextColor")
-	-- PageTitle transparency stays a literal 0.3, matching the title bar.
 	ThemeManager.BindColor(PageTitleDivider, "BackgroundColor3", "TertiaryColor")
 	ThemeManager.BindTransparency(PageTitleDivider, "BackgroundTransparency", "SectionDividerTransparency")
 	ThemeManager.BindColor(SearchBar, "BackgroundColor3", "SearchBarBackgroundColor")
@@ -2459,16 +2271,13 @@ function Window.new(Settings)
 	ThemeManager.BindColor(pillStroke, "Color", "StrokeColor")
 	ThemeManager.BindColor(pillShadow, "Color", "PopupShadowColor")
 
-	-- The window is the UI root, so ThemeManager calls this explicitly.
 	self.ApplyTheme = function(me, newTheme)
 		local t = ThemeManager.GetTheme(newTheme)
 		me._theme = t
 		restampThemeGradients(t)
 
-		-- Wallpaper art and its visibility gate follow the theme.
 		refreshWallpapers(t)
 
-		-- Focus-driven transparencies are stamped from the current focus state.
 		local searchFocused = SearchBar:GetAttribute(UUID.Static("IsSearchFocused"))
 		if searchFocused then
 			SearchBar.BackgroundTransparency = t.SearchBarBackgroundTransparency or 0
@@ -2478,7 +2287,6 @@ function Window.new(Settings)
 			SearchBoxStroke.Transparency = 1
 		end
 
-		-- Only the lazily created per-tab buttons need a refresh.
 		if me._refreshPill then
 			me._refreshPill(t)
 		end
@@ -2487,7 +2295,6 @@ function Window.new(Settings)
 			tooltip:SetTheme(t)
 		end
 
-		-- Cached popups live outside the window tree, so recolor them here.
 		local function refreshPopups(popups)
 			if not popups then
 				return
@@ -2504,7 +2311,6 @@ function Window.new(Settings)
 		refreshPopups(me._dropdownPopups)
 		refreshPopups(me._colorPickerPopups)
 
-		-- Recolor the cached dialog; drop it if it cannot re-theme.
 		if me._notification then
 			if me._notification.ApplyTheme then
 				me._notification:ApplyTheme(t)
@@ -2514,7 +2320,6 @@ function Window.new(Settings)
 			end
 		end
 
-		-- Recolor live toasts and prune ones whose root is gone.
 		if me._toasts then
 			for i = #me._toasts, 1, -1 do
 				local toast = me._toasts[i]
@@ -2528,16 +2333,13 @@ function Window.new(Settings)
 			end
 		end
 
-		-- Highlight colors ride the accent, so a theme switch re-applies search.
 		if me.SearchBox and me.SearchBox.Text ~= "" and me.ApplySearch then
 			me:ApplySearch()
 		end
 	end
 
-	-- Run the shell theme pass now that it exists.
 	self:ApplyTheme(theme)
 
-	-- Two changelogs share the popup: the library's own list and the script's.
 	do
 		local win = self
 
@@ -2548,15 +2350,12 @@ function Window.new(Settings)
 				Title = title,
 				Entries = entries,
 			})
-			-- The changelog arrives as `me`; `self` is the window here.
 			function changelog.Show(me)
 				if me.IsOpen or not me.Popup or not me.Popup.Parent then
 					return
 				end
-				-- Opening a changelog resolves whatever else is open.
 				win:_claimPopup(me)
 				if version ~= "" then
-					-- Stamp the version on open, so a dismissed popup is not burned.
 					SettingsStore.Set(storeKey, version)
 				end
 				me:Open()
@@ -2589,7 +2388,6 @@ function Window.new(Settings)
 		end
 
 		if uiDue then
-			-- A user close hands over to the script's list; a replacement skips it.
 			uiChangelog.OnClose = function(reason)
 				uiChangelog.OnClose = nil
 				if reason == "user" and scriptDue and win._changelog == scriptChangelog then
@@ -2602,7 +2400,6 @@ function Window.new(Settings)
 				end
 			end)
 		elseif scriptDue then
-			-- Show once per new version, after the window settles.
 			task.delay(1, function()
 				if win._changelog == scriptChangelog then
 					scriptChangelog:Show()
@@ -2611,8 +2408,6 @@ function Window.new(Settings)
 		end
 	end
 
-	-- Deferred so tabs and sections created right after CreateWindow returns
-	-- are registered before the saved values are applied.
 	task.defer(function()
 		if self.ConfigManager and not self._destroyed then
 			self.ConfigManager:AutoLoad()
@@ -2626,12 +2421,10 @@ function Window:SetTitle(text)
 	self.ScriptName.Text = text
 end
 
--- Close the window from code; same teardown as the title-bar button.
 function Window:Close()
 	self:Destroy()
 end
 
--- Open a settings page by name first, then a sidebar tab. Returns true on a hit.
 function Window:NavigateTo(name)
 	if type(name) ~= "string" or name == "" then
 		return false
@@ -2644,7 +2437,6 @@ function Window:NavigateTo(name)
 		if self.SettingsPages then
 			self.SettingsPages.Visible = true
 		end
-		-- Match the settings button: the overlay owns the title.
 		self.SettingsTabGroup:RefreshTitle()
 		PageAwareness.Refresh()
 		return true
@@ -2657,7 +2449,6 @@ function Window:NavigateTo(name)
 		if self.TabContent then
 			self.TabContent.Visible = true
 		end
-		-- Hand the title back to the sidebar tab.
 		self.TabGroup:SyncTitle()
 		PageAwareness.Refresh()
 		return true
@@ -2665,7 +2456,6 @@ function Window:NavigateTo(name)
 	return false
 end
 
--- Copy text and confirm with a toast. Returns true when the clipboard write worked.
 function Window:CopyToClipboard(text, label)
 	if type(text) ~= "string" or text == "" then
 		return false
@@ -2685,26 +2475,21 @@ function Window:CopyToClipboard(text, label)
 end
 
 function Window:SetTheme(themeInput)
-	-- Only user-triggered switches play a sound; boot applies its theme silently.
 	Sound.Play("ThemeChange")
 	if type(themeInput) == "string" then
 		self._themeName = themeInput
-		-- Named themes persist; custom tables are session-only.
 		SettingsStore.Set("Theme", themeInput)
 	elseif type(themeInput) == "table" then
 		if type(themeInput.Name) == "string" and themeInput.Name ~= "" then
 			self._themeName = themeInput.Name
 		end
 	end
-	-- Crossfades colors and invokes Window:ApplyTheme.
 	ThemeManager.UpdateTheme(self, themeInput)
-	-- A theme switch joins the debounced auto-save.
 	if self.ConfigManager then
 		self.ConfigManager:NotifyChanged()
 	end
 end
 
--- Swap the font family live, then persist the choice (nil = built-in).
 function Window:SetFont(asset)
 	local oldAsset = Constants.FontAsset
 	local newAsset = Constants.SetFontAsset(asset)
@@ -2727,7 +2512,6 @@ function Window:SetFont(asset)
 	Hyperlinks.RefreshFonts()
 end
 
--- Register teardown cleanup; callbacks are pcall-guarded against failure.
 function Window:OnDestroy(callback)
 	if type(callback) ~= "function" then
 		warn("[Aetheris] Window:OnDestroy expects a function")
@@ -2738,17 +2522,14 @@ function Window:OnDestroy(callback)
 end
 
 function Window:Destroy()
-	-- Re-entrancy guard against a second close.
 	if self._destroyed then
 		return
 	end
 
 	local closePreset = self.AnimationStyle == "Snappy" and "FadeOut" or "WindowFade"
 
-	-- UIClose is the close sound.
 	Sound.Play("UIClose")
 
-	-- Drop the changelogs first so their outside-click connections end with the tree.
 	if self._changelog then
 		self._changelog:Destroy()
 		self._changelog = nil
@@ -2759,11 +2540,7 @@ function Window:Destroy()
 		self._uiChangelog = nil
 		self.AetherisChangelog = nil
 	end
-	-- Resolve modal surfaces before the tree goes away so their input hooks
-	-- disconnect instead of outliving the window.
 	self:HidePopups()
-	-- Popovers own input and render connections outside the window tree, so
-	-- tear them down explicitly instead of leaving them to the ScreenGui.
 	local popover = self._popover
 	if popover then
 		popover:Destroy()
@@ -2777,7 +2554,6 @@ function Window:Destroy()
 		self._teardown()
 	end
 
-	-- User teardown hooks, each pcall-guarded so one failure cannot strand the rest.
 	if self._destroyCallbacks then
 		for _, callback in ipairs(self._destroyCallbacks) do
 			local ok, err = pcall(callback)
@@ -2789,8 +2565,6 @@ function Window:Destroy()
 		self._destroyCallbacks = nil
 	end
 
-	-- Fade the whole shell, page layers included; the window is going away so
-	-- their cached show-state no longer matters.
 	self.MainFrame:SetAttribute(UUID.Static("SkipFadeRoots"), false)
 	if self.MainFrameShadow then
 		Tween.Play(self.MainFrameShadow, closePreset, { Transparency = 1 })
@@ -2819,14 +2593,12 @@ function Window:Divider()
 	return self.TabGroup:Divider()
 end
 
--- Dialogs are created and destroyed per call.
 function Window:UINotification(Settings)
 	if type(Settings) ~= "table" then
 		warn("[Window:UINotification] Settings is not a table, defaulting to {}")
 		Settings = {}
 	end
 
-	-- Only one dialog at a time; the old one is destroyed first.
 	if self._notification then
 		if self._activePopUp == self._notification then
 			self._activePopUp = nil
@@ -2839,13 +2611,11 @@ function Window:UINotification(Settings)
 	Settings.Theme = self._theme
 	local notification = UINotification.new(self.PopUpsFolder, Settings)
 	self._notification = notification
-	-- A dialog resolves whatever popup was open before it.
 	self:_claimPopup(notification)
 	notification:Open()
 	return notification
 end
 
--- Toasts self-destroy; window:Alert/Error/Toast.
 local Notification = require("../Popups/Notification")
 
 local function spawnNotification(self, ntype, Settings)
@@ -2854,7 +2624,6 @@ local function spawnNotification(self, ntype, Settings)
 	end
 	Settings.Type = ntype
 	local notification = Notification.new(self.Notifications, Settings, self._theme)
-	-- Track live toasts, pruning stale entries on every spawn.
 	if not self._toasts then
 		self._toasts = {}
 	end
@@ -2881,7 +2650,6 @@ function Window:Toast(Settings)
 	return spawnNotification(self, "Variable", Settings)
 end
 
--- One popup at a time; claiming dismisses the previous one.
 function Window:_claimPopup(popup)
 	local active = self._activePopUp
 	if active and active ~= popup and active.Dismiss then
@@ -2904,7 +2672,6 @@ function Window:DropdownPopUp(id, Settings)
 
 	local popup = self._dropdownPopups[id]
 	if not popup then
-		-- Built once per id; cleanup drops it from the cache.
 		popup = DropdownPopUp.new(self.PopUpsFolder, Settings, function()
 			if self._dropdownPopups then
 				self._dropdownPopups[id] = nil
@@ -2989,7 +2756,6 @@ function Window:Popover(Settings)
 	return popup
 end
 
--- Put every popup away without firing callbacks.
 function Window:HidePopups()
 	if self._notification then
 		self._notification:Hide()

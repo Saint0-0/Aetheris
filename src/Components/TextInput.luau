@@ -28,8 +28,8 @@ local FIELD_HEIGHT = 29
 local FIELD_MIN_W = 40
 local FIELD_MAX_W = 220
 local TEXT_SIZE = 11
-local PAD_X = 15 -- clearance each side of the centred text
-local LABEL_GAP = 20 -- the field always keeps this clear before the label
+local PAD_X = 15
+local LABEL_GAP = 20
 
 local RESIZE_INFO = TweenInfo.new(0.4, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 local FOCUS_INFO = TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -50,7 +50,6 @@ local function parseExp(text)
 	return tonumber(text)
 end
 
--- Cached per family, size and text so keystrokes do not re-measure.
 local widthCache = {}
 local function measure(font, size, text)
 	text = tostring(text)
@@ -88,7 +87,6 @@ function TextInput.new(parent, Settings, theme)
 	local numeric = Settings.Numeric == true
 	local clearOnFocus = Settings.ClearOnFocus == true
 
-	-- LabelAutoSize makes the field cap key off the label's real width.
 	local row, label = ComponentRow.new(parent, {
 		Name = name,
 		RowName = name .. "TextInput",
@@ -103,7 +101,7 @@ function TextInput.new(parent, Settings, theme)
 	field.Name = UUID.Static("Field")
 	field.AnchorPoint = Vector2.new(1, 0.5)
 	field.Position = UDim2.fromScale(1, 0.5)
-	field.Size = UDim2.fromOffset(FIELD_MIN_W, FIELD_HEIGHT) -- replaced by sizeBox below
+	field.Size = UDim2.fromOffset(FIELD_MIN_W, FIELD_HEIGHT)
 	field.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
 	field.BackgroundTransparency = theme.InputBackgroundTransparency or REST_FIELD_TRANSPARENCY
 	field.BorderSizePixel = 0
@@ -131,7 +129,6 @@ function TextInput.new(parent, Settings, theme)
 	stroke.Transparency = theme.StrokeTransparency or 0.95
 	stroke.Thickness = 0.7
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	-- Snapshot the resting alpha so PageFade never restores a mid-fade value.
 	stroke:SetAttribute(UUID.Static("PageFadeBase"), theme.StrokeTransparency or 0.95)
 	stroke.Parent = field
 
@@ -143,7 +140,6 @@ function TextInput.new(parent, Settings, theme)
 	glow.Spread = UDim2.fromOffset(1, 1)
 	glow.Parent = field
 
-	-- The field stays at least LABEL_GAP right of the label.
 	local constraint = Instance.new("UISizeConstraint")
 	constraint.MinSize = Vector2.new(FIELD_MIN_W, FIELD_HEIGHT)
 	constraint.MaxSize = Vector2.new(FIELD_MAX_W, FIELD_HEIGHT)
@@ -165,7 +161,6 @@ function TextInput.new(parent, Settings, theme)
 		return (t and t.StrokeTransparency) or 0.95
 	end
 
-	-- Bright stroke while hovered or focused, matching Keybind.
 	local function brightStroke(bright)
 		local t = activeTheme()
 		local rest = (t and t.StrokeTransparency) or 0.95
@@ -173,7 +168,6 @@ function TextInput.new(parent, Settings, theme)
 			Transparency = bright and 0.3 or rest,
 			Color = (t and t.StrokeColor) or Color3.fromRGB(80, 80, 80),
 		})
-		-- Keep the PageFade base at rest, never a transient brighten.
 		stroke:SetAttribute(UUID.Static("PageFadeBase"), rest)
 	end
 
@@ -186,7 +180,6 @@ function TextInput.new(parent, Settings, theme)
 		return math.max(FIELD_MIN_W, math.min(FIELD_MAX_W, cap))
 	end
 
-	-- Measured text plus padding, clamped to the min and cap, then tweened.
 	local function sizeBox(animate)
 		local shown = (field.Text ~= "" and field.Text) or placeholder
 		local w = math.clamp(measure(font, TEXT_SIZE, shown) + PAD_X * 2, FIELD_MIN_W, maxWidth())
@@ -220,7 +213,6 @@ function TextInput.new(parent, Settings, theme)
 			if not field.Parent then
 				return
 			end
-			-- Settle bright if refocused during the flash, otherwise to rest.
 			brightStroke(field:IsFocused() or hovered)
 			Tween.Play(glow, SETTLE_INFO, { Transparency = 1 })
 		end)
@@ -232,7 +224,7 @@ function TextInput.new(parent, Settings, theme)
 			local cleaned = (field.Text:gsub("[^%d%.%-eE%^]", ""))
 			if cleaned ~= field.Text then
 				field.Text = cleaned
-				return -- Reassignment re-fires this, which resizes on that pass.
+				return
 			end
 		end
 		sizeBox(true)
@@ -276,7 +268,6 @@ function TextInput.new(parent, Settings, theme)
 		end
 	end)
 
-	-- Hover brightens while unfocused; focus owns the bright state.
 	field.MouseEnter:Connect(function()
 		hovered = true
 		brightStroke(true)
@@ -302,7 +293,6 @@ function TextInput.new(parent, Settings, theme)
 		stroke:SetAttribute(UUID.Static("PageFadeBase"), rest)
 	end
 
-	-- Recompute the cap when the row or label resizes.
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		sizeBox(false)
 	end)
@@ -317,7 +307,6 @@ function TextInput.new(parent, Settings, theme)
 	ThemeManager.BindColor(field, "TextColor3", "PrimaryTextColor")
 	ThemeManager.BindColor(field, "PlaceholderColor3", "SecondaryTextColor")
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	-- Bound so PageFade reads the resting value and re-resolves on a switch.
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
 	ThemeManager.BindColor(glow, "Color", "AccentColor")
 
@@ -330,14 +319,13 @@ function TextInput.new(parent, Settings, theme)
 	glow.Color = theme.AccentColor or Color3.fromRGB(108, 140, 255)
 	glow.Transparency = 1
 
-	-- Focus owns the text alpha, so a theme switch must restamp it.
 	ThemeManager.OnThemeApplied(function()
 		field.TextTransparency = field:IsFocused() and 0 or REST_TEXT_TRANSPARENCY
 	end, field)
 
-	sizeBox(false) -- initial hug, no animation
+	sizeBox(false)
 	task.defer(function()
-		sizeBox(false) -- after the first layout pass, once AbsoluteSize is real
+		sizeBox(false)
 	end)
 
 	ComponentAPI.Apply(self, {

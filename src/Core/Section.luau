@@ -37,7 +37,6 @@ local UUID = require("../Utils/UUID")
 local Section = {}
 Section.__index = Section
 
--- Section card: wash fill, radius 6, SemiBold 13 title.
 local CORNER_SECTION = 6
 local AURORA_TINT = 0.14
 
@@ -45,7 +44,6 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
--- Gradient keypoints are multipliers: accent tint fading to a darker bottom.
 local function stampFillGradient(gradient, t)
 	local base = (t and t.SectionBackgroundColor) or Color3.fromRGB(30, 30, 34)
 	local bottom = if isDark(base) then 0.72 else 0.9
@@ -70,10 +68,8 @@ function Section.new(parent, Settings, theme, window, noSave)
 	local self = setmetatable({}, Section)
 	self._theme = theme
 	self._window = window
-	-- Settings pages pass noSave so configs never capture UI settings.
 	self._noSave = noSave == true
 	self._sectionName = Settings.Name or ""
-	-- Popup engines come from the owning window.
 	if window then
 		self._notify = function(s)
 			return window:UINotification(s)
@@ -100,7 +96,6 @@ function Section.new(parent, Settings, theme, window, noSave)
 	corner.Name = UUID.Static("SectionUICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SECTION)
 	corner.Parent = frame
-	-- The fill wash is restamped on every theme switch.
 	local fillGradient = Instance.new("UIGradient")
 	fillGradient.Name = UUID.Static("SectionFill")
 	stampFillGradient(fillGradient, theme)
@@ -123,7 +118,6 @@ function Section.new(parent, Settings, theme, window, noSave)
 	self.Layout = layout
 	self.Padding = padding
 	self.Parent = parent
-	-- LayoutOrder -1 keeps the title above the components.
 	if Settings.Name and Settings.Name ~= "" then
 		local title = Instance.new("TextLabel")
 		title.Name = UUID.Static("SectionTitle")
@@ -142,19 +136,16 @@ function Section.new(parent, Settings, theme, window, noSave)
 		title.Parent = frame
 		self.Title = title
 	end
-	-- Themed properties are bindings, so the section crossfades on theme switch.
 	ThemeManager.BindColor(frame, "BackgroundColor3", "SectionBackgroundColor")
 	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "SectionBackgroundTransparency")
 	if self.Title then
 		ThemeManager.BindColor(self.Title, "TextColor3", "TitleTextColor")
 	end
-	-- The wash mixes fill and accent, so it rides the theme callback.
 	ThemeManager.OnThemeApplied(function(applied)
 		stampFillGradient(fillGradient, applied)
 	end, frame)
 	return self
 end
--- Route control changes through the window config manager.
 function Section:_wrapCallback(kind, Settings)
 	local manager = self._noSave and nil or (self._window and self._window.ConfigManager)
 	if not manager then
@@ -169,7 +160,6 @@ function Section:_wrapCallback(kind, Settings)
 		manager:NotifyChanged()
 	end
 	if kind == "Keybind" then
-		-- Keybinds report through OnRebind, not Callback.
 		local originalRebind = Settings.OnRebind
 		Settings.OnRebind = function(...)
 			if originalRebind then
@@ -195,7 +185,6 @@ end
 
 function Section:Toggle(Settings, ShowNotification)
 	Settings = self:_wrapCallback("Toggle", Settings)
-	-- Defaults to the owning window's notification engine.
 	ShowNotification = ShowNotification or self._notify
 	return self:_register("Toggle", Settings, Toggle.new(self.Frame, Settings, ShowNotification, self._theme))
 end
@@ -234,7 +223,6 @@ end
 function Section:Video(Settings)
 	return Video.new(self.Frame, Settings, self._theme)
 end
--- { {assetId, "image"|"video"}, ... }, hard max 5 pages.
 function Section:Carousel(Settings)
 	return Carousel.new(self.Frame, Settings, self._theme)
 end
@@ -280,5 +268,4 @@ function Section:ColorPicker(Settings, ShowPopup)
 	return self:_register("ColorPicker", Settings, ColorPicker.new(self.Frame, Settings, ShowPopup, self._theme))
 end
 
--- Section chrome is themed in Section.new; there is no ApplyTheme entry.
 return Section

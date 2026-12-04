@@ -1,41 +1,17 @@
 --[[
-============================================================================
-  Aetheris  ·  Full Component Demo  (example/Aetheris_Test.client.luau)
-============================================================================
+	Aetheris/example/Aetheris_Test.client.luau
 
-  A living showcase of the ENTIRE Aetheris UI library. Every element the
-  library exposes is created at least once here.
-
-  What it demonstrates
-  --------------------
-    Window API : CreateWindow, :Tab, :Divider, :SetTheme, :Alert, :Error,
-                 :Toast, :UINotification, :DropdownPopUp,
-                 :ColorPickerPopUp, :Popover, :Destroy
-    Layout     : Tabs, Left/Right Sections
-    Components : Toggle, Slider, Keybind, TextInput, Stepper, RadioButtonGroup
-                 (+ RadioButton), Dropdown, ColorPicker, Status, ProgressBar,
-                 Button, Label, Paragraph, Divider, Video, LiveStat, Console,
-                 CodeView, DataTable, Graph
-    Security   : AETHERIS_SECUREMODE (gethui/CoreGui parenting + UUID rename)
-    API        : SetName, SetVisible/GetVisible, Destroy,
-                 and Status:AddEntry/SetEntry/SetEntries
-
-  How to run
-  ----------
-    Drop this LocalScript into StarterPlayerScripts, or paste it into the
-    command bar while the game is running. No pre-built assets required.
-============================================================================
+	Full component demo: one window that exercises every Aetheris element and API.
+	Drop it into StarterPlayerScripts or run it from the command bar.
+	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
+	Copyright (c) 2026 Saint0-0
 ]]
 
--- == 0. LIBRARY BOOTSTRAP ==================================================
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
--- Use a local ReplicatedStorage.Aetheris when the .rbxm is installed, otherwise
--- pull the latest release. FindFirstChild matters here: WaitForChild yields
--- forever when the model is absent (the usual executor case), so the fallback
--- would never run and no UI would appear.
 local Aetheris
+-- Use the installed model when present; WaitForChild would hang forever when it is absent.
 local installed = ReplicatedStorage:FindFirstChild("Aetheris")
 if installed then
 	local ok, result = pcall(function()
@@ -51,24 +27,14 @@ if not Aetheris then
 end
 local Icons = Aetheris.Icons
 
--- A missing icon key falls back to the crosshair icon so a typo'd name can't crash the demo.
 local function ico(name)
 	return Icons[name] or Icons.crosshair
 end
 
--- The health bar binds when the character is available; the window must not
--- wait for CharacterAdded, or the whole UI is delayed by the spawn.
 local localPlayer = Players.LocalPlayer
 
--- == 1. CREATE THE MAIN WINDOW =============================================
--- CreateWindow is the preferred entry point; the theme name sets the starting theme.
--- The aurora behind the window uses the glow texture in Constants.AuroraGlow (tinted
--- per theme) - swap in your own neutral glow PNG, or pass nil for the fallback:
--- Aetheris.SetAuroraTexture("rbxassetid://0")
 local window, windowError = Aetheris:CreateWindow({
 	Title = "Aetheris",
-	-- Up to 3 tag pills under the description. A plain string uses theme colours; a
-	-- table pins explicit colours, override-locked so theme switches leave them alone.
 	Tags = {
 		{
 			Name = "v0.2.0",
@@ -89,13 +55,9 @@ local window, windowError = Aetheris:CreateWindow({
 			AccentColor = Color3.fromRGB(149, 255, 188),
 		},
 	},
-	Theme = "Alabaster", -- any name from ThemeDefinitions ("Default" still aliases the launch theme)
-	-- Shown in the changelog popup; the stored ChangelogVersion decides whether
-	-- the popup auto-opens (it stamps itself the first time it actually shows).
+	Theme = "Alabaster",
 	Version = "1.2.0",
 	Changelog = {
-		-- Optional per entry: Icon (Icons key) and Tint
-		-- (blue/purple/teal/orange/red/yellow); entries cycle tints when omitted.
 		{
 			Title = "Example changelog",
 			Description = "This list is the script's own release notes. Leave Version and Changelog out to skip the popup entirely.",
@@ -109,26 +71,20 @@ local window, windowError = Aetheris:CreateWindow({
 			Tint = "teal",
 		},
 	},
-	AnimationStyle = "Smooth", -- "Smooth" | "Snappy"
-	DragStyle = "Smooth", -- "Smooth" (glides) | "Instant" (snaps)
+	AnimationStyle = "Smooth",
+	DragStyle = "Smooth",
 	MinimizeKey = "LeftControl",
-	AETHERIS_SECUREMODE = false, -- true parents via gethui/CoreGui and renames to a UUID
+	AETHERIS_SECUREMODE = false,
 	KeySystem = {
-		-- "stub" accepts anything in Keys (or any key if Keys is omitted). Swap in a real
-		-- service (platoboost/panda + ServiceId), or add Key = "MYKEY" for a static key.
 		API = {
 			{ Type = "stub", Keys = { "TEST" }, Link = "https://example.com/getkey" },
 		},
 		SaveKey = true,
-		-- Discord = "https://discord.gg/invite", -- copy-link card on the key screen
-		-- Discord = { Link = "https://discord.gg/invite", Id = "123456789" }, -- + live counts
 	},
-	SettingsPages = { -- extra pages shown in the Settings tab
+	SettingsPages = {
 		{
 			Name = "Keybinds",
 			Icon = ico("keyboard"),
-			-- Dummy content exercising the custom-page pipeline. NOTE: Build runs DURING
-			-- CreateWindow, so it can't use popup helpers (openDropdown, notify...) defined later.
 			Build = function(window, tab)
 				local move = tab:Section({ Name = "Movement" })
 				move:Keybind({ Name = "Jump", Default = "Space", Callback = function() end })
@@ -196,15 +152,12 @@ local window, windowError = Aetheris:CreateWindow({
 	DefaultSettingsPage = "Themes",
 })
 
--- CreateWindow returns nil when the key screen is dismissed before a key is
--- accepted. Without this guard the next line indexes nil and the demo errors.
+-- A dismissed key card returns nil, so stop before touching the window.
 if not window then
 	warn("[Aetheris Demo] Window was not created:", windowError or "unknown reason")
 	return
 end
 
--- == 2. CREATE THE TABS ====================================================
--- window:Tab(name, icon) adds a sidebar page; window:Divider() adds a thin separator.
 local homeTab = window:Tab("Home", ico("home"))
 local controlsTab = window:Tab("Controls", ico("sliders-horizontal"))
 local inputsTab = window:Tab("Inputs", ico("list"))
@@ -213,29 +166,21 @@ local mediaTab = window:Tab("Media", ico("play"))
 local statsTab = window:Tab("Stats", ico("chart-line"))
 window:Divider()
 local settingsTab = window:Tab("Settings", ico("settings"))
--- Deliberately more tabs than fit: the minimize pill scrolls past seven, and
--- these prove the hover-scaled buttons no longer clip at the strip edges.
 local farmTab = window:Tab("Farm", ico("sprout"))
 local followTab = window:Tab("Follow", ico("users"))
 local spotsTab = window:Tab("Spots", ico("map-pin"))
 local extraTab = window:Tab("Extra", ico("box"))
 local benchTab = window:Tab("Benchmark", ico("gauge"))
 
--- =========================================================================
---  3. HOME TAB  -  Paragraph, Label, Divider, Button
--- =========================================================================
 local heroSection = homeTab:Section({ Name = "Welcome", Side = "Left" })
 
--- Paragraph: a titled block of descriptive text.
 heroSection:Paragraph({
 	Title = "Aetheris Component Showcase",
 	Description = "Every element the library offers, on one screen.\nSwitch tabs on the sidebar, tweak the settings, and watch the theme engine repaint everything live.",
 })
 
--- Divider: a horizontal rule. Pass Color to tint it (defaults to the theme).
 heroSection:Divider()
 
--- Label: single-line text. ShowContainer/ShowStroke toggle its card styling.
 heroSection:Label({
 	Text = "Plain label - no container, no stroke",
 	ShowContainer = false,
@@ -258,7 +203,6 @@ actionSection:Button({
 	end,
 })
 
--- A button that fires the full UINotification modal (confirm/cancel dialog).
 actionSection:Button({
 	Name = "Open UINotification",
 	Callback = function()
@@ -297,8 +241,6 @@ actionSection:Button({
 	end,
 })
 
--- Popover: a small non-modal menu anchored to a GuiObject, a Vector2 or a
--- world position. One is open at a time; outside clicks and Escape close it.
 actionSection:Button({
 	Name = "Open anchored popover",
 	Callback = function()
@@ -337,15 +279,6 @@ actionSection:Button({
 	end,
 })
 
--- =========================================================================
---  3a. SECURE MODE / COMPONENT API
--- =========================================================================
--- Every component shares the same public surface:
---   SetName      - change the displayed label
---   SetVisible   - show or hide the component's root
---   GetVisible   - current visibility
---   Destroy      - tear the component down
--- Status also exposes per-entry updates: AddEntry / SetEntry / SetEntries.
 local apiSection = homeTab:Section({ Name = "Secure Mode / API", Side = "Right" })
 
 local apiLabel = apiSection:Label({
@@ -401,12 +334,6 @@ apiSection:Button({
 	end,
 })
 
--- =========================================================================
---  3b. STATS TAB  -  LiveStat readouts (left) + the buttons that drive them (right)
--- =========================================================================
--- LiveStat shows ONE number driven via :Set(number). Two shapes: Size = "Full" (92px
--- card) or "Compact" (42px row). Its accent spin auto-pauses off-screen like the sliders.
-
 local statSection = statsTab:Section({ Name = "Readouts", Side = "Left" })
 
 local scoreStat = statSection:LiveStat({
@@ -426,7 +353,6 @@ local timeStat = statSection:LiveStat({
 
 local statControls = statsTab:Section({ Name = "Controls", Side = "Right" })
 
--- Driving the value up vs down shows the count-up roll and accent direction change.
 statControls:Button({
 	Name = "Set Score = 100",
 	Callback = function()
@@ -452,11 +378,6 @@ statControls:Button({
 	end,
 })
 
--- =========================================================================
---  3c. DATA TABLE + GRAPH  -  live rows and a streaming line graph
--- =========================================================================
--- DataTable columns are weighted, never fixed-width: Weight 1 means an equal
--- share of the row, 2 twice the share. There is no Width option by design.
 local tableSection = statsTab:Section({ Name = "Live Data", Side = "Left" })
 
 local STATUS_COLORS = {
@@ -468,8 +389,8 @@ local STATUS_COLORS = {
 local demoTable
 demoTable = tableSection:DataTable({
 	Name = "Tracked Players",
-	MaxRows = 6, -- popup grows to six rows, then the body scrolls
-	SortBy = "Score", -- sort live: UpdateRow re-sorts automatically
+	MaxRows = 6,
+	SortBy = "Score",
 	SortDescending = true,
 	Columns = {
 		{ Key = "Name", Label = "PLAYER", Weight = 2 },
@@ -510,8 +431,6 @@ demoTable:SetRows({
 	{ id = "foxtrot", Name = "Foxtrot", Score = 7300, Ping = 98, Status = "Trade" },
 })
 
--- A second table exercises row selection and the multi-button Actions form.
--- demoTable above keeps its single Action shorthand, which still works.
 local recordsTable
 recordsTable = tableSection:DataTable({
 	Name = "Change Log",
@@ -562,8 +481,6 @@ recordsTable:SetRows({
 	{ id = "rec_charlie", Name = "Charlie", Status = "Open" },
 })
 
--- Five actions need an explicit MaxActions; the default cap is four.
--- ActionWidth keeps the buttons legible while the columns keep their minimum.
 local queueTable
 queueTable = tableSection:DataTable({
 	Name = "Queue (5 actions)",
@@ -621,7 +538,6 @@ tableControls:Button({
 	Name = "Bump every score",
 	Callback = function()
 		for _, row in ipairs(demoTable:GetRows()) do
-			-- UpdateRow patches fields and re-sorts against the active SortBy.
 			demoTable:UpdateRow(row._id, { Score = row.Score + math.random(500, 4000) })
 		end
 	end,
@@ -683,8 +599,6 @@ tableControls:Button({
 	end,
 })
 
--- Graph draws straight line segments (no bars) and interpolates between the
--- old and new values on every Push, so a live feed animates smoothly.
 local graphSection = statsTab:Section({ Name = "Graph", Side = "Right" })
 
 local graphSeed = {}
@@ -727,13 +641,8 @@ graphSection:Button({
 	end,
 })
 
--- =========================================================================
---  4. CONTROLS TAB  -  Toggle, Slider, Keybind, TextInput, Stepper, Radio
--- =========================================================================
-
 local switchSection = controlsTab:Section({ Name = "Switches", Side = "Left" })
 
--- Toggle: an on/off switch. `Default` sets the initial state.
 switchSection:Toggle({
 	Name = "Enable Feature",
 	Default = true,
@@ -742,7 +651,6 @@ switchSection:Toggle({
 	end,
 })
 
--- Toggle with a confirmation prompt: when Confirm.Enabled, flipping the switch shows a modal.
 switchSection:Toggle({
 	Name = "Dangerous Toggle",
 	Default = false,
@@ -761,7 +669,6 @@ switchSection:Toggle({
 
 local valueSection = controlsTab:Section({ Name = "Values", Side = "Left" })
 
--- Slider: numeric range. Precision = decimal places shown/stored.
 valueSection:Slider({
 	Name = "Smoothness",
 	Min = 0,
@@ -773,8 +680,6 @@ valueSection:Slider({
 	end,
 })
 
--- Stepper: an odometer value reel with +/- buttons; click the field to type a value.
--- Integer forces whole numbers, Step is the click increment.
 valueSection:Stepper({
 	Name = "Ammo Count",
 	Min = 0,
@@ -789,7 +694,6 @@ valueSection:Stepper({
 
 local textSection = controlsTab:Section({ Name = "Text", Side = "Right" })
 
--- Keybind: capture a keyboard key. Default is the starting key ("G").
 textSection:Keybind({
 	Name = "Primary Key",
 	Default = "G",
@@ -798,7 +702,6 @@ textSection:Keybind({
 	end,
 })
 
--- TextInput: free-form single-line text with a placeholder.
 textSection:TextInput({
 	Name = "Player Name",
 	Placeholder = "Enter a name...",
@@ -808,7 +711,6 @@ textSection:TextInput({
 	end,
 })
 
--- RadioButtonGroup: mutually-exclusive choices - create the group, then add RadioButtons to it.
 local choiceSection = controlsTab:Section({ Name = "Choices", Side = "Right" })
 local radioGroup = choiceSection:RadioButtonGroup()
 radioGroup:RadioButton({
@@ -831,9 +733,6 @@ radioGroup:RadioButton({
 	end,
 })
 
--- =========================================================================
---  5. INPUTS TAB  -  Dropdown, ColorPicker
--- =========================================================================
 local dropdownItems = {
 	{ name = "Apple", icon = ico("apple"), value = "apple" },
 	{ name = "Banana", icon = ico("banana"), value = "banana" },
@@ -845,7 +744,6 @@ local dropdownItems = {
 
 local dropSection = inputsTab:Section({ Name = "Dropdowns", Side = "Left" })
 
--- Dropdown, single-select (MaxItemsChoosable = 1). Opens a themed popup.
 dropSection:Dropdown({
 	Name = "Favourite Fruit",
 	Items = dropdownItems,
@@ -874,7 +772,6 @@ dropSection:Dropdown({
 	end,
 })
 
--- Dropdown, uncapped multi-select (omit MaxItemsChoosable).
 dropSection:Dropdown({
 	Name = "Fruit Salad (any amount)",
 	Items = dropdownItems,
@@ -887,7 +784,6 @@ dropSection:Dropdown({
 
 local colorSection = inputsTab:Section({ Name = "Colors", Side = "Right" })
 
--- ColorPicker: opens a themed colour-picker popup.
 colorSection:ColorPicker({
 	Name = "Accent Colour",
 	Default = Color3.fromRGB(108, 140, 255),
@@ -905,12 +801,8 @@ colorSection:ColorPicker({
 	end,
 })
 
--- =========================================================================
---  6. FEEDBACK TAB  -  Status, ProgressBar, Notifications, Video
--- =========================================================================
 local statusSection = feedbackTab:Section({ Name = "System Status", Side = "Left" })
 
--- Status: a list of { kind, text, color } entries; color is a name ("green"/"orange"/"red") or Color3.
 statusSection:Status({
 	Name = "Diagnostics",
 	Entries = {
@@ -923,7 +815,6 @@ statusSection:Status({
 
 local progressSection = feedbackTab:Section({ Name = "Progress", Side = "Left" })
 
--- ProgressBar bound to the local player's health. Animate tweens the fill.
 local healthBar = progressSection:ProgressBar({
 	Name = "Health",
 	MinValue = 0,
@@ -935,7 +826,6 @@ local healthBar = progressSection:ProgressBar({
 	Animate = true,
 })
 
--- Bind to the current or next humanoid without blocking UI creation.
 local function bindHealth(humanoid)
 	healthBar:SetValue(humanoid.Health)
 	humanoid.HealthChanged:Connect(function(hp)
@@ -1007,12 +897,8 @@ toastSection:Button({
 	end,
 })
 
--- =========================================================================
---  7. MEDIA TAB  -  Video
--- =========================================================================
 local mediaSection = mediaTab:Section({ Name = "Video Player", Side = "Left" })
 
--- Video: embeds a Roblox VideoFrame. Loop repeats; Height is in pixels.
 mediaSection:Video({
 	VideoId = "rbxassetid://5670794788",
 	Loop = true,
@@ -1024,21 +910,12 @@ mediaSection:Paragraph({
 	Description = "The Video component wraps a VideoFrame with the library's stroke, rounding and shadow styling, all theme-aware.",
 })
 
--- Carousel: stacked image/video pages, hard max 5. Clicking the media
--- crossfades to the next page. Pages also auto-advance every 4s
--- (Interval / AutoAdvance = false to change). The indicator capsule tracks
--- the current page — its pill fills with the video's playback progress (or
--- the dwell countdown for images), and off-view videos pause to save decode.
 mediaSection:Carousel({
 	{ "rbxassetid://92458734285074", "image" },
 	{ "rbxassetid://5670794788", "video" },
 	{ "rbxassetid://11094025229", "image" },
 })
 
--- Viewport: renders a live character clone; Framing picks the camera crop.
--- Omitting `Info` hides the side labels (viewport centres and widens into the
--- freed space); the health bar hugs the viewport's right edge unless
--- HealthBar = false.
 local viewportDemo = mediaSection:Viewport({
 	Player = Players.LocalPlayer,
 	Rotate = true,
@@ -1078,7 +955,6 @@ mediaSection:Button({
 	end,
 })
 
--- Three more variants so the card's options are easy to compare.
 local viewportVariants = mediaTab:Section({ Name = "Viewport Variants", Side = "Right" })
 
 viewportVariants:Paragraph({
@@ -1086,8 +962,6 @@ viewportVariants:Paragraph({
 	Description = "The bar beside each viewport fills from the bottom and shifts red to yellow to green with the bound character's humanoid health. HealthBar = false drops it entirely.",
 })
 
--- Viewport-only: no `Info` table, so the label column is skipped and the view
--- widens and centres into the freed space. The health bar still hugs its edge.
 viewportVariants:Viewport({
 	Name = "Viewport only",
 	Player = Players.LocalPlayer,
@@ -1096,8 +970,6 @@ viewportVariants:Viewport({
 	Height = 170,
 })
 
--- Static 3/4 head shot, fixed text rows plus a suffixed live value, and no
--- side bar (HealthBar = false).
 viewportVariants:Viewport({
 	Name = "Static + custom rows",
 	Player = Players.LocalPlayer,
@@ -1112,8 +984,6 @@ viewportVariants:Viewport({
 	},
 })
 
--- Short card with the default four rows (Name, DisplayName, UserId, AccountAge):
--- an empty `Info` table keeps the standard fields.
 viewportVariants:Viewport({
 	Name = "Compact card",
 	Player = Players.LocalPlayer,
@@ -1123,17 +993,12 @@ viewportVariants:Viewport({
 	Info = {},
 })
 
--- =========================================================================
---  8. SETTINGS TAB  -  live theme switcher
--- =========================================================================
 local settingsSection = settingsTab:Section({ Name = "General", Side = "Left" })
 settingsSection:Paragraph({
 	Title = "Settings",
 	Description = "The Settings tab also hosts the Themes card grid that the library builds automatically. Use the dropdown opposite to switch themes live and watch every element crossfade.",
 })
 
--- Re-opens the changelog on demand: the popup only auto-opens once per
--- stored version, so this is how you preview it again while testing.
 settingsSection:Button({
 	Name = "Show changelog",
 	Callback = function()
@@ -1146,7 +1011,6 @@ settingsSection:Button({
 })
 
 local themeSection = settingsTab:Section({ Name = "Theme Switcher", Side = "Right" })
--- Build from the live ThemeDefinitions so the list can't go stale; "Base" is the merge fallback, not a theme.
 local themeItems = {}
 for name in pairs(Aetheris.ThemeDefinitions) do
 	if name ~= "Base" then
@@ -1171,20 +1035,15 @@ themeSection:Dropdown({
 	end,
 })
 
--- =========================================================================
---  8b. CONSOLE  -  monospaced, self-scrolling log block (ported from Rayfield)
--- =========================================================================
--- A Console holds its height and scrolls inside itself so a growing log never pushes
--- the page down. Lines are pooled and recycled in a ring, so Append stays O(1).
 local consoleSection = settingsTab:Section({ Name = "Console", Side = "Left" })
 
 local demoConsole = consoleSection:Console({
 	Name = "Output",
 	Height = 140,
-	Follow = true, -- pin to the newest line on Append
-	MaxLines = 200, -- oldest lines roll off past this
+	Follow = true,
+	MaxLines = 200,
 	Text = "[Aetheris] Console ready.\nWaiting for output...",
-	RichText = true, -- let the numbered lines dim the number, not the text
+	RichText = true,
 })
 
 local consoleLine = 0
@@ -1223,11 +1082,6 @@ consoleControls:Button({
 	end,
 })
 
--- =========================================================================
---  8c. CODE VIEW  -  syntax-highlighted block, line numbers, optional editing
--- =========================================================================
--- View mode renders theme-tinted RichText; clicking swaps in a multiline TextBox when
--- Editable (re-highlighted on blur). OnCopy receives the content - wire setclipboard there.
 local codeSection = settingsTab:Section({ Name = "CodeView", Side = "Left" })
 
 local demoCode = codeSection:CodeView({
@@ -1290,11 +1144,6 @@ codeControls:Button({
 	end,
 })
 
--- =========================================================================
---  8d. EXTRA TABS  -  filler pages that push the sidebar past the pill's fit
--- =========================================================================
--- Four more tabs than the seven the minimize pill shows at once, so the strip
--- always scrolls and the edge-clipping fix is visible at rest and on hover.
 local function stubPage(tab, description)
 	local section = tab:Section({ Name = tab.Name .. " Page", Side = "Left" })
 	section:Paragraph({ Title = tab.Name, Description = description })
@@ -1306,12 +1155,6 @@ stubPage(followTab, "A stand-in follow page, kept clickable so tab switching and
 stubPage(spotsTab, "A stand-in teleport-spot page with no live logic behind the controls.")
 stubPage(extraTab, "The last filler page; the pill should scroll cleanly to it without clipping.")
 
--- =========================================================================
---  8e. BENCHMARK TAB  -  DataTable hot-path timings and action-cap checks
--- =========================================================================
--- The old standalone benchmark window now lives here. Press "Run benchmark"
--- to measure the live DataTable paths; results stream into the console and
--- the Output window. Every number comes from os.clock() at run time.
 local benchResults = benchTab:Section({ Name = "Results", Side = "Left" })
 local benchControls = benchTab:Section({ Name = "Data Table", Side = "Right" })
 
@@ -1338,7 +1181,6 @@ local benchStatusColors = {
 }
 local benchRegionNames = { "NA", "EU", "ASIA", "SA" }
 
--- Deterministic so the no-op SetRows case really is identical data.
 local function makeBenchRows(seed)
 	seed = seed or 0
 	local rows = {}
@@ -1401,8 +1243,6 @@ benchTable = benchControls:DataTable({
 
 benchTable:SetRows(makeBenchRows(0))
 
--- Two tiny tables for the action-cap regression: four buttons fit at the
--- default cap, five need MaxActions = 5.
 local benchActionRows = {
 	{ id = "a", Name = "Alpha", Status = "Open" },
 	{ id = "b", Name = "Bravo", Status = "Closed" },
@@ -1486,8 +1326,6 @@ local function findPopup(title)
 	return nil
 end
 
--- The popup body is the only scrolling frame that scrolls on both axes; the
--- header strip only scrolls horizontally.
 local function findScrollingBody(popup)
 	if not popup then
 		return nil
@@ -1538,9 +1376,6 @@ local function runBenchmark()
 	benchTable:SetRows(makeBenchRows(0))
 	benchTable:ResetDebugStats()
 
-	-- Cold open includes popup construction, pooled row creation and the first
-	-- column bar. Stats are read after the open tween settles so the pooled
-	-- rows are guaranteed to exist before the counts are sampled.
 	local start = os.clock()
 	benchTable:Open()
 	local openMs = (os.clock() - start) * 1000
@@ -1555,9 +1390,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Scroll sweep: moving the body must recycle and rebind pooled rows without
-	-- creating new ones. The signal runs synchronously, so the loop captures the
-	-- viewport work rather than just the property writes.
 	local before, after
 	local benchPopup = findPopup("Benchmark 200")
 	local benchBody = findScrollingBody(benchPopup)
@@ -1589,7 +1421,6 @@ local function runBenchmark()
 		benchReport("Scroll             SKIP | popup body not found")
 	end
 
-	-- Identical data must be a no-op: no row rebuild, no column bar rebuild.
 	before = benchStats()
 	local noopMs = benchElapsedMs(function()
 		benchTable:SetRows(makeBenchRows(0))
@@ -1604,7 +1435,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Two changed fields: the diff should reuse every row frame.
 	local changed = makeBenchRows(0)
 	changed[1].Ping = 999
 	changed[100].Ping = 999
@@ -1622,8 +1452,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Full replacement: fresh ids force new row objects, a search-index rebuild
-	-- and a complete viewport rebind on every pass.
 	before = benchStats()
 	local replaceTotal = benchElapsedMs(function(index)
 		local rows = makeBenchRows(index)
@@ -1648,7 +1476,6 @@ local function runBenchmark()
 		ids[#ids + 1] = row.id
 	end
 
-	-- Ping is not the sort key, so UpdateRow repaints one live frame per row.
 	before = benchStats()
 	local updateTotal = benchElapsedMs(function(index)
 		benchTable:UpdateRow(ids[index], { Ping = 20 + index % 130 })
@@ -1664,8 +1491,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Updating the active sort key forces a re-sort and a full popup refresh,
-	-- which is the expensive update path; a short pass is enough to expose it.
 	local sortUpdateCount = 50
 	before = benchStats()
 	local sortUpdateTotal = benchElapsedMs(function(index)
@@ -1715,9 +1540,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Typing sweep: each keystroke narrows or widens the filter while the
-	-- viewport usually keeps the same top rows. This is the common path and
-	-- should stay well under the worst-case filter swap below.
 	local typingQueries = {
 		"P",
 		"Pl",
@@ -1757,9 +1579,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Worst case: every keystroke replaces the visible window with a disjoint
-	-- set, so all pooled views rebind. Kept as a separate line so a regression
-	-- in view rebinding cannot hide behind the cheap prefix cases.
 	before = benchStats()
 	local searchTotal = benchElapsedMs(function(index)
 		benchTable:ApplySearchQuery(if index % 2 == 0 then "" else "Player 1")
@@ -1791,8 +1610,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Cold sort cycle: every call hits a key/direction pair that is not in the
-	-- per-version cache, so this measures the decorated sort itself.
 	local sortKeys = { "Name", "Score", "Ping", "Status", "Region", "Load" }
 	local sortCycleCount = #sortKeys * 2
 	before = benchStats()
@@ -1812,7 +1629,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Theme changes restamp bindings; the table must not rebuild any rows.
 	local originalTheme = window._themeName or "Alabaster"
 	local otherTheme = if originalTheme == "Alabaster" then "Basalt" else "Alabaster"
 	before = benchStats()
@@ -1832,9 +1648,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Rapid re-theme cycle: tagged cancellation must stop the old fades without
-	-- leaving a binding stuck on a cancelled tween. No waits between calls, so
-	-- every switch interrupts the previous one.
 	local themeSample = { "Verdant", "Lazuli", "Alabaster", "Glacier", "Basalt", "Marl", "Onyx", "Saffron" }
 	local themeCycle = {}
 	for _, name in ipairs(themeSample) do
@@ -1868,7 +1681,6 @@ local function runBenchmark()
 	benchReport(string.format("Close              %8.2f ms call", closeMs))
 	task.wait(0.4)
 
-	-- Warm open: the popup and its row pool already exist.
 	before = benchStats()
 	start = os.clock()
 	benchTable:Open()
@@ -1886,8 +1698,6 @@ local function runBenchmark()
 	benchTable:Close()
 	task.wait(0.4)
 
-	-- Open/close churn: the popup instance and its row pool must survive
-	-- repeated cycles without creating new row frames.
 	local cycleCount = 8
 	local openChurnTotal, closeChurnTotal = 0, 0
 	before = benchStats()
@@ -1913,7 +1723,6 @@ local function runBenchmark()
 		)
 	)
 
-	-- Action-cap regression: each row should render every supplied button.
 	fourTable:Open()
 	task.wait(0.1)
 	local fourPopup = findPopup("Actions 4")
@@ -1958,8 +1767,6 @@ local function runBenchmark()
 	benchRunning = false
 end
 
--- Repeated bind/unbind, interaction and popup churn must leave no retained
--- Luau objects; the debug counters are exact, heap is informational in Studio.
 local MEMORY_TOLERANCE_KB = 256
 local MEMORY_TOLERANCE_INSTANCES = 8
 local CAN_FORCE_GC = pcall(collectgarbage, "collect")
@@ -1970,8 +1777,6 @@ local function collectHeapKb()
 		collectgarbage("collect")
 		return gcinfo()
 	end
-	-- Give the incremental collector a quiet window and keep the lowest
-	-- reading, so a transient allocation cannot inflate the result.
 	local best = gcinfo()
 	local last = best
 	local stable = 0
@@ -2007,7 +1812,6 @@ local function runMemoryTest()
 	benchReport("Memory test: binding counter, gcinfo heap, live Instances")
 	task.wait(0.2)
 
-	-- Older installed builds may not export the theme internals.
 	local themeManager = Aetheris.ThemeManager
 	if not themeManager or not themeManager.GetDebugStats then
 		benchReport("Memory test SKIP | this Aetheris build does not expose ThemeManager.GetDebugStats")
@@ -2022,8 +1826,6 @@ local function runMemoryTest()
 	local ok, err = pcall(function()
 		local baselineInstances = uiInstanceCount()
 
-		-- Targets live under the window so Destroying cleanup and theme scoping
-		-- run exactly as they do for real components.
 		holder = Instance.new("Frame")
 		holder.Name = "BenchmarkMemoryTargets"
 		holder.Visible = false
@@ -2038,7 +1840,6 @@ local function runMemoryTest()
 			targets[index] = target
 		end
 
-		-- Warm the bind path so one-time caches are not counted as growth.
 		for _, target in ipairs(targets) do
 			themeManager.BindColor(target, "BackgroundColor3", "AccentColor")
 			themeManager.Unbind(target, "BackgroundColor3")
@@ -2048,7 +1849,6 @@ local function runMemoryTest()
 		local baselineStats = themeManager.GetDebugStats()
 		local baselineKb = collectHeapKb()
 
-		-- The bind/unbind churn is the path the binding compaction fixes.
 		local cycles = 64
 		for _ = 1, cycles do
 			for _, target in ipairs(targets) do
@@ -2063,7 +1863,6 @@ local function runMemoryTest()
 		local bindingsOk = bindingGrowth <= bindingLimit
 		local bindKb = collectHeapKb() - baselineKb
 
-		-- Destroying must also drop the binding index entries.
 		for _, target in ipairs(targets) do
 			target:Destroy()
 		end
@@ -2073,8 +1872,6 @@ local function runMemoryTest()
 		local destroyKb = collectHeapKb() - baselineKb
 		local destroyInstances = uiInstanceCount() - baselineInstances
 
-		-- Theme churn touches every binding in the window and runs the
-		-- ApplyTheme compaction pass as well.
 		local themeNames = { "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Alabaster" }
 		local themes = {}
 		for _, name in ipairs(themeNames) do
@@ -2096,16 +1893,11 @@ local function runMemoryTest()
 			themeKb = collectHeapKb() - themeBaseline
 		end
 
-		-- The first open builds the DataTable's pooled row set and its bindings;
-		-- those stay cached by design. Warm the pool once so the baseline below
-		-- measures open/close churn instead of that one-time allocation.
 		benchTable:Open()
 		task.wait(0.2)
 		benchTable:Close()
 		task.wait(0.3)
 
-		-- The popup and its pooled rows must survive repeated open/close cycles
-		-- without leaving anything behind.
 		local popupStatsBefore = themeManager.GetDebugStats()
 		local popupBaseline = collectHeapKb()
 		local popupBaselineInstances = uiInstanceCount()
@@ -2120,7 +1912,6 @@ local function runMemoryTest()
 		local popupKb = collectHeapKb() - popupBaseline
 		local popupInstances = uiInstanceCount() - popupBaselineInstances
 
-		-- 64 roots: entries must return to baseline after destroy.
 		local interaction = Aetheris.Interaction
 		local interactionKb = 0
 		local interactionGrowth = 0
@@ -2256,7 +2047,6 @@ local function runMemoryTest()
 		)
 	end)
 
-	-- Clean up even if a phase errored, and never leave the benchmark locked.
 	if interactionHolder then
 		interactionHolder:Destroy()
 	end
@@ -2277,9 +2067,6 @@ local function runMemoryTest()
 	end
 end
 
--- Page switch test: rapid switching used to leave a fully faded layer Visible
--- when the next switch superseded the incoming tween. After the fade settles,
--- exactly the active tab's layer may be visible.
 local function runPageSwitchTest()
 	if benchRunning then
 		return
@@ -2311,7 +2098,6 @@ local function runPageSwitchTest()
 	end
 
 	local ok, err = pcall(function()
-		-- Faster than the 0.2s fade, so each switch supersedes the last one.
 		for _ = 1, 3 do
 			for _, tab in ipairs(tabs) do
 				group:SetActiveTab(tab)
@@ -2319,7 +2105,6 @@ local function runPageSwitchTest()
 			end
 		end
 
-		-- A theme switch during the settling fade must not resurrect a layer.
 		local themes = Aetheris.ThemeDefinitions or {}
 		for _, name in ipairs({ "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Alabaster" }) do
 			if name ~= originalTheme and themes[name] then
@@ -2343,7 +2128,6 @@ local function runPageSwitchTest()
 		)
 	end)
 
-	-- Always return to the page the user was on.
 	if original then
 		group:SetActiveTab(original)
 	end
@@ -2398,9 +2182,6 @@ benchControls:Button({
 	Callback = runBenchmark,
 })
 
--- =========================================================================
---  9. STARTUP LOG
--- =========================================================================
 print(
 	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra, Benchmark"
 )
@@ -2412,17 +2193,6 @@ print(
 	"[Aetheris Demo] Secure mode off (AETHERIS_SECUREMODE = false); Component API: SetName, SetVisible/GetVisible, Destroy, Status:AddEntry."
 )
 
--- =========================================================================
--- 10. OPTIONAL: auto-destroy after 10s (uncomment to test teardown)
--- =========================================================================
--- task.wait(10)
--- window:Destroy()
-
--- =========================================================================
--- 11. ONDESTROY HOOK — script-side cleanup when the UI closes
--- =========================================================================
--- Stands in for a real loop (autofarm, autosell, ...): it would keep running after the
--- window is gone unless something stops it. Close the window to watch it cancel.
 local demoLoopStart = os.clock()
 local demoLoopThread = task.spawn(function()
 	while true do

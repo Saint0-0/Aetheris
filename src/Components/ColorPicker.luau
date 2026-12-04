@@ -4,7 +4,6 @@
 	Color swatch row: clicking opens PopUps/ColorPickerPopUp, created lazily
 	through the supplied ShowPopup factory. Callback receives a Color3 and an
 	alpha, seeded by Settings.Alpha.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -18,7 +17,6 @@ local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local ColorPicker = {}
 ColorPicker.__index = ColorPicker
--- Icon hover lifts in over 0.15s and settles back over 0.2s.
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ALPHA_MAX = 255
@@ -36,7 +34,6 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	local defaultColor = Settings.Default or Color3.fromRGB(255, 0, 0)
 	local defaultAlpha = clamp(tonumber(Settings.Alpha) or ALPHA_MAX, 0, ALPHA_MAX)
 	local callback = Settings.Callback or function() end
-	-- The whole row is clickable and styled like Dropdown.
 	local row, label = ComponentRow.new(parent, {
 		Name = name,
 		RowName = name .. " [ColorPicker]",
@@ -69,7 +66,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	display.Text = ""
 	display.Parent = headerBar
 	local displayCorner = Instance.new("UICorner")
-	displayCorner.CornerRadius = UDim.new(0.5, 0) -- Pill-shaped swatch chip.
+	displayCorner.CornerRadius = UDim.new(0.5, 0)
 	displayCorner.Parent = display
 	local displayScale = Instance.new("UIScale")
 	displayScale.Parent = display
@@ -78,7 +75,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	displayStroke.Color = Color3.fromRGB(255, 255, 255)
 	displayStroke.Parent = display
 	local displayShadow = Instance.new("UIShadow")
-	displayShadow.Color = defaultColor -- matches the display fill
+	displayShadow.Color = defaultColor
 	displayShadow.Transparency = 0.5
 	displayShadow.BlurRadius = UDim.new(0, 20)
 	displayShadow.Parent = display
@@ -92,7 +89,6 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	chevron.Image = Icons["chevron-down"]
 	chevron.Size = UDim2.fromOffset(20, 20)
 	chevron.Position = UDim2.new(1, -40, 0.5, 0)
-	-- Rest points down; open flips it up.
 	chevron.Parent = headerBar
 	self.Row = row
 	self.Label = label
@@ -102,11 +98,11 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	self.Chevron = chevron
 	self._currentColor = defaultColor
 	self._alpha = defaultAlpha
-	self._isOpen = false -- popup state
+	self._isOpen = false
 	self.Callback = callback
 	self.ShowPopup = ShowPopup
 	self._popupId = name .. "ColorPicker"
-	-- Re-asserted because PageFade walks UIShadows and can leave one invisible.
+	-- PageFade can leave a UIShadow invisible, so re-assert it after a fade.
 	local SHADOW_TRANSPARENCY = 0.5
 	displayShadow:SetAttribute(UUID.Static("PageFadeBase"), SHADOW_TRANSPARENCY)
 	local function updateDisplay()
@@ -153,7 +149,6 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 			row:Destroy()
 		end
 	end
-	-- The fill is not bound; it carries the user's colour.
 	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
 	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	ThemeManager.BindColor(chevron, "ImageColor3", "AccentColor")
@@ -204,7 +199,6 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 				local targetRotation = me._isOpen and 180 or 0
 				Tween.Play(me.Chevron, "Smooth", { Rotation = targetRotation })
 				if me._isOpen and me.ShowPopup then
-					-- Kept so a second row click can close it.
 					me._popup = me.ShowPopup(me._popupId, {
 						Title = me.Label.Text,
 						CurrentColor = me._currentColor,
@@ -221,7 +215,6 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 						end,
 					})
 				elseif me._popup and me._popup.Close then
-					-- Close the popup rather than only flipping the flag.
 					me._popup:Close()
 				end
 			end,

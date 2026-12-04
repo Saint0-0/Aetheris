@@ -2,7 +2,6 @@
 	Aetheris/Popups/UINotification.luau
 
 	Modal confirm/cancel dialog. Descriptions and title colors support RichText.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -17,7 +16,6 @@ local UUID = require("../Utils/UUID")
 local UserInputService = game:GetService("UserInputService")
 local UINotification = {}
 UINotification.__index = UINotification
--- Shell carries a top-down multiplier wash; fill and shadow form the edge.
 local CORNER_SHELL = 12
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 
@@ -25,7 +23,6 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
--- UIGradient.Color multiplies, so the ramp is a grey multiplier pair.
 local function stampShellGradient(gradient, t)
 	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
 	local top = if isDark(base) then 0.9 else 0.96
@@ -36,7 +33,6 @@ local function stampShellGradient(gradient, t)
 	})
 end
 
--- Accent text: hue kept, saturation capped, value forced on dark grounds.
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
@@ -45,7 +41,6 @@ local function accentText(color, onDark)
 	return color:Lerp(Color3.new(0, 0, 0), 0.3)
 end
 
--- Tile fills derive from theme slots so they follow light and dark themes.
 local function tileFill(tint, base)
 	if isDark(base) then
 		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
@@ -104,7 +99,6 @@ function UINotification.new(parent, Settings)
 	popup.Visible = false
 	popup.ZIndex = 11
 	popup.Parent = parent
-	-- The CanvasGroup tints its subtree with this top-down multiplier.
 	local shellGradient = Instance.new("UIGradient")
 	stampShellGradient(shellGradient, theme)
 	shellGradient.Parent = popup
@@ -149,7 +143,7 @@ function UINotification.new(parent, Settings)
 	header.TextXAlignment = Enum.TextXAlignment.Left
 	header.TextYAlignment = Enum.TextYAlignment.Center
 	header.TextTruncate = Enum.TextTruncate.AtEnd
-	header.TextTransparency = 0.2 -- Stamped-title rest.
+	header.TextTransparency = 0.2
 	header.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	header.BackgroundTransparency = 1
 	header.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
@@ -283,7 +277,7 @@ function UINotification.new(parent, Settings)
 	self.OnConfirm = onConfirm
 	self.OnCancel = onCancel
 	self.Settings = Settings
-	-- Lets ApplyTheme keep a caller-supplied TitleColor.
+	-- A caller-supplied TitleColor survives ApplyTheme.
 	self._title = title
 	self._customTitleColor = Settings.TitleColor ~= nil
 	self._Confirm = function(_self)
@@ -324,7 +318,6 @@ function UINotification.new(parent, Settings)
 			Transparency = 1,
 		})
 	end)
-	-- Resting values must match what Open restores.
 	local CANCEL_TEXT_REST = 0.5
 	local CANCEL_TEXT_HOVER = 0.2
 	cancelBtn.MouseEnter:Connect(function()
@@ -335,7 +328,6 @@ function UINotification.new(parent, Settings)
 	end)
 	return self
 end
--- Armed in Open, dropped in Close, Hide and Destroy.
 function UINotification:_connectOutsideClick()
 	if self._outsideConn then
 		return
@@ -352,7 +344,6 @@ function UINotification:_connectOutsideClick()
 			return
 		end
 		local p = input.Position
-		-- Descendants count as inside so overhanging content is not misread.
 		local pos = self.Popup.AbsolutePosition
 		local size = self.Popup.AbsoluteSize
 		local inside = p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
@@ -378,7 +369,7 @@ function UINotification:_disconnectOutsideClick()
 		self._outsideConn = nil
 	end
 end
--- Cross-popup dismissal; treated as a click-off, so Cancel runs.
+-- Cross-popup dismissal is treated as a click-off, so Cancel runs.
 function UINotification:Dismiss()
 	self:_Cancel()
 end
@@ -389,7 +380,6 @@ function UINotification:Open()
 	self.IsOpen = true
 	self._resolved = false
 	Sound.Play("Notification")
-	-- Snap everything transparent so the fade-in owns all of it.
 	self.Popup.BackgroundTransparency = 1
 	self.Header.TextTransparency = 1
 	self.NotifText.TextTransparency = 1
@@ -463,7 +453,6 @@ function UINotification:Close()
 	Tween.Play(self.CancelShadow, "Fast", {
 		Transparency = 1,
 	})
-	-- Disarmed before the fade so a click during it cannot re-trigger.
 	self:_disconnectOutsideClick()
 	Tween.Play(self.Popup, "Fast", {
 		BackgroundTransparency = 1,
@@ -475,7 +464,6 @@ function UINotification:Close()
 		end
 	end)
 end
--- Sets content without rebuilding the instance.
 function UINotification:SetContent(Settings)
 	if type(Settings) ~= "table" then
 		warn("[UINotification:SetContent] Settings is not a table, defaulting to empty table")
@@ -516,14 +504,12 @@ function UINotification:Destroy()
 		self.Popup:Destroy()
 	end
 end
--- Hides the popup but keeps it for reuse.
 function UINotification:Hide()
 	self.Popup.Visible = false
 	self.IsOpen = false
 	self:_disconnectOutsideClick()
 end
 
--- Recolours in place so an open dialog follows a theme switch.
 function UINotification:ApplyTheme(themeInput)
 	local t = ThemeManager.GetTheme(themeInput)
 	if not t or not self.Popup then
@@ -542,7 +528,7 @@ function UINotification:ApplyTheme(themeInput)
 		stampHeaderTile(self._headTile, self._headGlyph, t)
 	end
 	self.Header.TextColor3 = t.PopupTextColor
-	self.Header.TextTransparency = 0.2 -- Stamped-title rest.
+	self.Header.TextTransparency = 0.2
 	if not self._customTitleColor then
 		local colorStr = colorToString(t.PopupTextColor or Color3.fromRGB(255, 255, 255))
 		self.Header.Text = string.format('<font color="%s">%s</font>', colorStr, self._title or "Notification")

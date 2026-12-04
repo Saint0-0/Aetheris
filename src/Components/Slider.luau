@@ -35,7 +35,6 @@ local FOLLOW_INFO = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirect
 local HANDLE_REST = Vector2.new(35, 15)
 local HANDLE_HELD = Vector2.new(41, 17)
 
--- Float error must not inflate the decimal count.
 local function decimalsOf(step)
 	local decimals = 0
 	while decimals < 6 do
@@ -80,7 +79,6 @@ function Slider.new(parent, Settings, theme)
 	local default = Settings.Default or 50
 	local precision = Settings.Precision or decimalsOf(increment)
 
-	-- Keep the range ascending and the increment positive for clamp and snap.
 	if min > max then
 		min, max = max, min
 	end
@@ -114,7 +112,6 @@ function Slider.new(parent, Settings, theme)
 	holderCorner.CornerRadius = UDim.new(0, 4)
 	holderCorner.Parent = holder
 	local holderShadow = Instance.new("UIShadow")
-	-- Page fades make the holder translucent, so the shadow must not sit behind the track.
 	holderShadow.ShowBehindParent = false
 	holderShadow.Parent = holder
 
@@ -169,7 +166,7 @@ function Slider.new(parent, Settings, theme)
 	thumb.Image = "rbxasset://textures/ui/GuiImagePlaceholder.png"
 	thumb.Size = UDim2.fromOffset(HANDLE_REST.X, HANDLE_REST.Y)
 	thumb.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	thumb.Parent = visual -- carried by the fill, not positioned on the track
+	thumb.Parent = visual
 	local thumbCorner = Instance.new("UICorner")
 	thumbCorner.CornerRadius = UDim.new(1, 0)
 	thumbCorner.Parent = thumb
@@ -208,8 +205,7 @@ function Slider.new(parent, Settings, theme)
 	local percentLabel = Instance.new("TextLabel")
 	percentLabel.Name = UUID.Static("PercentageStat")
 	percentLabel.LayoutOrder = 2
-	-- A zero-width label with wrapping on renders one glyph per line; let the
-	-- automatic width hug the text and keep it on a single line.
+	-- A zero-width wrapping label renders one glyph per line, so let the width hug the text.
 	percentLabel.TextWrapped = false
 	percentLabel.TextTruncate = Enum.TextTruncate.None
 	percentLabel.BorderSizePixel = 0
@@ -235,7 +231,6 @@ function Slider.new(parent, Settings, theme)
 	resetBtn.ImageColor3 = theme.AccentColor
 	resetBtn.Size = UDim2.fromOffset(13, 13)
 	resetBtn.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	-- UIListLayout owns the slot position; anchoring would shift it out.
 	resetBtn.AnchorPoint = Vector2.new(0, 0)
 	resetBtn.Parent = controlHolder
 	local resetAspect = Instance.new("UIAspectRatioConstraint")
@@ -250,7 +245,6 @@ function Slider.new(parent, Settings, theme)
 		return string.format("%." .. precision .. "f", val)
 	end
 
-	-- One Size write moves fill and pill; the Tween registry avoids races.
 	local function renderProgress(info)
 		local span = max - min
 		local ratio = (span ~= 0) and math.clamp((currentValue - min) / span, 0, 1) or 0
@@ -338,7 +332,6 @@ function Slider.new(parent, Settings, theme)
 			dragConnection:Disconnect()
 			dragConnection = nil
 		end
-		-- Per-frame follow while held; it stops itself when the drag ends.
 		dragConnection = RunService.RenderStepped:Connect(function()
 			if not isDragging then
 				if dragConnection then
@@ -378,7 +371,7 @@ function Slider.new(parent, Settings, theme)
 		end
 	end)
 
-	-- Losing window focus also ends the drag, since InputEnded may not fire.
+	-- Window focus loss ends the drag because InputEnded may not fire.
 	local focusReleasedConnection = UserInputService.WindowFocusReleased:Connect(endDrag)
 
 	thumb.MouseEnter:Connect(function()
@@ -398,7 +391,6 @@ function Slider.new(parent, Settings, theme)
 		local ratio = (span ~= 0) and math.clamp((value - min) / span, 0, 1) or 0
 		renderProgress(snapSmooth and TWEEN_INFO or nil)
 		percentLabel.Text = math.round(ratio * 100) .. "%"
-		-- The first paint snaps because no digit precedes it.
 		readout:SetValue(formatValue(value), snapSmooth and up or nil)
 		if Settings.Callback then
 			Settings.Callback(value)
@@ -416,7 +408,6 @@ function Slider.new(parent, Settings, theme)
 			TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 			{ Rotation = resetBtn.Rotation + 360 }
 		):Play()
-		-- Squash and pop so the click reads even if the spin is missed.
 		TweenService:Create(
 			resetBtn,
 			TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -456,8 +447,7 @@ function Slider.new(parent, Settings, theme)
 	local function disconnectAll()
 		endDrag()
 		stopSpin()
-		-- Service signals outlive the row, so drop them with the slider or the
-		-- closure keeps the whole window subtree alive.
+		-- Disconnect service signals with the slider, or the closure keeps the window subtree alive.
 		if inputEndedConnection then
 			inputEndedConnection:Disconnect()
 			inputEndedConnection = nil
@@ -472,7 +462,6 @@ function Slider.new(parent, Settings, theme)
 	updateSlider(currentValue, false)
 	updateVisibility()
 
-	-- Off-page the fill collapses; instant snaps it at registration.
 	PageAwareness.Register(row, {
 		Gate = "PageAnimations",
 		OnInactive = function(instant)
@@ -552,7 +541,6 @@ function Slider.new(parent, Settings, theme)
 				thumb.BackgroundTransparency = if isDragging then 0.7 else 0
 				thumbStroke.Transparency = if isDragging then 0.6 else 1
 				backImage.ImageTransparency = 0.5
-				-- The fill is state-driven; a theme switch must not leave it mid-fade.
 				renderProgress()
 				updateVisibility()
 			end,

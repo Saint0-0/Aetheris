@@ -103,7 +103,6 @@ function Button.new(parent, Settings, theme)
 		Tween.Play(scale, "HoverIn", { Scale = isHovered and 1.02 or 1 })
 	end)
 	local function performClick()
-		-- Rapid clicks restart the flash instead of stacking.
 		Tween.CancelAll(buttonColor)
 		Tween.CancelAll(fingerprint)
 		Tween.Play(buttonColor, "Click", {
@@ -134,7 +133,7 @@ function Button.new(parent, Settings, theme)
 	ThemeManager.BindColor(fingerprint, "ImageColor3", "AccentColor")
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Interaction transparencies are not theme-bound; re-stamp them on a switch.
+	-- Interaction transparencies are not theme-bound, so re-stamp them on a switch.
 	local function restampInteractionBases()
 		fingerprint.ImageTransparency = isHovered and 0.2 or FINGERPRINT_BASE
 		buttonColor.BackgroundTransparency = BUTTONCOLOR_BASE

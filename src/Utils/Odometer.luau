@@ -6,7 +6,6 @@
 
 	Based on Rayfield Gen 2 code (MPL-2.0)
 	https://github.com/SiriusSoftwareLtd/rayfield-gen2
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -21,15 +20,10 @@ local TextService = game:GetService("TextService")
 local Odometer = {}
 Odometer.__index = Odometer
 
--- Two labels per reel: the resting digit and the one rolling into view. A
--- single strip tween carries both, so a value change costs one tween instead
--- of a twenty-label strip.
 local STRIP_LENGTH = 2
 
--- Extra cell width so ClipsDescendants never shaves a glyph's edge off.
 local CELL_PAD = 2
 
--- Digit advances are cached per font and size; measurement yields.
 local metricsCache = {}
 local function digitMetrics(font, size)
 	local key = tostring(font.Family)
@@ -65,7 +59,6 @@ local function digitMetrics(font, size)
 	return cached
 end
 
--- The text colour seeds the glyphs before any theme binding applies.
 function Odometer.new(parent, opts)
 	opts = opts or {}
 	local self = setmetatable({
@@ -76,7 +69,7 @@ function Odometer.new(parent, opts)
 		weight = opts.weight or Enum.FontWeight.SemiBold,
 		textColor = opts.textColor,
 		colorKey = opts.colorKey or "PrimaryTextColor",
-		slots = {}, -- [indexFromRight] = { reel = reelData?, static = label? }
+		slots = {},
 		length = 0,
 		_lastText = nil,
 	}, Odometer)
@@ -97,7 +90,6 @@ function Odometer.new(parent, opts)
 	layout.Parent = parent
 	self.layout = layout
 
-	-- A theme switch cancels the roll tween, so each reel settles on its target.
 	ThemeManager.OnThemeApplied(function()
 		self:_settle()
 	end, parent)
@@ -155,7 +147,6 @@ function Odometer:_reel(index)
 		lbl.ZIndex = zIndex
 		lbl.Parent = strip
 		if self.textColor then
-			-- An explicit colour is state, not a theme key; leave it unbound.
 			lbl.TextColor3 = self.textColor
 		else
 			ThemeManager.BindColor(lbl, "TextColor3", self.colorKey)
@@ -175,7 +166,6 @@ function Odometer:_reel(index)
 	return reel
 end
 
--- Statics hug their own glyph width so separators and suffixes space naturally.
 function Odometer:_static(index)
 	local slot = self.slots[index]
 	if slot.static then
@@ -218,7 +208,6 @@ function Odometer:_reelSnap(reel, digit)
 end
 
 function Odometer:_reelRoll(reel, digit, up)
-	-- Finish any in-flight roll so the next starts from a resting digit.
 	if reel.target ~= reel.digit or reel.strip.Position ~= UDim2.fromScale(0.5, 0) then
 		self:_reelSnap(reel, reel.target)
 	end
@@ -242,7 +231,6 @@ function Odometer:_reelRoll(reel, digit, up)
 	reel.digit = digit
 end
 
--- A cell coming back from hidden snaps rather than rolling from a stale digit.
 function Odometer:_putDigit(index, digit, up, animate)
 	local reel = self:_reel(index)
 	local wasHidden = not reel.cell.Visible
@@ -292,7 +280,6 @@ function Odometer:_render(text, animate, up)
 	end
 	self._lastText = text
 
-	-- Whole UTF-8 characters, not bytes, so unit suffixes survive.
 	local chars = {}
 	for _, code in utf8.codes(text) do
 		table.insert(chars, utf8.char(code))
@@ -302,7 +289,7 @@ function Odometer:_render(text, animate, up)
 	for i = 0, math.max(n, self.length) - 1 do
 		self.slots[i] = self.slots[i] or {}
 		if i < n then
-			local char = chars[n - i] -- reconcile from the right
+			local char = chars[n - i]
 			if char:match("%d") then
 				self:_putDigit(i, tonumber(char), up, animate)
 			else

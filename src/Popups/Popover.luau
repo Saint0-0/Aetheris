@@ -4,7 +4,6 @@
 	A small, non-modal menu anchored to a point, a GuiObject or a world
 	position. It closes on an outside click or Escape and follows a moving
 	anchor only while it is open.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -69,10 +68,7 @@ local function itemHeight(item)
 	return if item.Description ~= nil and tostring(item.Description) ~= "" then ITEM_H_DESC else ITEM_H
 end
 
--- The popup lives in a full-screen layer; this converts any supported anchor
--- into layer-relative pixels. World points need the inset adjustment because
--- WorldToViewportPoint is viewport-relative while a non-inset ScreenGui starts
--- below the top bar.
+-- World points need the inset because a non-inset ScreenGui starts below the top bar.
 local function resolveAnchor(self)
 	local anchor = self._anchor
 	if typeof(anchor) == "Vector2" then
@@ -217,7 +213,6 @@ function Popover.new(parent, Settings, cleanupCallback)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = (theme and theme.StrokeColor) or FALLBACK_NEUTRAL
-	-- GroupTransparency skips UIStroke, so the rim fades on its own.
 	stroke.Transparency = 1
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = popup
@@ -401,10 +396,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 		local t = ThemeManager.GetTheme(newTheme)
 		stampShellGradient(shellGradient, t)
 		shadow.Color = (t and t.PopupShadowColor) or shadow.Color
-		-- Explicit item backgrounds are bound; only the shell-derived values
-		-- need a restamp here.
 		popup.BackgroundColor3 = (t and t.PopupBackgroundColor) or popup.BackgroundColor3
-		-- Keep the open rim at the new resting transparency without snapping.
 		self._strokeBase = (t and t.StrokeTransparency) or self._strokeBase
 		if self.IsOpen and not self._closed and self._stroke then
 			Tween.Play(self._stroke, "Fast", { Transparency = self._strokeBase })
@@ -412,8 +404,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 	end
 	ThemeManager.OnThemeApplied(applyTheme, popup)
 
-	-- Close on an outside click or Escape. The hit test uses the live popup
-	-- rectangle so the window beneath never receives a ghost click.
+	-- Hit-test the live popup rect so the window beneath never receives a ghost click.
 	self._inputConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed or self._closed then
 			return
@@ -438,13 +429,10 @@ function Popover.new(parent, Settings, cleanupCallback)
 		end
 	end)
 
-	-- The window hiding or minimizing must take the popover with it.
 	if self._window then
 		local mainFrame = self._window.MainFrame
 		if mainFrame then
 			self._windowVisibleConn = mainFrame:GetPropertyChangedSignal("Visible"):Connect(function()
-				-- Minimizing hides the shell but not this layer; a popover opened
-				-- while minimized must survive the shell's visibility flip.
 				if not mainFrame.Visible and not self._closed and not self._window._minimized then
 					self:Hide()
 				end
@@ -452,7 +440,6 @@ function Popover.new(parent, Settings, cleanupCallback)
 		end
 	end
 
-	-- The UI Scale setting can change while a popover is open.
 	if scaleObject then
 		self._windowScaleConn = scaleObject:GetPropertyChangedSignal("Scale"):Connect(function()
 			if self._closed then
@@ -494,7 +481,6 @@ function Popover:_place()
 	y = clamp(y, EDGE_PAD, math.max(EDGE_PAD, viewport.Y - height - EDGE_PAD))
 	local nextX = math.floor(x + 0.5)
 	local nextY = math.floor(y + 0.5)
-	-- Position in scale space; UIScale also multiplies offset positions.
 	local scaleX = if viewport.X > 0 then nextX / viewport.X else 0
 	local scaleY = if viewport.Y > 0 then nextY / viewport.Y else 0
 	if scaleX ~= self._lastScaleX or scaleY ~= self._lastScaleY then
@@ -516,9 +502,6 @@ function Popover:Open()
 	self.Popup.Visible = true
 	Sound.Play("Notification")
 	self:_place()
-	-- A static screen point never moves, so it needs no per-frame placement.
-	-- GUI, world and function anchors can move with scrolling, resizing or the
-	-- camera and are sampled while the popover is open.
 	if typeof(self._anchor) ~= "Vector2" then
 		self._stepConn = RunService.RenderStepped:Connect(function()
 			self:_place()

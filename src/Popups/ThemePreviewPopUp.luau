@@ -1,9 +1,9 @@
 --[[
 	Aetheris/Popups/ThemePreviewPopUp.luau
 
-	Live miniature window preview. The miniature itself is the popup: no outer
-	header, just a close control in the window chrome. All labels are bars so
-	the mock reads as a theme card rather than readable text.
+	Live miniature window preview rendered as the popup itself, with a close
+	control in the chrome. All labels are bars so the mock reads as a theme
+	card rather than readable text.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -22,7 +22,6 @@ local SIDEBAR_W = 138
 local POPUP_W, POPUP_H = 548, 328
 local WHITE = Color3.new(1, 1, 1)
 
--- Close button hover, matching the changelog's icon timing.
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
@@ -94,7 +93,6 @@ function ThemePreviewPopUp.new(parent, window)
 		return bar
 	end
 
-	-- The miniature window is the popup itself.
 	local shell = Instance.new("CanvasGroup")
 	shell.Name = UUID.Generate("ThemePreviewShell")
 	shell.BorderSizePixel = 0
@@ -104,7 +102,6 @@ function ThemePreviewPopUp.new(parent, window)
 	shell.ZIndex = 1201
 	shell.Visible = false
 	shell.GroupTransparency = 1
-	-- Sink clicks on the chrome; only a click outside the rect dismisses.
 	shell.Active = true
 	shell.Parent = parent
 	self._shell = shell
@@ -121,13 +118,11 @@ function ThemePreviewPopUp.new(parent, window)
 	shellGlow.Parent = shell
 	el.shellGlow = shellGlow
 
-	-- Sidebar
 	local sidebar = makeFrame(shell, "MiniSidebar", UDim2.fromOffset(0, 0), UDim2.new(0, SIDEBAR_W, 1, 0))
 	sidebar.Active = true
 	addCorner(sidebar, 12)
 	el.sidebar = sidebar
 
-	-- Brand mark: same asset and 40x32 footprint as Window.luau's ScriptLogo.
 	local logo = Instance.new("ImageLabel")
 	logo.Name = UUID.Static("MiniLogo")
 	logo.BorderSizePixel = 0
@@ -209,7 +204,6 @@ function ThemePreviewPopUp.new(parent, window)
 	makeBar(sidebar, "MiniUserNum1", UDim2.new(1, -24, 1, -29), UDim2.fromOffset(12, 5), "muted", 3)
 	makeBar(sidebar, "MiniUserNum2", UDim2.new(1, -21, 1, -19), UDim2.fromOffset(9, 5), "muted", 3)
 
-	-- Content pane
 	local content = makeFrame(shell, "MiniContent", UDim2.fromOffset(SIDEBAR_W, 0), UDim2.new(1, -SIDEBAR_W, 1, 0))
 	content.Active = true
 	addCorner(content, 12)
@@ -233,7 +227,6 @@ function ThemePreviewPopUp.new(parent, window)
 	makeBar(content, "MiniPageTitle", UDim2.fromOffset(16, 14), UDim2.fromOffset(46, 8), "title", 4)
 	makeBar(content, "MiniPageUnderline", UDim2.fromOffset(16, 28), UDim2.fromOffset(22, 2), "accent", 1)
 
-	-- Window chrome: three decorative dots and a real close control.
 	local controls = {}
 	local controlIcons = { Icons["settings"], Icons["minus"], Icons["square"] }
 	for i, image in ipairs(controlIcons) do
@@ -274,7 +267,6 @@ function ThemePreviewPopUp.new(parent, window)
 		Tween.Play(closeIcon, ICON_OUT, { ImageTransparency = 0.3 })
 	end)
 
-	-- Section shells
 	local function makeSection(name, position, size)
 		local section = makeFrame(content, name, position, size)
 		addCorner(section, 8)
@@ -289,7 +281,6 @@ function ThemePreviewPopUp.new(parent, window)
 		return card, stroke
 	end
 
-	-- Welcome
 	local welcome, welcomeStroke = makeSection("MiniWelcome", UDim2.fromOffset(16, 44), UDim2.fromOffset(208, 122))
 	el.welcome = welcome
 	el.welcomeStroke = welcomeStroke
@@ -306,7 +297,6 @@ function ThemePreviewPopUp.new(parent, window)
 
 	makeBar(welcome, "MiniWelcomePlain", UDim2.fromOffset(10, 94), UDim2.fromOffset(100, 5), "muted", 3)
 
-	-- Actions
 	local actions, actionsStroke = makeSection("MiniActions", UDim2.fromOffset(236, 44), UDim2.fromOffset(158, 122))
 	el.actions = actions
 	el.actionsStroke = actionsStroke
@@ -329,7 +319,6 @@ function ThemePreviewPopUp.new(parent, window)
 	end
 	el.actionRows = actionRows
 
-	-- Palette
 	local palette, paletteStroke = makeSection("MiniPalette", UDim2.fromOffset(16, 178), UDim2.fromOffset(208, 122))
 	el.palette = palette
 	el.paletteStroke = paletteStroke
@@ -355,7 +344,6 @@ function ThemePreviewPopUp.new(parent, window)
 
 	makeBar(palette, "MiniPaletteCaption", UDim2.fromOffset(10, 78), UDim2.fromOffset(120, 5), "muted", 3)
 
-	-- Secure Mode / API
 	local secure, secureStroke = makeSection("MiniSecure", UDim2.fromOffset(236, 178), UDim2.fromOffset(158, 122))
 	el.secure = secure
 	el.secureStroke = secureStroke
@@ -514,7 +502,7 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	el.secureFieldStroke.Transparency = math.clamp(sectionStrokeTrans + 0.02, 0, 0.95)
 	el.secureDot.BackgroundColor3 = accent
 
-	-- Bars replace every text label. Tones map to the live theme's text ramp.
+	-- All labels are bars, tinted from the live theme's text ramp.
 	local toneMap = {
 		title = { color = text, transparency = 0 },
 		text = { color = text, transparency = 0.1 },
@@ -530,8 +518,7 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	end
 end
 
--- Mirrors DropdownPopUp: clicks are hit-tested against the popup rect instead
--- of a full-screen backdrop, so the whole window stays interactive.
+-- Hit-test the popup rect instead of a full-screen backdrop so the window stays interactive.
 function ThemePreviewPopUp:_connectOutsideClick()
 	if self._outsideConn then
 		return
@@ -595,10 +582,7 @@ function ThemePreviewPopUp:Open(themeData)
 
 	local shell = self._shell
 	local glow = self._elements and self._elements.shellGlow
-	-- The shell stroke and shadow are drawn by the CanvasGroup, not its
-	-- children, so GroupTransparency does not touch them; fade both by hand.
 	local stroke = self._elements and self._elements.shellStroke
-	-- Resting opacity comes from the theme; snap transparent so the fade owns it.
 	local restBackground = shell.BackgroundTransparency
 	local restStroke = stroke and stroke.Transparency or 0
 	shell.Visible = true

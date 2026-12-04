@@ -4,7 +4,6 @@
 	Stacked page carousel of up to MAX_ITEMS image or video pages. Clicking the
 	media crossfades to the next page; the frosted indicator shows the current
 	page (with playback progress) and off-view videos pause.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -28,11 +27,11 @@ local ACTIVE_W = 18
 local SLOT_H = 6
 local INDICATOR_PAD_X = 7
 local INDICATOR_PAD_Y = 6
-local INDICATOR_INSET = 10 -- px between the indicator capsule and the media edge
+local INDICATOR_INSET = 10
 local FADE_PRESET = "Smooth"
 local HIDE_DELAY = 0.34
 
--- Accept "rbxassetid://123", "123" or 123.
+-- Accepts an rbxassetid:// URL, a bare id string or a number.
 local function assetId(value)
 	if type(value) == "number" then
 		return "rbxassetid://" .. tostring(value)
@@ -43,7 +42,7 @@ local function assetId(value)
 	return value
 end
 
--- Array part lists pages as { assetId, kind }; Height and Volume are keys.
+-- Pages are { assetId, kind } entries; Height and Volume are top-level settings.
 local function collectPages(settings)
 	local pages = {}
 	for _, entry in ipairs(settings) do
@@ -61,7 +60,7 @@ local function collectPages(settings)
 	return pages
 end
 
--- 0..1 playback position; a still-loading video reports length 0.
+-- Progress is 0..1; a still-loading video reports length 0.
 local function videoFraction(video)
 	local length = video.TimeLength
 	if length <= 0 then
@@ -90,10 +89,9 @@ function Carousel.new(parent, Settings, theme)
 	local pages = collectPages(Settings)
 	local count = #pages
 	local height = Settings.Height or DEFAULT_HEIGHT
-	-- Silent by default; Settings.Volume opts back in.
+	-- Playback is silent unless Settings.Volume is set.
 	local volume = (Settings.Volume ~= nil) and Settings.Volume or 0
 	local interval = tonumber(Settings.Interval) or 4
-	-- AutoAdvance flips pages on a dwell timer; false disables it.
 	local autoAdvance = Settings.AutoAdvance ~= false and interval > 0 and count > 1
 
 	local self = setmetatable({}, Carousel)
@@ -135,7 +133,6 @@ function Carousel.new(parent, Settings, theme)
 		return self
 	end
 
-	-- The viewport clips the stack; media carries the corners.
 	local viewport = Instance.new("Frame")
 	viewport.Name = UUID.Static("Viewport")
 	viewport.BorderSizePixel = 0
@@ -148,7 +145,6 @@ function Carousel.new(parent, Settings, theme)
 	viewport.Parent = container
 	self._viewport = viewport
 
-	-- Frosted capsule indicator; the dots and active pill live inside.
 	local indicator = Instance.new("Frame")
 	indicator.Name = UUID.Static("Blobs")
 	indicator.BorderSizePixel = 0
@@ -216,8 +212,6 @@ function Carousel.new(parent, Settings, theme)
 		pill(dot)
 		ThemeManager.BindColor(dot, "BackgroundColor3", "PrimaryTextColor")
 
-		-- Active capsule: a soft track plus an accent fill that doubles as
-		-- playback progress.
 		local activePill = Instance.new("Frame")
 		activePill.Name = UUID.Static("Pill")
 		activePill.Size = UDim2.fromScale(1, 1)
@@ -249,9 +243,7 @@ function Carousel.new(parent, Settings, theme)
 
 		blobs[i] = { Slot = slot, Dot = dot, Pill = activePill, Fill = fill, Glow = pillGlow }
 
-		-- Video pages need a CanvasGroup: a playing VideoFrame ignores both its
-		-- own transparency and a gradient overlay. Image pages stay plain so the
-		-- picture is never rasterised into a group texture.
+		-- A playing VideoFrame ignores its own transparency, so video pages need a CanvasGroup.
 		local isVideo = page.Video
 		local pageFrame = Instance.new(if isVideo then "CanvasGroup" else "Frame")
 		pageFrame.Name = UUID.Static("Page")
@@ -305,7 +297,6 @@ function Carousel.new(parent, Settings, theme)
 		visuals[i] = { Frame = pageFrame, Visual = visual, Video = video, Grouped = isVideo }
 	end
 
-	-- A single transparent button over the stack cycles pages on click.
 	local clickCatcher = Instance.new("TextButton")
 	clickCatcher.Name = UUID.Static("ClickCatcher")
 	clickCatcher.BorderSizePixel = 0
@@ -332,8 +323,6 @@ function Carousel.new(parent, Settings, theme)
 	end
 	self._sync = sync
 
-	-- Per-frame driver paints progress and advances pages when due. It only
-	-- exists while this page is awake.
 	local progressConn
 	local function startProgress()
 		if progressConn then
@@ -343,7 +332,6 @@ function Carousel.new(parent, Settings, theme)
 			if not self.Frame or not self.Frame.Parent then
 				return
 			end
-			-- A stalled frame must not teleport the countdown.
 			dt = math.min(dt, 0.1)
 			local active = self._index + 1
 			local blob = self._blobs[active]
@@ -360,13 +348,11 @@ function Carousel.new(parent, Settings, theme)
 				self:_setBlobFill(active, fraction)
 				if self._advanceInterval > 0 then
 					if video.TimeLength > 0 then
-						-- Video pages advance on loop wrap, after the blob fills.
 						if self._lastVideoFraction and fraction < 0.1 and self._lastVideoFraction > 0.9 then
 							advance = true
 						end
 						self._lastVideoFraction = fraction
 					elseif self._advanceElapsed >= self._advanceInterval then
-						-- A video with no reported length falls back to the dwell timer.
 						advance = true
 					end
 				end
@@ -386,7 +372,6 @@ function Carousel.new(parent, Settings, theme)
 		end
 	end
 
-	-- Off-view videos pause so only the visible page decodes.
 	PageAwareness.Register(container, {
 		OnActive = sync,
 		OnInactive = sync,
@@ -398,7 +383,7 @@ function Carousel.new(parent, Settings, theme)
 		Root = container,
 		Name = Settings.Name,
 		Methods = {
-			-- Public pages are 1-based; the stack works in 0-based indices.
+			-- Page indices are 1-based in the public API and 0-based inside the stack.
 			SetPage = function(me, page)
 				me:_goTo((tonumber(page) or 1) - 1)
 			end,
@@ -414,7 +399,6 @@ function Carousel.new(parent, Settings, theme)
 			GetPageCount = function(me)
 				return me._pageCount
 			end,
-			-- Height in pixels, same as the Video component.
 			SetHeight = function(me, newHeight)
 				local pixels = tonumber(newHeight) or DEFAULT_HEIGHT
 				me._height = pixels
@@ -440,12 +424,10 @@ function Carousel.new(parent, Settings, theme)
 		me.Frame = nil
 	end
 
-	-- Prime the first page; PageAwareness re-syncs once it is on screen.
 	sync()
 	return self
 end
 
--- Crossfades the outgoing page out while the incoming page fades in on top.
 function Carousel:_goTo(index)
 	if self._pageCount == 0 then
 		return
@@ -462,15 +444,13 @@ function Carousel:_goTo(index)
 
 	local function setOpacity(page, value)
 		if page.Grouped then
-			-- Video pages fade through their CanvasGroup.
 			Tween.Play(page.Frame, FADE_PRESET, { GroupTransparency = value })
 		else
 			Tween.Play(page.Visual, FADE_PRESET, { ImageTransparency = value })
 		end
 	end
 
-	-- Fixed ZIndex bands instead of a growing counter: the page stack has to
-	-- stay under the indicator (11) and the click catcher (10) forever.
+	-- Fixed ZIndex bands keep the stack below the indicator and the click catcher.
 	for i, page in ipairs(self._visuals) do
 		if i - 1 == index then
 			page.Frame.Visible = true
@@ -499,7 +479,6 @@ function Carousel:_goTo(index)
 	end
 end
 
--- Direct set: the driver writes every frame, so no tween is needed.
 function Carousel:_setBlobFill(index, fraction)
 	local blob = self._blobs[index]
 	if not blob then
@@ -524,7 +503,6 @@ function Carousel:_syncBlobs()
 			if video then
 				self:_setBlobFill(i, videoFraction(video))
 			else
-				-- Images show the dwell countdown, full when auto-advance is off.
 				local fraction = if dwell > 0 then (self._advanceElapsed or 0) / dwell else 1
 				self:_setBlobFill(i, fraction)
 			end

@@ -9,10 +9,8 @@
 
 local UIChangelog = {}
 
--- Compared against the stored UIChangeLogVersion to gate the auto-show.
 UIChangelog.Version = "1.10.0"
 
--- Only the current release is listed; older entries are dropped once they ship.
 UIChangelog.Entries = {
 	{
 		Title = "New themes and fixes",

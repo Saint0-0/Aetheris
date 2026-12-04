@@ -8,16 +8,13 @@
 ]]
 
 --# selene: allow(undefined_variable)
--- Executor file APIs are injected by the host and probed before every use.
 
 local HttpService = game:GetService("HttpService")
 local SettingsStore = require("./SettingsStore")
 
 local ROOT = "Aetheris"
 local GAMES = ROOT .. "/Games"
--- Reserved key so the saved theme travels with the config.
 local THEME_KEY = "_theme"
--- SettingsStore key holding { [config folder] = chosen config name }.
 local SELECTION_KEY = "ConfigSelection"
 
 local hasFileAPI = (type(writefile) == "function" and type(readfile) == "function")
@@ -25,7 +22,6 @@ local hasFileAPI = (type(writefile) == "function" and type(readfile) == "functio
 local ConfigManager = {}
 ConfigManager.__index = ConfigManager
 
--- Save converts a component to JSON; Load applies it through its setter.
 local Parsers = {
 	Toggle = {
 		Save = function(comp)
@@ -133,7 +129,6 @@ local Parsers = {
 	},
 }
 
--- Folder-safe copy of the window title.
 local function sanitizeTitle(title)
 	title = tostring(title or ""):gsub("<[^>]->", "")
 	title = title:gsub('[\\/:*?"<>|]', ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -164,7 +159,6 @@ local function selectionMap()
 	return map
 end
 
--- Recursive, key-sorted JSON so saved files stay readable and diffable.
 local function encodePretty(value, indent)
 	indent = indent or 0
 	local valueType = type(value)
@@ -210,13 +204,13 @@ end
 function ConfigManager.new(window)
 	local self = setmetatable({}, ConfigManager)
 	self._window = window
-	self._entries = {} -- { { key, parser, comp } }
+	self._entries = {}
 	self._usedKeys = {}
 	self._pendingSave = nil
-	self.Active = nil -- Active config name for auto-save.
+	self.Active = nil
 	self._autoSave = SettingsStore.Get("AutoSaveConfigs") == true
 	self._autoLoad = SettingsStore.Get("AutoLoadConfig") == true
-	self._onAutoLoad = nil -- Configs page refresh hook.
+	self._onAutoLoad = nil
 	self.Available = hasFileAPI
 
 	local title = window and window.ScriptName and window.ScriptName.Text or "Aetheris"
@@ -235,7 +229,6 @@ function ConfigManager:_ensureFolders()
 	ensureFolder(self.Folder)
 end
 
--- Remembers the config chosen for this game/window, so auto-load can find it.
 function ConfigManager:_rememberSelection(name)
 	local map = selectionMap()
 	local current = map[self.Folder]
@@ -254,9 +247,6 @@ function ConfigManager:_rememberSelection(name)
 	SettingsStore.Flush()
 end
 
--- Keys are "Section.ComponentName", with a numeric suffix on collisions. A
--- component Flag replaces its display name, so renaming a label does not
--- orphan an existing saved config.
 function ConfigManager:Register(kind, sectionName, component)
 	local parser = Parsers[kind]
 	if not parser then
@@ -278,7 +268,7 @@ function ConfigManager:Register(kind, sectionName, component)
 		n += 1
 	end
 	self._usedKeys[key] = true
-	-- Older files were written with the display name; keep reading them.
+	-- Fall back to the display-name key so renamed labels keep their saved value.
 	local legacyKey = if primaryName ~= displayName then compose(displayName) else nil
 	table.insert(self._entries, { key = key, legacyKey = legacyKey, parser = parser, comp = component })
 end
@@ -298,7 +288,6 @@ function ConfigManager:Serialize()
 	return data
 end
 
--- Re-list on every call so configs written elsewhere show up.
 function ConfigManager:List()
 	local names = {}
 	if not hasFileAPI then
@@ -350,12 +339,10 @@ function ConfigManager:Save(name)
 	return true, name
 end
 
--- Shared by Load and Apply so both restore theme and component values the same way.
 function ConfigManager:_applyData(data, name)
 	if name then
 		self.Active = name
 	end
-	-- Callbacks fire during load; the guard keeps them from triggering an auto-save.
 	self._loading = true
 	local themeName = data[THEME_KEY]
 	if type(themeName) == "string" and self._window and self._window.SetTheme then
@@ -397,7 +384,6 @@ function ConfigManager:Load(name)
 	return true
 end
 
--- Applies JSON text without touching the active file, for the config editor.
 function ConfigManager:Apply(content)
 	local okDecode, data = pcall(function()
 		return HttpService:JSONDecode(content)
@@ -405,13 +391,11 @@ function ConfigManager:Apply(content)
 	if not okDecode or type(data) ~= "table" then
 		return false, "invalid JSON"
 	end
-	-- Nothing on disk matches the UI until the player saves it again.
 	self.Active = nil
 	self:_applyData(data, nil)
 	return true
 end
 
--- Writes editor JSON to a named file without making it the active config.
 function ConfigManager:Write(name, content)
 	if not hasFileAPI then
 		return false, "no file API"
@@ -490,7 +474,6 @@ function ConfigManager:Preview(name)
 	return content
 end
 
--- Debounced auto-save, about 0.5s after the last change on the active config.
 function ConfigManager:NotifyChanged()
 	if self._loading or not self._autoSave or not self.Active then
 		return
@@ -508,7 +491,6 @@ end
 function ConfigManager:SetAutoSave(on)
 	self._autoSave = on == true
 	SettingsStore.Set("AutoSaveConfigs", self._autoSave)
-	-- Auto-save needs a target config.
 	if self._autoSave and not self.Active then
 		self.Active = "Autosave"
 	end
@@ -518,7 +500,6 @@ function ConfigManager:GetAutoSave()
 	return self._autoSave
 end
 
--- Auto-load restores the config last chosen for this game/window on boot.
 function ConfigManager:SetAutoLoad(on)
 	self._autoLoad = on == true
 	SettingsStore.Set("AutoLoadConfig", self._autoLoad)
@@ -532,17 +513,14 @@ function ConfigManager:GetAutoLoad()
 	return self._autoLoad
 end
 
--- The Configs page refreshes once auto-load has applied a file.
 function ConfigManager:OnAutoLoad(callback)
 	self._onAutoLoad = callback
 end
 
--- The configs page calls this when the player picks a file in the dropdown.
 function ConfigManager:Select(name)
 	self:_rememberSelection(name)
 end
 
--- Runs after the initial UI build, once late tabs and sections have registered.
 function ConfigManager:AutoLoad()
 	if not hasFileAPI or not self._autoLoad then
 		return false
@@ -559,7 +537,6 @@ function ConfigManager:AutoLoad()
 	return ok
 end
 
--- Write any pending auto-save before teardown.
 function ConfigManager:Flush()
 	if self._pendingSave then
 		local name = self.Active

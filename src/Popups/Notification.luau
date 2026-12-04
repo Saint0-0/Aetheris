@@ -4,7 +4,6 @@
 	Self-destroying toast notifications in three flavours: Alert, Error and
 	Variable, which also accepts actions. The shell grows in from a pill, the
 	body fades in behind it, and hovering pauses the countdown.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -24,21 +23,17 @@ Notification.__index = Notification
 
 local MAX_ACTIONS = 2
 
--- Height derives from the row, so only these numbers are fixed.
 local TOAST_WIDTH = 280
 local ROW_TOP_INSET = 17
 local TOAST_MIN_HEIGHT = 40
--- Extra height below the row, applied in syncHeight only.
 local TOAST_EXTRA_HEIGHT = 7
 local HEADER_HEIGHT = 16
--- Tile is a pill with the glyph inside, clear of the text column.
 local TILE_SIZE = 34
 local TILE_GAP = 10
-local TEXT_X = 14 + TILE_SIZE + TILE_GAP -- Left edge of the text column.
+local TEXT_X = 14 + TILE_SIZE + TILE_GAP
 local DISMISS_GUTTER = 30
 local CARD_CORNER = 20
 
--- Open: the shell grows from a pill, the body fades in behind.
 local OPEN_W = 132
 local OPEN_H = 30
 local OPEN_GROW = 0.55
@@ -47,7 +42,6 @@ local OPEN_SHELL_TIME = 0.5
 local BODY_DELAY = 0.12
 local BODY_FADE_TIME = 0.32
 
--- Close: body out first, then the shell shrinks back toward a pill.
 local CLOSE_W = 120
 local CLOSE_H = 28
 local CLOSE_RADIUS = 14
@@ -70,7 +64,7 @@ local function new(className, props)
 	return inst
 end
 
--- CanvasGroup transparency skips UIStroke and UIShadow, so capture them.
+-- CanvasGroup transparency skips UIStroke and UIShadow, so capture them separately.
 local function captureFade(root)
 	local targets = {}
 	local function scan(inst)
@@ -101,13 +95,11 @@ local function tweenAll(targets, value, duration)
 	end
 end
 
--- The tile washes to a dark tint so the bright glyph reads.
 local function darkTint(color)
 	local h, s = color:ToHSV()
 	return Color3.fromHSV(h, math.min(s, 0.75), 0.24)
 end
 
--- Retargets the grow tween while it owns Size, so wrapped text cannot snap it.
 function Notification:_syncHeight()
 	local root = self.Root
 	if not root or self._closing then
@@ -115,7 +107,6 @@ function Notification:_syncHeight()
 	end
 	local height = math.max(TOAST_MIN_HEIGHT, self._row.AbsoluteSize.Y + ROW_TOP_INSET + TOAST_EXTRA_HEIGHT)
 	local size = UDim2.fromOffset(TOAST_WIDTH, height)
-	-- Content width is fixed, so a mid-open size change never reflows text.
 	self._content.Size = size
 	self._fullSize = size
 	if self._openTweening then
@@ -131,14 +122,12 @@ local ACCENT_KEY = {
 	Variable = "NotificationVariableAccent",
 }
 
--- Wash uses aurora keys so each type reads as a themed colour.
 local WASH_KEY = {
 	Alert = "NotificationAlertAurora",
 	Error = "NotificationErrorAurora",
 	Variable = "NotificationVariableAccent",
 }
 
--- Fallbacks so a theme missing its accent keys still colour-matches.
 local FALLBACK_ACCENT = {
 	Alert = Color3.fromRGB(249, 115, 22),
 	Error = Color3.fromRGB(226, 42, 42),
@@ -151,7 +140,6 @@ local DEFAULT_TITLE = {
 	Variable = "Changes saved!",
 }
 
--- All full images, so no rect offset or size is needed.
 local DEFAULT_ICON = {
 	Alert = Icons["triangle-alert"] or "rbxassetid://125920361880643",
 	Error = Icons["shield-alert"] or "rbxassetid://114995877719925",
@@ -176,7 +164,7 @@ function Notification.new(container, Settings, theme)
 	local iconColor = Settings.IconColor or accent
 	local washColor = Settings.GradientColor or theme[WASH_KEY[ntype]] or accent
 
-	-- Sized by syncHeight, not AutomaticSize: the wash would grow the card.
+	-- Height is set by syncHeight rather than AutomaticSize, which the wash would inflate.
 	local root = new("CanvasGroup", {
 		Name = UUID.Generate("Toast"),
 		ZIndex = 999,
@@ -184,7 +172,6 @@ function Notification.new(container, Settings, theme)
 		GroupTransparency = 1,
 		BackgroundColor3 = theme.NotificationBackgroundColor or Color3.fromRGB(16, 16, 17),
 		BackgroundTransparency = theme.NotificationBackgroundTransparency or 0.1,
-		-- No ClipsDescendants: it would clip the card's own glow.
 		Size = UDim2.fromOffset(TOAST_WIDTH, TOAST_MIN_HEIGHT),
 		BorderColor3 = Color3.fromRGB(41, 41, 41),
 		LayoutOrder = 2,
@@ -195,7 +182,6 @@ function Notification.new(container, Settings, theme)
 	local rootCorner = new("UICorner", { Parent = root, CornerRadius = UDim.new(0, CARD_CORNER) })
 	self._corners = { rootCorner }
 
-	-- Chrome matches the accent; theme keys only tune transparency.
 	local stroke = new("UIStroke", {
 		Parent = root,
 		Color = accent,
@@ -204,7 +190,6 @@ function Notification.new(container, Settings, theme)
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	})
 
-	-- Glow matches the accent and fades with the group.
 	local shadow = new("UIShadow", {
 		Parent = root,
 		Color = accent,
@@ -212,11 +197,9 @@ function Notification.new(container, Settings, theme)
 		BlurRadius = UDim.new(0, 18),
 		Offset = UDim2.fromOffset(0, 6),
 	})
-	-- Records the rest state for page-fade sweeps that reach this toast.
 	shadow:SetAttribute(UUID.Static("PageFadeBase"), shadow.Transparency)
 	self._shadow = shadow
 
-	-- ColorKey binds the wash to the live accent unless it was overridden.
 	local wash = Aurora.Wash(root, {
 		Color = washColor,
 		ColorKey = (Settings.GradientColor == nil) and WASH_KEY[ntype] or nil,
@@ -238,7 +221,6 @@ function Notification.new(container, Settings, theme)
 			ZIndex = 0,
 			Parent = root,
 		})
-		-- An explicit override wins; otherwise the theme's named wallpaper is used.
 		if Settings.BackgroundImage == nil then
 			WallpaperManager.ApplyThumb(bg, theme, "Base")
 		end
@@ -262,10 +244,8 @@ function Notification.new(container, Settings, theme)
 		})
 	end
 
-	-- Captured before Content exists, so only the rim and glow are included.
 	self._shellFade = captureFade(root)
 
-	-- Fades in after the shell and is centre-anchored so it never reflows.
 	local content = new("CanvasGroup", {
 		Name = UUID.Static("Content"),
 		BorderSizePixel = 0,
@@ -279,7 +259,6 @@ function Notification.new(container, Settings, theme)
 	})
 	self._content = content
 
-	-- All children are offset so AutomaticSize.Y converges for syncHeight.
 	local row = new("Frame", {
 		Name = UUID.Static("Row"),
 		BorderSizePixel = 0,
@@ -296,7 +275,6 @@ function Notification.new(container, Settings, theme)
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		FillDirection = Enum.FillDirection.Horizontal,
 	})
-	-- The bottom band rides the row's AutomaticSize; root padding would break the wash.
 	new("UIPadding", { Parent = row, PaddingBottom = UDim.new(0, ROW_TOP_INSET) })
 
 	local tile = new("Frame", {
@@ -335,7 +313,6 @@ function Notification.new(container, Settings, theme)
 		Name = UUID.Static("Column"),
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
-		-- Tile plus gap; the dismiss sits outside the row, so nothing extra.
 		Size = UDim2.new(1, -(TILE_SIZE + TILE_GAP), 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		LayoutOrder = 2,
@@ -423,7 +400,6 @@ function Notification.new(container, Settings, theme)
 			btn:SetAttribute(UUID.Static("ToastBaseBackground"), baseBg)
 			new("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 4) })
 
-			-- Hover 1.02, press 0.97, click wash in and out.
 			local btnScale = new("UIScale", { Parent = btn, Scale = 1 })
 
 			local btnShadow = new("UIShadow", {
@@ -464,7 +440,6 @@ function Notification.new(container, Settings, theme)
 			end)
 
 			btn.MouseButton1Click:Connect(function()
-				-- Rapid clicks restart the flash instead of locking it.
 				Tween.CancelAll(btnFlash)
 				Tween.Play(btnFlash, "Click", { BackgroundTransparency = 0.15 })
 				task.delay(0.12, function()
@@ -486,7 +461,6 @@ function Notification.new(container, Settings, theme)
 		end
 	end
 
-	-- Centred on the right edge so hover growth stays centred.
 	local dismiss = new("ImageButton", {
 		Name = UUID.Static("DismissButton"),
 		BorderSizePixel = 0,
@@ -521,7 +495,6 @@ function Notification.new(container, Settings, theme)
 		self:Close()
 	end)
 
-	-- Hairline track drains with the countdown.
 	local track = new("Frame", {
 		Name = UUID.Static("ProgressTrack"),
 		BorderSizePixel = 0,
@@ -545,13 +518,11 @@ function Notification.new(container, Settings, theme)
 	new("UICorner", { Parent = fill, CornerRadius = UDim.new(1, 0) })
 	self._fill = fill
 
-	-- Captures the body rim and glows once Content is populated.
 	self._contentFade = captureFade(content)
 
 	self._shown = false
 	self._closing = false
 
-	-- Retained so ApplyTheme can recolour a toast already on screen.
 	self._type = ntype
 	self._accent = accent
 	self._iconOverride = Settings.IconColor
@@ -573,7 +544,6 @@ function Notification.new(container, Settings, theme)
 		self._hovered = false
 	end)
 
-	-- Re-syncs on reflow; mid-open this retargets the grow tween.
 	self:_syncHeight()
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		if root.Parent then
@@ -584,14 +554,12 @@ function Notification.new(container, Settings, theme)
 	return self
 end
 
--- Recolours in place so an open toast follows a theme switch.
 function Notification:ApplyTheme(themeInput)
 	if not self.Root then
 		return
 	end
 	local theme = ThemeManager.GetTheme(themeInput)
 
-	-- Theme sweeps cancel tweens, so snap the open state before recolouring.
 	if self._openTweening and not self._closing then
 		self._openTweening = false
 		self.Root.GroupTransparency = 0
@@ -618,7 +586,6 @@ function Notification:ApplyTheme(themeInput)
 	self.Root.BackgroundColor3 = theme.NotificationBackgroundColor or self.Root.BackgroundColor3
 	self.Root.BackgroundTransparency = theme.NotificationBackgroundTransparency or self.Root.BackgroundTransparency
 
-	-- Rim and glow follow the accent; theme keys tune transparency.
 	self._shadow.Color = accent
 	if theme.NotificationShadowTransparency then
 		self._shadow.Transparency = theme.NotificationShadowTransparency
@@ -629,7 +596,6 @@ function Notification:ApplyTheme(themeInput)
 		self._wash:SetColor(washColor)
 	end
 
-	-- Wallpaper is an asset id, so it is restamped on every switch.
 	if self._background then
 		if self._backgroundOverride ~= nil then
 			self._background.Image = self._backgroundOverride
@@ -686,7 +652,7 @@ function Notification:ApplyTheme(themeInput)
 	end
 end
 
--- A frame-step countdown, so tween sweeps cannot kill it.
+-- Countdown steps on RenderStepped, so tween sweeps cannot kill it.
 function Notification:_runTimer()
 	task.spawn(function()
 		local left = self.Duration
@@ -717,7 +683,6 @@ function Notification:Show()
 		return self
 	end
 
-	-- Grows from a pill; _openTweening lets reflows retarget the tween.
 	self._openTweening = true
 	local full = root.Size
 	root.Size = UDim2.fromOffset(math.min(full.X.Offset, OPEN_W), OPEN_H)

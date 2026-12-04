@@ -17,7 +17,6 @@ local WallpaperManager = {}
 
 local ROOT = "Aetheris"
 local WALLPAPERS_FOLDER = "Aetheris/Wallpapers"
--- Roughly 2x the gallery card, so the art stays sharp without decoding a 4K image.
 local CARD_WIDTH = 384
 local CARD_HEIGHT = 216
 
@@ -116,8 +115,6 @@ local function findLocalFile(query)
 			end
 		end
 	end
-	-- Case-insensitive fallback for mixed-case filenames on case-sensitive
-	-- filesystems; the direct probes above only cover exact and lower-case.
 	if typeof(listfiles) == "function" then
 		local wanted = string.lower(query)
 		local listOk, files = pcall(listfiles, WALLPAPERS_FOLDER)
@@ -145,7 +142,6 @@ local function findLocalFile(query)
 	return nil
 end
 
--- False caches a miss so repeated gallery sweeps do not rescan the folder.
 local localCache = {}
 
 function WallpaperManager.ClearCache()
@@ -211,7 +207,6 @@ local function assetIdOf(value)
 	return id and tonumber(id) or nil
 end
 
--- Resolves a theme name, local file, bare number or content id to an Image.
 local function resolveWallpaper(value, depth)
 	depth = depth or 0
 	if value == nil then
@@ -243,7 +238,6 @@ local function resolveWallpaper(value, depth)
 		return localAsset
 	end
 
-	-- Theme presets may name another theme instead of repeating its id.
 	if depth < 2 then
 		local def = ThemeDefinitions[str]
 		if ThemeDefinitions.IsTheme(def) and def.Wallpaper ~= nil and def.Wallpaper ~= str then
@@ -262,8 +256,6 @@ function WallpaperManager.GetAsset(value)
 	return resolveWallpaper(value) or fallbackAsset()
 end
 
--- Gallery art: use a decoded Roblox thumbnail for asset ids, a local file for
--- custom art, and the Base wallpaper only when a theme has no art at all.
 function WallpaperManager.GetCardImage(value, fallback)
 	local reference = value
 	if type(value) == "table" then
@@ -294,8 +286,6 @@ function WallpaperManager.GetCardImage(value, fallback)
 	return asset
 end
 
--- Small surfaces (pills, radios, sliders) reuse the gallery crop, which the
--- loading screen already preloads. Local custom art has no small variant.
 function WallpaperManager.GetSmallAsset(value)
 	local asset = WallpaperManager.GetAsset(value)
 	local id = assetIdOf(asset)
@@ -305,8 +295,6 @@ function WallpaperManager.GetSmallAsset(value)
 	return asset
 end
 
--- Native themes carry explicit ids; custom themes may override with a file,
--- another theme name, or an asset id.
 function WallpaperManager.KeyFor(theme, fallback)
 	if type(theme) == "string" then
 		return theme
@@ -332,7 +320,6 @@ function WallpaperManager.ApplyTo(image, theme, fallback)
 	return key
 end
 
--- Same as ApplyTo, but for small surfaces that do not need the full 4K asset.
 function WallpaperManager.ApplyThumb(image, theme, fallback)
 	if not image then
 		return nil
@@ -342,8 +329,6 @@ function WallpaperManager.ApplyThumb(image, theme, fallback)
 	return key
 end
 
--- Warms every gallery thumbnail plus the active full-size wallpaper. All other
--- full wallpapers stay cold until the player actually picks that theme.
 function WallpaperManager.Preload(activeTheme, onProgress)
 	local list, seen = {}, {}
 	local function add(content)
@@ -355,8 +340,6 @@ function WallpaperManager.Preload(activeTheme, onProgress)
 
 	for name, def in pairs(ThemeDefinitions) do
 		if name ~= "Base" and ThemeDefinitions.IsTheme(def) then
-			-- Custom local art has no small variant; leave it cold rather than
-			-- decoding a full file per custom theme during startup.
 			local card = WallpaperManager.GetCardImage(def, name)
 			if string.sub(card, 1, 11) == "rbxthumb://" then
 				add(card)

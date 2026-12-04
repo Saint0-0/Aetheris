@@ -3,7 +3,6 @@
 
 	Tracks which page is currently visible so components can react when their
 	page is shown or hidden. A singleton registry for a single window.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -16,7 +15,6 @@ local attachedWindow = nil
 local entries = {}
 local nextToken = 0
 
--- Reads window fields directly so it works during construction.
 local function currentActivePage()
 	local win = attachedWindow
 	if not win then
@@ -44,8 +42,7 @@ local function isActiveRoot(root)
 	return isActiveIn(root, currentActivePage())
 end
 
--- OnActive always restores; OnInactive is gated by a settings key. OnSleep and
--- OnWake are performance hooks and are never gated, so loops always stop.
+-- OnActive always restores; OnSleep and OnWake never gate, so loops always stop.
 local function fire(entry, active, instant)
 	if active then
 		if entry.OnWake then
@@ -87,9 +84,7 @@ function PageAwareness.Refresh()
 	if not attachedWindow then
 		return
 	end
-	-- One page lookup per pass: the old loop asked the window once per entry.
 	local page = currentActivePage()
-	-- Snapshot first: a handler may register or unregister as a side effect.
 	local snapshot = {}
 	for _, entry in pairs(entries) do
 		table.insert(snapshot, entry)
@@ -105,8 +100,6 @@ function PageAwareness.Refresh()
 	end
 end
 
--- Tab switches queue awareness so the page fade starts before the handler
--- tweens run; bursts of clicks collapse into one pass.
 local refreshQueued = false
 function PageAwareness.QueueRefresh()
 	if refreshQueued then
@@ -119,7 +112,6 @@ function PageAwareness.QueueRefresh()
 	end)
 end
 
--- Primes the entry so the first reveal has distance to cover; returns a token.
 function PageAwareness.Register(root, handlers)
 	if not root then
 		return nil
@@ -152,7 +144,6 @@ function PageAwareness.Register(root, handlers)
 		fire(entry, false, true)
 	end
 	if entry.active then
-		-- Deferred restore so the pair reads as a tween-in.
 		task.defer(function()
 			local live = entries[token]
 			if live and live.active then
@@ -163,7 +154,6 @@ function PageAwareness.Register(root, handlers)
 	return token
 end
 
--- Re-applies gated handlers for off-page entries after a gate change.
 function PageAwareness.ReapplyGates()
 	local snapshot = {}
 	for _, entry in pairs(entries) do

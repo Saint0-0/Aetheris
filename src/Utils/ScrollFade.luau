@@ -1,11 +1,9 @@
 --[[
 	Aetheris/Utils/ScrollFade.luau
 
-	Scroll edge fade. `Attach` wraps a small ScrollingFrame in a CanvasGroup whose
-	gradient is rebuilt from CanvasPosition; `AttachOverlay` paints a themed
-	gradient band over the edges instead, for page-sized scrollers where a
-	CanvasGroup would soften the content. One gate shows or hides every fade at
-	once.
+	Scroll edge fades for scrolling frames. `Attach` wraps a small scroller in a
+	CanvasGroup; `AttachOverlay` paints a gradient band instead, for page-sized
+	scrollers where a group would soften the content.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -18,9 +16,8 @@ local ScrollFade = {}
 
 local EDGE_FADE_PX = 18
 
--- Attached fades for the Visuals toggle; stale entries prune on the next pass.
 local attached = {}
-local edgeFadeEnabled = nil -- lazily resolved once, then owned by SetEnabled
+local edgeFadeEnabled = nil
 
 local function isEnabled()
 	if edgeFadeEnabled == nil then
@@ -38,8 +35,6 @@ local function removeEntry(entry)
 	end
 end
 
--- The registry is strong, so an entry must leave when its frame or wrapper
--- dies; otherwise the sync closure keeps the whole page alive.
 local function trackEntry(entry, scroll, owner)
 	attached[#attached + 1] = entry
 	scroll.Destroying:Connect(function()
@@ -81,20 +76,17 @@ function ScrollFade.Attach(scroll)
 	fade.ZIndex = scroll.ZIndex
 	fade.Parent = parent
 
-	-- Geometry, layout slot and z-order live on the wrapper so the swap is invisible.
 	scroll.AnchorPoint = Vector2.new(0, 0)
 	scroll.Position = UDim2.fromScale(0, 0)
 	scroll.Size = UDim2.fromScale(1, 1)
 	scroll.Parent = fade
 
-	-- Gradient last so it paints over the frame inside the group.
 	local gradient = Instance.new("UIGradient")
 	gradient.Rotation = 90
 	gradient.Parent = fade
 
 	local function sync()
 		if not isEnabled() then
-			-- Gate off: flat transparency so the wrapper paints untouched.
 			gradient.Transparency = NumberSequence.new(0)
 			return
 		end
@@ -129,9 +121,6 @@ function ScrollFade.Attach(scroll)
 	return fade
 end
 
--- Edge melt without a CanvasGroup. Used for page-sized scrollers: wrapping a
--- wide page in a CanvasGroup is what downscaled its text. This paints a thin
--- background-coloured overlay over each scrollable edge instead.
 function ScrollFade.AttachOverlay(scroll, themeKey)
 	local parent = scroll.Parent
 	if not parent then
@@ -148,14 +137,10 @@ function ScrollFade.AttachOverlay(scroll, themeKey)
 	overlay.ZIndex = 10
 	overlay.Active = false
 	ThemeManager.BindColor(overlay, "BackgroundColor3", themeKey or "ContentBackgroundColor")
-	-- Match the page fill's own transparency, so a themed translucent page
-	-- does not get an opaque band laid over it.
 	ThemeManager.BindTransparency(overlay, "BackgroundTransparency", "ContentBackgroundTransparency")
 
 	local gradient = Instance.new("UIGradient")
 	gradient.Rotation = 90
-	-- Transparent until the first sync measures the scroll position; otherwise
-	-- the overlay would flash as a solid band on the first frame.
 	gradient.Transparency = NumberSequence.new(1)
 	gradient.Parent = overlay
 	overlay.Parent = parent
@@ -166,7 +151,6 @@ function ScrollFade.AttachOverlay(scroll, themeKey)
 
 	local function sync()
 		if not isEnabled() then
-			-- Fully transparent overlay leaves the content untouched.
 			gradient.Transparency = NumberSequence.new(1)
 			return
 		end

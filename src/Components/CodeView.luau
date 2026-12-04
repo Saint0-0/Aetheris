@@ -8,7 +8,7 @@
 ]]
 
 --# selene: allow(undefined_variable)
--- setclipboard is an executor global, injected at runtime.
+-- setclipboard is an executor global injected at runtime.
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
@@ -19,7 +19,6 @@ local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local UUID = require("../Utils/UUID")
 
--- Not a selene-known global, so it is fetched once here.
 local TextService = game:GetService("TextService")
 
 local CodeView = {}
@@ -31,23 +30,19 @@ local titleHeight = 24
 local padding = 12
 local textPadding = 5
 local textSize = 13
--- Gutter measurement assumes a natural line advance.
 local lineHeight = 1
--- Same x band in both modes, so numbers never shift sideways.
 local gutterWidth = 36
 local codeX = gutterWidth - 4
--- Coalesces typing bursts into one re-measure.
 local relayoutDelay = 0.12
 local copyButtonSize = 22
 
--- The brand font would shift columns on every glyph.
+-- A monospaced font keeps line numbers and code columns aligned.
 local monoFont = Font.fromEnum(Enum.Font.Code)
 
 local function blend(a: Color3, b: Color3, t: number): Color3
 	return a:Lerp(b, t)
 end
 
--- Each class is a hue offset from the accent; luminance picks light or dark.
 local function buildPalette(theme)
 	local panel = theme.InputBackgroundColor or theme.ComponentBackgroundColor or Color3.fromRGB(24, 24, 28)
 	local luminance = 0.2126 * panel.R + 0.7152 * panel.G + 0.0722 * panel.B
@@ -168,7 +163,6 @@ function CodeView:_build()
 	stroke.Parent = main
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Re-stamp after the bind, which only writes on theme change.
 	stroke.Transparency = theme.StrokeTransparency or 0.9
 
 	local title = Instance.new("TextLabel")
@@ -190,7 +184,6 @@ function CodeView:_build()
 	ThemeManager.BindTransparency(title, "TextTransparency", "PrimaryTextTransparency")
 	self._title = title
 
-	-- The copy pill mirrors Button motion; without OnCopy it stays inert.
 	local copyBtn = Instance.new("ImageButton")
 	copyBtn.Name = UUID.Static("CopyButton")
 	copyBtn.AutoButtonColor = false
@@ -281,7 +274,6 @@ function CodeView:_build()
 	table.insert(
 		self._conns,
 		copyBtn.MouseButton1Click:Connect(function()
-			-- Click flash: in over 0.12s, out over 0.5s.
 			Tween.CancelAll(copyFlash)
 			Tween.Play(copyFlash, "Click", { BackgroundTransparency = 0.15 })
 			task.delay(0.12, function()
@@ -290,7 +282,7 @@ function CodeView:_build()
 				end
 				Tween.Play(copyFlash, "Release", { BackgroundTransparency = 1 })
 			end)
-			-- Versioned so rapid clicks cannot leave the check icon stuck.
+			-- A version counter stops rapid clicks from leaving the check icon stuck.
 			self._copyVersion += 1
 			local version = self._copyVersion
 			copyIcon.Image = Icons["clipboard-check"] or copyIcon.Image
@@ -300,7 +292,7 @@ function CodeView:_build()
 				end
 				copyIcon.Image = Icons["clipboard"] or copyIcon.Image
 			end)
-			-- Copy even when no OnCopy handler is supplied.
+			-- Copy still runs without an OnCopy handler.
 			local content = self:GetContent()
 			if type(setclipboard) == "function" then
 				pcall(setclipboard, content)
@@ -314,7 +306,6 @@ function CodeView:_build()
 		end)
 	)
 
-	-- Darker than the card it sits on.
 	local panel = Instance.new("Frame")
 	panel.Name = UUID.Static("Panel")
 	panel.AnchorPoint = Vector2.new(0.5, 1)
@@ -356,7 +347,6 @@ function CodeView:_build()
 	scroll.Parent = panel
 	self._scroll = scroll
 	ThemeManager.BindColor(scroll, "ScrollBarImageColor3", "SecondaryTextColor")
-	-- No scroll edge fade; the panel rim already frames the code.
 
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Vertical
@@ -366,7 +356,6 @@ function CodeView:_build()
 	layout.Parent = scroll
 	self._layout = layout
 
-	-- Offsets the TextBox past the number band so both modes align.
 	local editStack = Instance.new("Frame")
 	editStack.Name = UUID.Static("EditStack")
 	editStack.BackgroundTransparency = 1
@@ -400,7 +389,6 @@ function CodeView:_build()
 	ThemeManager.BindColor(box, "TextColor3", "PrimaryTextColor")
 	ThemeManager.BindTransparency(box, "TextTransparency", "PrimaryTextTransparency")
 
-	-- Static number column, shown only while editing.
 	local gutterClip = Instance.new("Frame")
 	gutterClip.Name = UUID.Static("GutterClip")
 	gutterClip.Position = UDim2.fromOffset(textPadding, textPadding)
@@ -462,7 +450,6 @@ function CodeView:_build()
 	end, main)
 end
 
--- One row per line, auto-sized so numbers stay pinned to the first row.
 function CodeView:_buildRows()
 	for _, row in ipairs(self._rows) do
 		for _, descendant in ipairs(row:GetDescendants()) do
@@ -550,9 +537,7 @@ function CodeView:_enterEdit()
 	self._editStack.Visible = true
 	self._gutterClip.Visible = true
 	self._box.Text = self._text
-	-- The box stays hidden until edit mode, or typing lands in blank space.
 	self._box.Visible = true
-	-- Size now; the debounced pass re-checks once layout settles.
 	self:_relayout()
 	self:_scheduleRelayout()
 	task.defer(function()
@@ -562,7 +547,6 @@ function CodeView:_enterEdit()
 	end)
 end
 
--- Commit adopts the box text and rebuilds the highlighted view.
 function CodeView:_exitEdit(commit: boolean)
 	if not self._editing then
 		return
@@ -587,7 +571,6 @@ function CodeView:_scheduleRelayout()
 	end)
 end
 
--- Edit mode only: measure each wrapped line so box and gutter agree.
 function CodeView:_relayout()
 	if not self._editing then
 		return
@@ -656,7 +639,6 @@ function CodeView:_applyTheme(liveTheme)
 	end
 	self._theme = ThemeManager.GetTheme(liveTheme)
 	self._palette = buildPalette(self._theme)
-	-- Restamp transparencies; a switch cancels in-flight tweens.
 	self._panel.BackgroundTransparency = 0.15
 	self._panelStroke.Transparency = 0.9
 	self._copyFlash.BackgroundTransparency = 1
@@ -668,7 +650,6 @@ function CodeView:_applyTheme(liveTheme)
 	end
 end
 
--- Palette colours live in the text, so rows re-render in place.
 function CodeView:_rerenderRows()
 	if #self._rows == 0 then
 		self:_buildRows()

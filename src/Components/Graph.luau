@@ -1,11 +1,9 @@
 --[[
 	Aetheris/Components/Graph.luau
 
-	Animated line graph with straight segments. Points are mapped into a fixed
-	plot area and every segment is a thin rotated frame, so there is no asset
-	dependency or bar-graph look. SetPoints/Push tween the line between the old
+	Animated line graph with straight segments, drawn as thin rotated frames
+	rather than assets or bars. SetPoints/Push tween the line between the old
 	and new values.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -218,9 +216,9 @@ function Graph.new(parent, Settings, theme)
 	self._displayed = {}
 	self._target = {}
 	self._start = {}
-	self._frames = {} -- Reused segment frames.
-	self._dots = {} -- Reused point dots.
-	self._samples = {} -- Reused decimation index list.
+	self._frames = {}
+	self._dots = {}
+	self._samples = {}
 	self._paintedColor = nil
 	self._lastValueText = nil
 	self._asleep = false
@@ -286,8 +284,6 @@ function Graph.new(parent, Settings, theme)
 			return x, y
 		end
 
-		-- A single colour write per theme/line change; the animation loop only
-		-- moves geometry. This was the largest per-frame cost in the graph.
 		if color ~= self._paintedColor then
 			self._paintedColor = color
 			for _, frame in ipairs(self._frames) do
@@ -298,8 +294,7 @@ function Graph.new(parent, Settings, theme)
 			end
 		end
 
-		-- Dense streams are sampled so the plot never creates more segments
-		-- than the available pixel width can show.
+		-- Dense streams are decimated so the plot never exceeds the pixel width.
 		local samples = self._samples
 		table.clear(samples)
 		local rawSegments = math.max(count - 1, 0)
@@ -318,7 +313,6 @@ function Graph.new(parent, Settings, theme)
 			end
 		end
 
-		-- Segments.
 		local segments = math.max(#samples - 1, 0)
 		for index = 1, segments do
 			local frame = self._frames[index]
@@ -344,13 +338,11 @@ function Graph.new(parent, Settings, theme)
 		for index = segments + 1, #self._frames do
 			self._frames[index].Visible = false
 		end
-		-- Do not keep an unbounded pool of invisible frames after a clear.
 		for index = #self._frames, segments + 9, -1 do
 			self._frames[index]:Destroy()
 			self._frames[index] = nil
 		end
 
-		-- Point dots.
 		if self._showPoints then
 			for index = 1, #samples do
 				local dot = self._dots[index]
@@ -449,15 +441,13 @@ function Graph.new(parent, Settings, theme)
 			redraw()
 			return
 		end
-		-- Drop any tail the new target no longer has, or redraw would keep
-		-- painting stale points while the interpolation runs.
+		-- Drop the tail a new target no longer has, or the interpolation paints stale points.
 		for index = #self._target + 1, #self._displayed do
 			self._displayed[index] = nil
 		end
 		local previous = self._displayed
 		self._start = {}
 		for index = 1, #self._target do
-			-- A point appended by Push grows out of the previous last value.
 			self._start[index] = previous[index] or previous[#previous] or self._target[index]
 		end
 		animationStart = os.clock()
@@ -526,7 +516,6 @@ function Graph.new(parent, Settings, theme)
 			SetPoints = function(me, points)
 				local nextPoints = copyPoints(points)
 				if #nextPoints > me._maxPoints then
-					-- Keep the newest values when a stream overflows.
 					local trimmed = {}
 					for index = #nextPoints - me._maxPoints + 1, #nextPoints do
 						trimmed[#trimmed + 1] = nextPoints[index]

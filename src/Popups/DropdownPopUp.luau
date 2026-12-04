@@ -3,7 +3,6 @@
 
 	Searchable popup for single or multi item selection, with select-all and
 	clear. Rows rebuild only when the item list changes.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -20,7 +19,6 @@ local UUID = require("../Utils/UUID")
 local UserInputService = game:GetService("UserInputService")
 local DropdownPopUp = {}
 DropdownPopUp.__index = DropdownPopUp
--- Compares the fields that affect rows so rebuilds can be skipped.
 local function itemsEqual(a, b)
 	if #a ~= #b then
 		return false
@@ -34,10 +32,8 @@ local function itemsEqual(a, b)
 	return true
 end
 
--- Shell carries a top-down multiplier wash; fill and shadow form the edge.
 local CORNER_SHELL = 12
 local CORNER_ROW = 10
--- Header tile and the select-all/clear-all buttons share this radius.
 local CORNER_TILE = 10
 local BUTTON_SIZE = 26
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
@@ -47,7 +43,6 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
--- UIGradient.Color multiplies, so the ramp is a grey multiplier pair.
 local function stampShellGradient(gradient, t)
 	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
 	local top = if isDark(base) then 0.9 else 0.96
@@ -58,7 +53,6 @@ local function stampShellGradient(gradient, t)
 	})
 end
 
--- Accent text: hue kept, saturation capped, value forced on dark grounds.
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
@@ -67,7 +61,6 @@ local function accentText(color, onDark)
 	return color:Lerp(Color3.new(0, 0, 0), 0.3)
 end
 
--- Tile fills derive from theme slots so they follow light and dark themes.
 local function tileFill(tint, base)
 	if isDark(base) then
 		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
@@ -108,7 +101,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	popup.ZIndex = 11
 	popup.Active = true
 	popup.Parent = parent
-	-- The CanvasGroup tints its subtree with this top-down multiplier.
 	local shellGradient = Instance.new("UIGradient")
 	stampShellGradient(shellGradient, theme)
 	shellGradient.Parent = popup
@@ -200,7 +192,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	confirmBtn.Position = UDim2.fromScale(0, 0)
 	confirmBtn.Parent = interactions
 	local confirmCorner = Instance.new("UICorner")
-	confirmCorner.CornerRadius = UDim.new(0, 10) -- Confirm button radius.
+	confirmCorner.CornerRadius = UDim.new(0, 10)
 	confirmCorner.Parent = confirmBtn
 	local confirmShadow = Instance.new("UIShadow")
 	confirmShadow.BlurRadius = UDim.new(0, 20)
@@ -245,7 +237,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	list.ScrollBarThickness = 1
 	list.ScrollBarImageColor3 = (theme and theme.TertiaryColor)
 	list.Parent = popup
-	-- Rows fade into the shell at both scroll edges.
 	ScrollFade.Attach(list)
 	local listLayout = Instance.new("UIListLayout")
 	listLayout.Padding = UDim.new(0, 15)
@@ -310,7 +301,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	searchBox.Size = UDim2.fromScale(0.38996, 1)
 	searchBox.Position = UDim2.fromScale(0.26484, 0.5)
 	searchBox.Parent = searchArea
-	-- Inset line centered under the whole search area, not the narrower box.
 	local searchDivider = Instance.new("Frame")
 	searchDivider.Name = UUID.Static("SearchDividerBottom")
 	searchDivider.BorderSizePixel = 0
@@ -337,15 +327,11 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	clearBtn.TextTransparency = 1
 	clearBtn.AutoButtonColor = false
 	clearBtn.BackgroundColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(100, 116, 139)
-	-- Anchored to the parent's right edge so widening the window does not
-	-- push the pair apart; only the fixed offsets scale.
 	clearBtn.AnchorPoint = Vector2.new(1, 0.5)
-	-- Fixed pixel circle: a scaled size would stretch into an oval on resize.
 	clearBtn.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
 	clearBtn.Position = UDim2.new(1, -6, 0.5, 0)
 	clearBtn.Parent = searchArea
 	local clearCorner = Instance.new("UICorner")
-	-- Same radius as the header tile, not a full circle.
 	clearCorner.CornerRadius = UDim.new(0, CORNER_TILE)
 	clearCorner.Parent = clearBtn
 	local clearShape = Instance.new("UIAspectRatioConstraint")
@@ -377,12 +363,10 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	selectAllBtn.AutoButtonColor = false
 	selectAllBtn.BackgroundColor3 = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
 	selectAllBtn.AnchorPoint = Vector2.new(1, 0.5)
-	-- Fixed pixel circle, same as the clear button.
 	selectAllBtn.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
 	selectAllBtn.Position = UDim2.new(1, -(6 + BUTTON_SIZE + 6), 0.5, 0)
 	selectAllBtn.Parent = searchArea
 	local selectAllCorner = Instance.new("UICorner")
-	-- Same radius as the header tile, not a full circle.
 	selectAllCorner.CornerRadius = UDim.new(0, CORNER_TILE)
 	selectAllCorner.Parent = selectAllBtn
 	local selectAllShape = Instance.new("UIAspectRatioConstraint")
@@ -448,7 +432,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	self._scrollbarTimer = nil
 	self._hideTimer = nil
 
-	-- Divider and icon sharpen on focus, matching the sidebar search.
 	searchBox.Focused:Connect(function()
 		Tween.Play(searchDivider, "Fast", { BackgroundTransparency = 0.2 })
 		Tween.Play(searchIcon, "Fast", { ImageTransparency = 0.2 })
@@ -458,7 +441,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		Tween.Play(searchIcon, "Fast", { ImageTransparency = 0.7 })
 	end)
 
-	-- Retints every row; shared by ApplyTheme and SetContent so colours stay live.
 	self._retintItems = function(me, t)
 		if not t then
 			return
@@ -528,7 +510,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		if not divider then
 			return
 		end
-		-- Only the newest flash owns the divider.
 		self._dividerFlashToken = (self._dividerFlashToken or 0) + 1
 		local token = self._dividerFlashToken
 		local down = Tween.Play(divider, "Fast", { BackgroundTransparency = 0 })
@@ -602,7 +583,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 				Tween.Play(itemObj.nameLabel, "Fast", { TextTransparency = 0 })
 			end
 			if itemObj.icon then
-				-- Read the live theme; the captured one goes stale after a switch.
 				local live = me._theme or theme
 				itemObj.icon.ImageColor3 = (live and live.ActiveTabIconColor) or itemObj.icon.ImageColor3
 				Tween.Play(itemObj.icon, "Fast", { ImageTransparency = 0 })
@@ -704,11 +684,10 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	self._filterItems = function(me, query)
 		local lower = string.lower(query or "")
 		local accent = (me._theme and me._theme.AccentColor) or Color3.fromRGB(96, 165, 250)
-		-- Plain-text search, so the query is never treated as a pattern.
+		-- Search is plain text, so the query is never treated as a pattern.
 		for _, obj in ipairs(me._itemObjects) do
 			local matched = (lower == "") or (string.find(string.lower(obj.name), lower, 1, true) ~= nil)
 			obj.button.Visible = matched
-			-- Match is highlighted with accent RichText; plain name without a query.
 			if obj.nameLabel then
 				local hl = matched and lower ~= "" and SearchFilter.Highlight(obj.name, lower, accent) or nil
 				if hl then
@@ -761,7 +740,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		self._itemObjects = {}
 		self._selectedValues = {}
-		-- Rebuilt rows take the live theme, never a captured one.
 		local liveTheme = ActiveTheme.theme or self._theme or theme
 		for _, itemData in ipairs(self.Items) do
 			local name = itemData.name or "Item"
@@ -779,7 +757,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			local btnCorner = Instance.new("UICorner")
 			btnCorner.CornerRadius = UDim.new(0, CORNER_ROW)
 			btnCorner.Parent = button
-			-- Hover lift reads as a card without adding a fill.
 			local lift = Instance.new("Frame")
 			lift.Name = UUID.Static("RowLift")
 			lift.BorderSizePixel = 0
@@ -790,7 +767,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			local liftCorner = Instance.new("UICorner")
 			liftCorner.CornerRadius = UDim.new(0, CORNER_ROW)
 			liftCorner.Parent = lift
-			-- Left-edge bar mirrors the sidebar tab selection status.
 			local selectionStatus = Instance.new("Frame")
 			selectionStatus.Name = UUID.Static("SelectionStatus")
 			selectionStatus.BorderSizePixel = 0
@@ -806,7 +782,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			itemImage.ImageTransparency = 0.9
 			itemImage.AnchorPoint = Vector2.new(0.5, 0.5)
 			itemImage.Image = icon
-			-- Icons use the sidebar tab icon theme keys for selected/deselected.
 			itemImage.ImageColor3 = (liveTheme and liveTheme.InactiveTabIconColor) or Color3.fromRGB(255, 255, 255)
 			itemImage.Size = UDim2.fromOffset(18, 18)
 			itemImage.BackgroundTransparency = 1
@@ -938,9 +913,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		contentSettings = contentSettings or {}
 		local newTitle = contentSettings.Title or "Select Items"
-		-- Read the live theme; a captured one would be stale on reopen.
 		local liveTheme = ThemeManager.GetTheme(contentSettings.Theme or self._theme)
-		-- Sync the cached theme so later rebuilds use current colours.
 		self._theme = liveTheme
 		local newTitleColor = contentSettings.TitleColor
 			or (liveTheme and liveTheme.PopupTextColor)
@@ -956,11 +929,9 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		self.Title = newTitle
 		self.Header.Text = newTitle
 		self.Header.TextColor3 = newTitleColor or Color3.fromRGB(255, 255, 255)
-		-- Rebuild rows only when the item list changed.
 		if not itemsEqual(oldItems, newItems) then
 			self:_buildItems()
 		end
-		-- Retint survivors so no row keeps last-switch colours.
 		self:_retintItems(liveTheme)
 		self:SetSelection(newDefault)
 		self:_updateSelectedText()
@@ -990,7 +961,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		self.Popup.Visible = true
 		self.Popup.GroupTransparency = 1
 		self:_connectOutsideClick()
-		-- Snap item visuals to their resting selection state before the fade-in.
 		for _, obj in ipairs(self._itemObjects) do
 			if obj.selected then
 				if obj.button then
@@ -1033,12 +1003,10 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 					obj.selectionStatus.Size = UDim2.fromOffset(2, 0)
 				end
 			end
-			-- Hover lift never carries over from a previous open.
 			if obj.lift then
 				obj.lift.BackgroundTransparency = 1
 			end
 		end
-		-- Snap every chrome element transparent so the fade-in owns all of it.
 		self.Popup.BackgroundTransparency = 1
 		self.Interactions.BackgroundTransparency = 1
 		self.Shadow.Transparency = 1
@@ -1147,7 +1115,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			return
 		end
 		self.IsOpen = false
-		-- Disarmed before the fade so a click during it cannot re-trigger.
 		self:_disconnectOutsideClick()
 		if self._inputConnection then
 			self._inputConnection:Disconnect()
@@ -1244,7 +1211,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		if self.Interactions then
 			Tween.Play(self.Interactions, "Fast", { BackgroundTransparency = 1 })
 		end
-		-- Hidden after the fade; the instance is kept for reuse.
 		if self._hideTimer then
 			task.cancel(self._hideTimer)
 			self._hideTimer = nil
@@ -1258,7 +1224,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			self._hideTimer = nil
 		end)
 	end
-	-- Armed in Open, dropped in Close and Destroy.
 	self._connectOutsideClick = function(_self)
 		if self._outsideConn then
 			return
@@ -1275,7 +1240,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 				return
 			end
 			local p = input.Position
-			-- Descendants count as inside so overhanging content is not misread.
 			local pos = self.Popup.AbsolutePosition
 			local size = self.Popup.AbsoluteSize
 			local inside = p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
@@ -1322,7 +1286,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			me._scrollbarTimer = nil
 		end
 	end
-	-- Cross-popup dismissal; commits like a click-off.
+	-- Cross-popup dismissal commits like a click-off.
 	self.Dismiss = function(me)
 		me:_Confirm()
 	end
@@ -1339,13 +1303,11 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		if me.Popup then
 			me.Popup = nil
 		end
-		-- Notifies Window that this popup is gone.
 		if me._cleanupCallback then
 			me._cleanupCallback()
 			me._cleanupCallback = nil
 		end
 	end
-	-- Shows the scrollbar on scroll and hides it after 1.5 s.
 	self._showScrollbar = function(_self)
 		if self.List then
 			Tween.Play(self.List, "Fast", { ScrollBarImageTransparency = 0.5 })

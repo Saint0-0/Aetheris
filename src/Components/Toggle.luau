@@ -3,7 +3,6 @@
 
 	Boolean switch row with an optional confirmation. An IsOn attribute keeps
 	the on/off look stable across theme switches.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -22,7 +21,6 @@ local function luminance(color)
 	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
 end
 
--- The off state is a muted midtone with a small accent pull, visible without glare.
 local function resolveOffColor(theme)
 	local surface = (theme and (theme.ComponentBackgroundColor or theme.WindowColor)) or Color3.fromRGB(24, 24, 27)
 	local text = (theme and theme.PrimaryTextColor) or Color3.fromRGB(235, 238, 244)
@@ -49,7 +47,6 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		Theme = theme,
 		Clickable = true,
 		LabelWidth = 0.486,
-		-- The on/off state owns the label opacity.
 		BindLabelTransparency = false,
 	})
 
@@ -84,7 +81,6 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 	thumb.TextTransparency = 1
 	thumb.AutoButtonColor = false
 	thumb.Parent = track
-	-- Seed live-theme attributes so applyState has colours before first apply.
 	thumb:SetAttribute(UUID.Static("ThemePrimary"), theme.PrimaryColor)
 	thumb:SetAttribute(UUID.Static("ThemeSecondary"), theme.SecondaryColor)
 
@@ -107,7 +103,6 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 	local onPos = UDim2.new(0, 41, 0.5, 0)
 	local confirmationPending = false
 
-	-- State apply swaps between the accent and a contrast-aware off colour.
 	local offSpec = { value = resolveOffColor(theme) }
 	local thumbColorBinding = ThemeManager.BindColor(thumb, "BackgroundColor3", {
 		On = "PrimaryColor",
@@ -138,7 +133,6 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		local targetStrokeTransparency = state and 0 or 0.12
 		local targetTrackTransparency = state and 0 or 0.58
 		local targetLabelTransparency = state and 0.1 or 0.45
-		-- The state apply changes the stroke, so keep the PageFade base in sync.
 		stroke:SetAttribute(UUID.Static("PageFadeBase"), targetStrokeTransparency)
 		if animate then
 			Tween.Play(thumb, "Fast", {
@@ -167,13 +161,11 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		end
 	end
 
-	-- Dimming is visual only; state keeps the real value for restore.
 	local dimmed = false
 	local function setDimmed(on, instant)
 		dimmed = on
 		if on then
 			if instant then
-				-- Snap at registration so the first restore has distance to cover.
 				thumb.Position = offPos
 				thumb.BackgroundTransparency = 1
 				stroke.Transparency = 1
@@ -189,12 +181,11 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 	end
 
 	local function handleClick()
-		-- One confirmation at a time; further clicks are ignored.
 		if confirmationPending then
 			return
 		end
 		local intendedState = not state
-		-- Confirmation guards turning on; off applies immediately.
+		-- Confirmation guards only user-driven turns on; programmatic sets bypass it.
 		if confirmEnabled and ShowNotification and intendedState then
 			confirmationPending = true
 			ShowNotification({
@@ -205,11 +196,9 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 				CancelText = Locale.resolve(confirm.CancelText or "No"),
 				OnConfirm = function()
 					confirmationPending = false
-					-- Apply the state captured when the prompt opened.
 					applyState(intendedState, true, true)
 				end,
 				OnCancel = function()
-					-- Cancel only unlocks; it never applies the pending state.
 					confirmationPending = false
 				end,
 			})
@@ -225,10 +214,8 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		handleClick()
 	end)
 
-	-- Apply the default look without firing the callback.
 	applyState(default, false, false)
 
-	-- Re-stamp the resting state; a switch cancels the tweens mid-fade.
 	local unregisterTheme = ThemeManager.OnThemeApplied(function(newTheme)
 		theme = ThemeManager.GetTheme(newTheme)
 		self._theme = theme
@@ -237,13 +224,11 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		thumb:SetAttribute(UUID.Static("ThemePrimary"), theme.PrimaryColor)
 		thumb:SetAttribute(UUID.Static("ThemeSecondary"), theme.SecondaryColor)
 		applyState(state, false, false)
-		-- Re-collapse so an off-page toggle does not pop back.
 		if dimmed then
 			setDimmed(true)
 		end
 	end, row)
 
-	-- Collapse off-page and tween back to state on focus.
 	PageAwareness.Register(row, {
 		Gate = "PageAnimations",
 		OnInactive = function(instant)
@@ -258,7 +243,6 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		if dimmed then
 			setDimmed(true, true)
 		else
-			-- Snap an in-flight on/off tween to its final state.
 			applyState(state, false, false)
 		end
 	end
@@ -275,7 +259,6 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 					warn("[Toggle] UpdateState expected a boolean, got:", typeof(newState))
 					return
 				end
-				-- Programmatic updates bypass confirmation, which is for clicks.
 				if newState ~= state then
 					applyState(newState, true, true)
 				end

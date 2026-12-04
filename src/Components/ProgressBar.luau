@@ -52,7 +52,7 @@ function ProgressBar.new(parent, Settings, theme)
 	holderCorner.CornerRadius = UDim.new(0, 5)
 	holderCorner.Parent = holder
 	local holderShadow = Instance.new("UIShadow")
-	-- Page fades make the holder translucent, so the shadow must not sit behind the track.
+	-- Page fades make the holder translucent, so the shadow cannot sit behind the track.
 	holderShadow.ShowBehindParent = false
 	holderShadow.Parent = holder
 	local visual = Instance.new("Frame")
@@ -128,7 +128,6 @@ function ProgressBar.new(parent, Settings, theme)
 	self._spinTween = nil
 	self._currentValue = nil
 	local function updateStats(value)
-		-- Read live bounds; SetMin and SetMax move them after construction.
 		local lo, hi = self.MinValue, self.MaxValue
 		local span = hi - lo
 		local percent = if span > 0 then (value - lo) / span * 100 else 0
@@ -160,7 +159,6 @@ function ProgressBar.new(parent, Settings, theme)
 	ThemeManager.BindTransparency(stats, "TextTransparency", "PrimaryTextTransparency")
 	ThemeManager.BindColor(holder, "BackgroundColor3", "Undercolor")
 	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
-	-- Native themes resolve their art by name, so the sheen rides the callback.
 	ThemeManager.OnThemeApplied(function(applied)
 		WallpaperManager.ApplyThumb(backImage, applied, "Base")
 	end, row)
@@ -173,7 +171,7 @@ function ProgressBar.new(parent, Settings, theme)
 		Name = name,
 		Methods = {
 			SetValue = function(me, value, noAnimate)
-				-- Grow the max so the bar rescales instead of clamping at 100%.
+				-- Growing the max lets the bar rescale instead of clamping at 100%.
 				if value > me.MaxValue then
 					me.MaxValue = value
 				end
@@ -218,7 +216,6 @@ function ProgressBar.new(parent, Settings, theme)
 				theme = ThemeManager.GetTheme(newTheme)
 				me._theme = theme
 				WallpaperManager.ApplyThumb(backImage, theme, "Base")
-				-- Restore state-owned alphas after a theme fade was cancelled.
 				holder.BackgroundTransparency = 0
 				visual.BackgroundTransparency = 0
 				backImage.ImageTransparency = 0.5

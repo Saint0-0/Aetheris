@@ -8,13 +8,11 @@
 ]]
 
 --# selene: allow(undefined_variable)
--- Executor file APIs are injected by the host and probed before every use.
 
 local HttpService = game:GetService("HttpService")
 
 local SettingsStore = {}
 
--- Settings live in their own folder; the root-level file migrates in place.
 local SETTINGS_FOLDER = "Aetheris/UI Settings"
 local FILE_NAME = SETTINGS_FOLDER .. "/UI Settings.json"
 local LEGACY_FILE = "Aetheris_settings.json"
@@ -33,44 +31,40 @@ local function ensureFolder(path)
 	end)
 end
 
-local migratedFromLegacy = false -- Set by Load; SaveNow deletes the legacy file.
+local migratedFromLegacy = false
 local loaded = false
 
 SettingsStore.Defaults = {
-	Theme = nil, -- nil uses CreateWindow's value.
-	UIScale = 1, -- Window scale, 0.8 to 1.25.
-	MinimizeKey = nil, -- nil uses CreateWindow's value.
+	Theme = nil,
+	UIScale = 1,
+	MinimizeKey = nil,
 	SpinsEnabled = true,
 	ConfirmClose = true,
 	Volume = 1,
-	PillPosition = "right", -- Minimize pill side.
-	CompactMode = "auto", -- "auto", "always" or "never".
+	PillPosition = "right",
+	CompactMode = "auto",
 	PageAnimations = true,
-	Font = nil, -- nil uses the built-in font.
+	Font = nil,
 	MaskDisplayName = false,
 	AutoSaveConfigs = false,
-	AutoLoadConfig = false, -- Load the remembered config after the UI builds.
-	ConfigSelection = {}, -- Per game/window config name chosen for auto-load.
-	Locale = "en", -- Active UI locale id.
-	WindowWallpaperEnabled = false, -- Shell wallpaper behind translucent fills.
-	ContentWallpaperEnabled = false, -- Wallpaper over the content fill.
-	WallpaperTransparency = 0.85, -- Wallpaper transparency, 0 solid to 1 gone.
-	EdgeFadeEnabled = false, -- Scroll edge fades.
+	AutoLoadConfig = false,
+	ConfigSelection = {},
+	Locale = "en",
+	WindowWallpaperEnabled = false,
+	ContentWallpaperEnabled = false,
+	WallpaperTransparency = 0.85,
+	EdgeFadeEnabled = false,
 }
 
 SettingsStore.Data = {}
+-- Table defaults are cloned so runtime writes cannot mutate the defaults.
 for k, v in pairs(SettingsStore.Defaults) do
-	-- Table defaults (ConfigSelection) must not be shared: runtime writes would
-	-- otherwise mutate the defaults as well.
 	SettingsStore.Data[k] = if type(v) == "table" then table.clone(v) else v
 end
 
--- Nil defaults cannot round-trip through JSON, so Load keeps them explicitly.
 SettingsStore.NilDefaultKeys = { "Theme", "MinimizeKey", "Font", "ChangelogVersion", "UIChangeLogVersion" }
 
 function SettingsStore.Load()
-	-- Several entry points load during one boot; only the first read touches
-	-- disk so a just-changed value is not clobbered by a second pass.
 	if loaded or not hasFileAPI then
 		return SettingsStore.Data
 	end
@@ -82,7 +76,6 @@ function SettingsStore.Load()
 		return readfile(FILE_NAME)
 	end)
 	if not (ok and content and content ~= "") then
-		-- Fall back to the legacy root-level file.
 		local okLegacy, legacy = pcall(function()
 			if isfile and not isfile(LEGACY_FILE) then
 				return nil
@@ -120,7 +113,6 @@ function SettingsStore.Load()
 	return SettingsStore.Data
 end
 
--- Immediate write; most callers want the debounced Save instead.
 function SettingsStore.SaveNow()
 	if not hasFileAPI then
 		return
@@ -134,7 +126,6 @@ function SettingsStore.SaveNow()
 			ensureFolder(SETTINGS_FOLDER)
 			writefile(FILE_NAME, encoded)
 		end)
-		-- Drop the legacy file only after the new path has the data.
 		if wrote and migratedFromLegacy then
 			migratedFromLegacy = false
 			pcall(function()
@@ -146,7 +137,6 @@ function SettingsStore.SaveNow()
 	end
 end
 
--- Coalesce slider drags into one write about 300ms after the last change.
 local SAVE_DEBOUNCE = 0.3
 local pendingSave = nil
 

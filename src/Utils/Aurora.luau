@@ -4,7 +4,6 @@
 	Soft accent bloom behind the window. Uses four tinted glow images at
 	different sizes and transparencies when configured, and layered circles
 	otherwise.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -17,7 +16,6 @@ local UUID = require("./UUID")
 local Aurora = {}
 Aurora.__index = Aurora
 
--- Fallback layers fake a radial falloff without a blur pass.
 local LAYERS = {
 	{ scale = 1.0, transparency = 0.988 },
 	{ scale = 0.76, transparency = 0.978 },
@@ -25,10 +23,8 @@ local LAYERS = {
 	{ scale = 0.34, transparency = 0.95 },
 }
 
--- Shared transparency for textured blooms; the baked falloff carries the depth.
 local GLOW_TRANSPARENCY = 0.5
 
--- Four stacked images fake a multi-stop glow while keeping the Transparency option meaningful.
 local GLOW_LAYERS = {
 	{ scale = 1.0, weight = 0.22 },
 	{ scale = 0.78, weight = 0.28 },
@@ -54,7 +50,6 @@ function Aurora.SetTexture(id)
 end
 
 local function makeRoot(parent, opts)
-	-- Full-size clip with the parent's radius; blooms fade before the edge.
 	local inset = math.max(tonumber(opts.Inset) or 0, 0)
 	local root = Instance.new("Frame")
 	root.Name = UUID.Static("Aurora")
@@ -69,7 +64,6 @@ local function makeRoot(parent, opts)
 
 	local radius = opts.CornerRadius or UDim.new(0, 12)
 	if inset > 0 then
-		-- Callers that still ask for an inset keep the old arc correction.
 		radius = UDim.new(radius.Scale, math.max(radius.Offset - inset, 0))
 	end
 	local corner = Instance.new("UICorner")
@@ -116,7 +110,6 @@ local function makeGlow(parent, texture, color, x, y, width, height, transparenc
 	return glow
 end
 
--- Four tinted images or layered circles, returned as { inst, prop } pieces.
 local function makeBloom(parent, texture, color, x, y, width, height, intensity, colorKey, transparency)
 	local t = transparency or GLOW_TRANSPARENCY
 	if texture then
@@ -150,9 +143,7 @@ function Aurora.Wash(parent, opts)
 	local texture = Aurora.GetTexture()
 	local color = opts.Color or Color3.fromRGB(122, 156, 210)
 	local intensity = opts.Intensity or 1
-	-- Binds every bloom to this key so the wash repaints live.
 	local colorKey = opts.ColorKey
-	-- Kept inside the parent edge; an overhang would stretch an AutomaticSize parent.
 	local blobs = opts.Blobs
 		or {
 			{ x = 0.02, y = 0.18, size = 0.95, intensity = 1 },
@@ -183,7 +174,6 @@ function Aurora.Wash(parent, opts)
 	return wash
 end
 
--- Holders stay inside the shell at both drift ends, so the glow fades before the edge.
 local BLOBS = {
 	{
 		colorKey = "AccentColor",
@@ -223,7 +213,6 @@ local BLOBS = {
 local function makeBlob(root, theme, def, texture, transparency)
 	local color = theme[def.colorKey] or theme.AccentColor or Color3.fromRGB(122, 156, 210)
 
-	-- The holder carries the drift tweens; the bloom inside is image or circles.
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Generate("AuroraBlob")
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -288,7 +277,6 @@ function Aurora:_build()
 	end
 end
 
--- Full teardown so a disabled aurora costs nothing.
 function Aurora:_teardown()
 	self:_stop()
 	self._blobs = {}
@@ -313,7 +301,6 @@ end
 
 function Aurora:_play()
 	for _, blob in ipairs(self._blobs) do
-		-- Targets by distance travelled; a mid-drift theme re-apply would collapse a flip flag.
 		local pos = blob.holder.Position
 		local px, py = pos.X.Scale, pos.Y.Scale
 		local dStart = (px - blob.x) ^ 2 + (py - blob.y) ^ 2
@@ -340,7 +327,6 @@ function Aurora:SetEnabled(on)
 	end
 	self._enabled = on
 	if on then
-		-- Refresh colors in case the theme switched while torn down.
 		self._theme = ThemeManager.GetTheme(self._opts.Theme)
 		self:_build()
 	else

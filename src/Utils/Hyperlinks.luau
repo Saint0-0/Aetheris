@@ -1,15 +1,9 @@
 --[[
 	Aetheris/Utils/Hyperlinks.luau
 
-	Inline link syntax for text components:
-	  {label:page}       navigates to a settings page or sidebar tab
-	  {label:copy}       copies the label
-	  {label:copy:value} copies an explicit value
-
-	Rendering is word based: each line is measured with TextMetrics and laid out
-	with plain TextLabels plus TextButtons for links, so links can sit inside a
-	wrapped paragraph and remain individually clickable.
-
+	Word-based inline links for text components: {label:page} navigates and
+	{label:copy[:value]} copies. Each link is measured and laid out on its own so
+	it stays clickable inside wrapped text.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -23,13 +17,11 @@ local UUID = require("./UUID")
 
 local Hyperlinks = {}
 
--- Live renderers follow a font swap without waiting for a resize.
 local liveRenderers = setmetatable({}, { __mode = "k" })
 
 local LINK_PATTERN = "{([^:{}]+):([^{}]+)}"
 local HOVER = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
--- Split the raw string into plain and link segments.
 function Hyperlinks.parse(text)
 	local segments = {}
 	if type(text) ~= "string" or text == "" then
@@ -47,7 +39,6 @@ function Hyperlinks.parse(text)
 		if s > pos then
 			segments[#segments + 1] = { text = string.sub(text, pos, s - 1) }
 		end
-		-- Only copy is a keyword; everything else is a page name, spaces included.
 		local action, value
 		local lower = string.lower(target)
 		if lower == "copy" then
@@ -69,7 +60,6 @@ function Hyperlinks.parse(text)
 	return segments
 end
 
--- The same string with every link replaced by its label.
 function Hyperlinks.plain(text)
 	local segments = Hyperlinks.parse(text)
 	local out = {}
@@ -88,9 +78,6 @@ function Hyperlinks.hasLinks(text)
 	return false
 end
 
--- GetTextBoundsAsync takes a Font object, so the shared custom family measures
--- correctly. TextMetrics caches widths; a font that is still loading is retried
--- on the next build instead of freezing a fallback width.
 local function measure(text, size, font)
 	if text == "" then
 		return 0
@@ -106,7 +93,6 @@ local function lineHeightFor(size, font)
 	return height + 2
 end
 
--- Words plus explicit breaks; spaces stay implicit so wrapping can drop them.
 local function tokenize(segments)
 	local tokens = {}
 	for _, segment in ipairs(segments) do
@@ -145,7 +131,6 @@ local function tokenize(segments)
 end
 
 local function layout(tokens, maxWidth, textSize, font)
-	-- A lone space trims to zero width, so derive it from a two-word sample.
 	local spaceWidth = measure("a a", textSize, font) - 2 * measure("a", textSize, font)
 	if spaceWidth <= 0 then
 		spaceWidth = textSize * 0.28
@@ -176,7 +161,6 @@ local function layout(tokens, maxWidth, textSize, font)
 	return lines, spaceWidth
 end
 
--- Merge neighbouring words that share an action into one instance.
 local function groupLine(line)
 	local groups = {}
 	for _, entry in ipairs(line) do
@@ -276,8 +260,6 @@ function Hyperlinks.render(parent, opts)
 	local function buildLine(line, lineIndex, spaceWidth)
 		local y = (lineIndex - 1) * lineHeight
 		local groups = groupLine(line)
-		-- Measure each merged run as a whole and keep runs from overlapping the
-		-- next one, even if kerning makes a run a pixel wider than its words.
 		local cursor = 0
 		for index, group in ipairs(groups) do
 			local groupWidth = measure(group.text, renderer._textSize, renderer._font)
@@ -309,7 +291,6 @@ function Hyperlinks.render(parent, opts)
 			instance.TextYAlignment = Enum.TextYAlignment.Top
 			instance.TextTruncate = Enum.TextTruncate.None
 			instance.ClipsDescendants = false
-			-- One extra pixel keeps the final glyph from clipping.
 			instance.Size = UDim2.fromOffset(math.ceil(group.width) + 1, lineHeight)
 			instance.Position = UDim2.fromOffset(group.x, y)
 			instance.Parent = root
@@ -363,8 +344,7 @@ function Hyperlinks.render(parent, opts)
 		renderer._lastWidth = available
 		buildToken += 1
 		local token = buildToken
-		-- GetTextBoundsAsync yields, so measure off the caller's thread and drop
-		-- this build if a newer one started while it was measuring.
+		-- GetTextBoundsAsync yields, so drop this build if a newer one started.
 		task.spawn(function()
 			local text = Locale.resolve(renderer._source)
 			local lines, spaceWidth =
@@ -378,7 +358,6 @@ function Hyperlinks.render(parent, opts)
 				buildLine(line, index, spaceWidth)
 			end
 			root.Size = UDim2.new(width.X.Scale, width.X.Offset, 0, #lines * lineHeight + bottomPadding)
-			-- Use the live theme: GetTheme(nil) is only the default palette.
 			applyColors(renderer, ThemeManager.GetCurrent())
 		end)
 	end
@@ -440,7 +419,6 @@ function Hyperlinks.render(parent, opts)
 	return renderer
 end
 
--- Called after a live font swap so every link line re-measures.
 function Hyperlinks.RefreshFonts()
 	for root, renderer in pairs(liveRenderers) do
 		if root.Parent and renderer._font then

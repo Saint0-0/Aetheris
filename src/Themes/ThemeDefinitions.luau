@@ -4,7 +4,6 @@
 	Defines the merge base plus every named theme, then layers on wallpapers,
 	window-control colors, per-theme transparency and derived surfaces. Any key a
 	given theme omits falls back to Base.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -23,9 +22,6 @@ local function toColor(value)
 	return rgb(value[1], value[2], value[3])
 end
 
--- A small HSV saturation lift wakes up muted palettes without shifting their
--- hue or value. Low-saturation colors take the larger share of the boost so
--- already-vivid accents stay away from neon.
 local DEFAULT_VIBRANCE = 0.16
 local function applyVibrance(color, amount)
 	local hue, saturation, value = Color3.toHSV(color)
@@ -33,17 +29,14 @@ local function applyVibrance(color, amount)
 	return Color3.fromHSV(hue, math.clamp(saturation + lift, 0, 1), value)
 end
 
--- A second hue, 150 degrees from the accent, keeps wallpapers and previews distinct.
 local function deriveContrastColor(color)
 	local hue, saturation, value = Color3.toHSV(color)
 	return Color3.fromHSV((hue + 0.42) % 1, math.clamp(saturation, 0.35, 0.9) * 0.9, math.clamp(value, 0.55, 0.95))
 end
--- Helpers are exposed through __index at the bottom so registry enumeration only ever yields theme tables.
 local function isTheme(value)
 	return type(value) == "table" and value.WindowColor ~= nil
 end
 
--- Base is the merge fallback for every theme.
 ThemeDefinitions.Base = {
 	WindowColor = Color3.fromRGB(15, 15, 16),
 	WindowTransparency = 0.1,
@@ -119,14 +112,12 @@ ThemeDefinitions.Base = {
 	NotificationAlertAccent = Color3.fromRGB(249, 115, 22),
 	NotificationErrorAccent = Color3.fromRGB(226, 42, 42),
 	NotificationVariableAccent = Color3.fromRGB(74, 200, 120),
-	-- Aurora washes lean further toward the accent so they match the theme.
 	NotificationAlertAurora = Color3.fromRGB(249, 115, 22),
 	NotificationErrorAurora = Color3.fromRGB(226, 42, 42),
 
 	WallpaperEnabled = true,
 }
 
--- Compact palette specs are expanded into full themes by the passes below.
 local function makeTheme(spec)
 	local window = toColor(spec.window)
 	local vibrance = spec.vibrance or DEFAULT_VIBRANCE
@@ -199,19 +190,15 @@ local function makeTheme(spec)
 		PopupTextColor = text,
 		PopupTextTransparency = 0.2,
 
-		-- Consumed by the section pass below; higher means more see-through.
 		SectionBackgroundTransparency = spec.sectionOpacity or (dark and 0.85 or 0.52),
 
-		-- Optional second hue; derived from the accent when omitted.
 		ContrastColor = spec.contrast and applyVibrance(toColor(spec.contrast), vibrance) or nil,
-		-- Opt out of the global accent tint so the surfaces stay true neutral.
 		neutralSurfaces = spec.neutralSurfaces == true,
 
 		WallpaperEnabled = true,
 	}
 end
 
--- Neutrals: six grounded darks, from volcanic grey to smoked mauve.
 ThemeDefinitions.Basalt = makeTheme({
 	window = { 15, 18, 24 },
 	sidebar = { 21, 25, 33 },
@@ -241,7 +228,6 @@ ThemeDefinitions.Pewter = makeTheme({
 	text = { 240, 239, 244 },
 	muted = { 172, 170, 180 },
 	control = { 238, 236, 244 },
-	-- Pewter is the neutral reference; keep its grey cast from turning blue.
 	vibrance = 0.06,
 	windowTransparency = 0.2,
 	sidebarTransparency = 0.68,
@@ -320,7 +306,6 @@ ThemeDefinitions.Marl = makeTheme({
 	sectionOpacity = 0.82,
 })
 
--- Vibrant darks: one saturated accent per theme over a tinted ground.
 ThemeDefinitions.Abyss = makeTheme({
 	window = { 10, 16, 28 },
 	sidebar = { 14, 22, 38 },
@@ -514,7 +499,6 @@ ThemeDefinitions.Chartreuse = makeTheme({
 	sectionOpacity = 0.82,
 })
 
--- Warm darks: wine, cognac, burnt clay and dusty rose.
 ThemeDefinitions.Bordeaux = makeTheme({
 	window = { 23, 11, 15 },
 	sidebar = { 32, 15, 21 },
@@ -587,7 +571,6 @@ ThemeDefinitions.Rosewood = makeTheme({
 	sectionOpacity = 0.84,
 })
 
--- Transparency showcase: one clear surface style per theme.
 ThemeDefinitions.Mist = makeTheme({
 	window = { 15, 20, 27 },
 	sidebar = { 21, 28, 38 },
@@ -660,7 +643,6 @@ ThemeDefinitions.Plinth = makeTheme({
 	sectionOpacity = 0.9,
 })
 
--- Light set: warm stone, wheat, ice, blossom and apricot.
 ThemeDefinitions.Alabaster = makeTheme({
 	window = { 232, 227, 218 },
 	sidebar = { 222, 216, 205 },
@@ -753,7 +735,6 @@ ThemeDefinitions.Apricot = makeTheme({
 	sectionOpacity = 0.54,
 })
 
--- Modern capsule: near-black, violet noir, smoked amber and champagne.
 ThemeDefinitions.Onyx = makeTheme({
 	window = { 8, 10, 9 },
 	sidebar = { 12, 15, 13 },
@@ -844,7 +825,6 @@ ThemeDefinitions.Sable = makeTheme({
 	sectionOpacity = 0.8,
 })
 
--- A near-black neutral with an emerald signal, tuned against Rayfield Gen 2's default palette.
 ThemeDefinitions.Verdant = makeTheme({
 	window = { 10, 10, 10 },
 	sidebar = { 17, 17, 17 },
@@ -869,8 +849,6 @@ ThemeDefinitions.Verdant = makeTheme({
 	popupTransparency = 0.02,
 })
 
--- Cross-hue darks: a cool petrol ground under a sunset coral, and a nightshade
--- aubergine ground under an acid lime. Both pair two hues no other theme mixes.
 ThemeDefinitions.Solstice = makeTheme({
 	window = { 4, 21, 28 },
 	sidebar = { 7, 30, 39 },
@@ -909,8 +887,6 @@ ThemeDefinitions.Belladonna = makeTheme({
 	sectionOpacity = 0.8,
 })
 
--- Vapor: black-on-black surfaces under electric azure and ice cyan. The
--- surfaces stay neutral so the blue does the talking.
 ThemeDefinitions.Vapor = makeTheme({
 	window = { 8, 8, 9 },
 	sidebar = { 14, 14, 16 },
@@ -932,9 +908,6 @@ ThemeDefinitions.Vapor = makeTheme({
 	popupTransparency = 0.02,
 })
 
--- Fluent x Material: WinUI Mica neutrals under Material 3 tonal lavender,
--- with a Material teal second hue. The explicit active tab keeps dark text
--- readable before the wallpaper resolves.
 ThemeDefinitions.Mica = makeTheme({
 	window = { 242, 242, 245 },
 	sidebar = { 233, 232, 237 },
@@ -958,7 +931,6 @@ ThemeDefinitions.Mica = makeTheme({
 	strokeTransparency = 0.82,
 })
 
--- Every theme exposes a second hue for wallpaper, aurora and previews.
 for name, def in pairs(ThemeDefinitions) do
 	if not isTheme(def) then
 		continue
@@ -968,7 +940,6 @@ for name, def in pairs(ThemeDefinitions) do
 	end
 end
 
--- Each chrome is lifted toward its own accent while staying text-neutral.
 local DARK_SURFACE_TINT = {
 	Window = 0.045,
 	Sidebar = 0.085,
@@ -1002,7 +973,6 @@ for name, def in pairs(ThemeDefinitions) do
 	if not isTheme(def) then
 		continue
 	end
-	-- Verdant opts out so its near-black surfaces stay exactly neutral.
 	if name ~= "Base" and not def.neutralSurfaces then
 		local accent = def.AccentColor or def.PrimaryColor
 		local dark = luminance(def.WindowColor) < 0.4
@@ -1024,7 +994,6 @@ for name, def in pairs(ThemeDefinitions) do
 	end
 end
 
--- Notification surfaces derive from each theme's popup and text colors.
 for _, t in pairs(ThemeDefinitions) do
 	if not isTheme(t) then
 		continue
@@ -1032,7 +1001,6 @@ for _, t in pairs(ThemeDefinitions) do
 	if t.NotificationBackgroundColor == nil then
 		t.NotificationBackgroundColor = t.PopupBackgroundColor or t.WindowColor
 		t.NotificationBackgroundTransparency = math.clamp((t.PopupBackgroundTransparency or 0) + 0.1, 0, 1)
-		-- Shadow depth follows the surface so light themes avoid a soot-black halo.
 		local surface = t.NotificationBackgroundColor
 		local shadowDepth = luminance(surface) < 0.4 and 0.7 or 0.42
 		t.NotificationShadowColor = surface:Lerp(Color3.fromRGB(0, 0, 0), shadowDepth)
@@ -1047,11 +1015,9 @@ for _, t in pairs(ThemeDefinitions) do
 		t.NotificationDismissColor = t.SecondaryTextColor or Color3.fromRGB(203, 213, 225)
 		t.NotificationActionButtonColor = t.InputBackgroundColor or t.PopupNeutralColor or Color3.fromRGB(51, 65, 85)
 		t.NotificationActionButtonTextColor = t.PopupTextColor or Color3.fromRGB(241, 245, 249)
-		-- Alert/Error keep their warning and danger read, tinted toward each theme's accent.
 		local notifAccent = t.AccentColor or t.PrimaryColor or Color3.new(1, 1, 1)
 		t.NotificationAlertAccent = Color3.fromRGB(249, 115, 22):Lerp(notifAccent, 0.25)
 		t.NotificationErrorAccent = Color3.fromRGB(226, 42, 42):Lerp(notifAccent, 0.25)
-		-- Card washes sit deeper in the theme so alerts read as themed first.
 		t.NotificationAlertAurora = Color3.fromRGB(249, 115, 22):Lerp(notifAccent, 0.6)
 		t.NotificationErrorAurora = Color3.fromRGB(226, 42, 42):Lerp(notifAccent, 0.6)
 		t.NotificationVariableAccent = t.PrimaryColor or Color3.fromRGB(74, 200, 120)
@@ -1062,7 +1028,6 @@ local function blendColor(a, b, t)
 	return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
 end
 
--- Section cards blend the popup surface toward the accent at a per-theme opacity.
 local SECTION_TINT = 0.12
 for _, def in pairs(ThemeDefinitions) do
 	if not isTheme(def) then
@@ -1084,7 +1049,6 @@ for _, def in pairs(ThemeDefinitions) do
 	end
 end
 
--- Component containers use a tinted surface instead of a white wash.
 local COMPONENT_TINT_DARK = 0.2
 local COMPONENT_TINT_LIGHT = 0.14
 local WHITE = Color3.fromRGB(255, 255, 255)
@@ -1096,7 +1060,6 @@ for _, def in pairs(ThemeDefinitions) do
 	local surface = def.WindowColor or Color3.fromRGB(24, 24, 27)
 	local dark = luminance(surface) < 0.4
 	if def.neutralSurfaces then
-		-- A true neutral card wash instead of an accent-tinted one.
 		def.ComponentBackgroundColor = def.PopupNeutralColor or surface
 		def.ComponentBackgroundTransparency = dark and 0.88 or 0.1
 	else
@@ -1106,8 +1069,6 @@ for _, def in pairs(ThemeDefinitions) do
 	end
 end
 
--- One uploaded 4K wallpaper per theme. Base has no dedicated art, so it keeps
--- the neutral slate used by the gallery fallback.
 local THEME_WALLPAPERS = {
 	Base = "rbxassetid://126475867393987",
 	Basalt = "rbxassetid://105983713878141",

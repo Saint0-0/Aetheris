@@ -63,7 +63,6 @@ local THEME_ORDER = {
 	"Mica",
 }
 
--- Short enough to fit a card without wrapping.
 local THEME_DESCRIPTIONS = {
 	Basalt = "Volcanic grey",
 	Pewter = "Neutral pewter",
@@ -107,11 +106,9 @@ local THEME_DESCRIPTIONS = {
 	Mica = "Fluent x Material",
 }
 
--- Card geometry and the reveal settle tween.
 local CARD_W, CARD_H, CARD_RADIUS = 145, 84, 10
 local SETTLE = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
--- Build a NumberSequence from {time, value} pairs.
 local function ramp(points)
 	local keypoints = {}
 	for _, point in ipairs(points) do
@@ -120,15 +117,12 @@ local function ramp(points)
 	return NumberSequence.new(keypoints)
 end
 
--- Dark grounds take the stronger wash multiplier, light the softer one.
 local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
 local function makeCard(parent, name, theme, active, order, onActivate)
 	local white = Color3.new(1, 1, 1)
-	-- Whole-pixel lift only: UIScale blurs the card's text at fractional
-	-- scales, so the pill's spring is recreated by moving the visual wrapper.
 	local REST_POS = UDim2.fromScale(0.5, 0.5)
 	local HOVER_POS = UDim2.new(0.5, 0, 0.5, -4)
 	local PRESS_POS = UDim2.new(0.5, 0, 0.5, -1)
@@ -151,9 +145,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	corner.CornerRadius = UDim.new(0, CARD_RADIUS)
 	corner.Parent = card
 
-	-- Inner visual wrapper: moving it cannot reflow the grid, unlike scaling
-	-- the card itself under AutomaticCanvasSize. No UIScale here, because a
-	-- fractional scale renders the card's text blurry.
+	-- Cards move a wrapper instead of scaling: fractional UIScale blurs their text.
 	local visual = Instance.new("Frame")
 	visual.Name = UUID.Static("CardVisual")
 	visual.BorderSizePixel = 0
@@ -163,7 +155,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	visual.Size = UDim2.fromScale(1, 1)
 	visual.Parent = card
 
-	-- Card fill, washed from top-light to bottom-dark.
 	local fill = Instance.new("Frame")
 	fill.Name = UUID.Static("CardFill")
 	fill.BorderSizePixel = 0
@@ -181,7 +172,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	wash.Color = ColorSequence.new(white, isDark(base) and Color3.new(0.72, 0.72, 0.72) or Color3.new(0.9, 0.9, 0.9))
 	wash.Parent = fill
 
-	-- The glow hangs off the fill, so it rounds with the card.
 	local shadow = Instance.new("UIShadow")
 	shadow.BlurRadius = UDim.new(0, 18)
 	shadow.Color = accent
@@ -189,7 +179,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	shadow.Enabled = false
 	shadow.Parent = fill
 
-	-- Full-bleed wallpaper crop melting toward the text zone.
 	local image = Instance.new("ImageLabel")
 	image.Name = UUID.Static("CardWallpaper")
 	image.BorderSizePixel = 0
@@ -199,8 +188,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	image.ScaleType = Enum.ScaleType.Crop
 	image.Parent = visual
 
-	-- Card art is a small decoded thumbnail and only resolves near the viewport.
-	-- Full 4K wallpapers stay reserved for previews and the live shell.
 	local wallpaperVisible = false
 	local function resolveWallpaper()
 		if wallpaperVisible then
@@ -229,7 +216,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	melt.Transparency = ramp({ { 0, 0 }, { 0.3, 0 }, { 0.5, 0.4 }, { 0.7, 0.85 }, { 0.85, 1 }, { 1, 1 } })
 	melt.Parent = image
 
-	-- Window colour rises from the bottom so the text sits on solid ground.
 	local scrim = Instance.new("Frame")
 	scrim.Name = UUID.Static("CardScrim")
 	scrim.BorderSizePixel = 0
@@ -277,7 +263,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	desc.Text = THEME_DESCRIPTIONS[name] or theme.Description or "A cool theme"
 	desc.Parent = visual
 
-	-- Palette swatches over the image, top-right.
 	local dotsHolder = Instance.new("Frame")
 	dotsHolder.Name = UUID.Static("PaletteDots")
 	dotsHolder.BorderSizePixel = 0
@@ -319,7 +304,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		table.insert(dots, dot)
 	end
 
-	-- White hover veil under the cursor.
 	local lift = Instance.new("Frame")
 	lift.Name = UUID.Static("CardLift")
 	lift.BorderSizePixel = 0
@@ -335,7 +319,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	local hovered = false
 	local primed = false
 
-	-- The glow switches off once faded out.
 	local function applyShadow(target, instant, info)
 		if instant then
 			shadow.Transparency = target
@@ -359,7 +342,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		end
 	end
 
-	-- Resting state for every layer; instant stamps, otherwise info paces the tween.
 	local function paint(instant, info)
 		info = info or "Fast"
 		local function apply(inst, prop, value)
@@ -381,7 +363,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		applyShadow(active and 0.45 or (hovered and 0.35 or 1), instant, info)
 	end
 
-	-- Prime hides every layer and disables input so the reveal has distance.
 	local function prime()
 		primed = true
 		Tween.CancelAllUnder(card)
@@ -420,8 +401,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		paint(false)
 	end
 
-	-- Re-saved custom themes keep their card but need the new colours, copy
-	-- and wallpaper. Re-stamp instantly so the grid does not flicker.
 	local function refresh(newTheme)
 		if not card.Parent then
 			return
@@ -482,7 +461,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 			Tween.Play(visual, "HoverOut", { Position = REST_POS })
 		end
 	end)
-	-- Press dips the lifted wrapper and springs back on release.
 	card.MouseButton1Down:Connect(function()
 		if primed then
 			return
@@ -498,7 +476,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		paint(false)
 	end)
 
-	-- A fade must not capture a lifted or pressed card as the resting look.
 	Interaction.Register(card, function()
 		if primed or not card.Parent then
 			return
@@ -517,7 +494,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		paint(true)
 	end)
 
-	-- Restamp the resting state after a theme switch; primed cards stay hidden.
 	ThemeManager.OnThemeApplied(function()
 		if primed then
 			return
@@ -553,7 +529,6 @@ function Themes.Build(window, tab)
 
 	CustomThemeManager.LoadAll()
 
-	-- Fixed layout: top-anchored, minus the docked tab bar reserve.
 	page.Size = UDim2.new(1, 0, 1, -Constants.SettingsBottomReserve)
 	page.Position = UDim2.fromScale(0.5, 0)
 	page.AnchorPoint = Vector2.new(0.5, 0)
@@ -576,7 +551,6 @@ function Themes.Build(window, tab)
 	pageTitle.Position = UDim2.fromScale(0, 0)
 	pageTitle.Parent = page
 
-	-- Right-aligned action row: Theme Creator button, then the active-theme chip.
 	local headerRow = Instance.new("Frame")
 	headerRow.Name = UUID.Static("ThemeHeaderActions")
 	headerRow.BorderSizePixel = 0
@@ -615,7 +589,6 @@ function Themes.Build(window, tab)
 		window:NavigateTo("Theme Creator")
 	end)
 
-	-- Ghost chip naming the current theme.
 	local chip = Instance.new("Frame")
 	chip.Name = UUID.Static("CurrentThemeChip")
 	chip.BorderSizePixel = 0
@@ -660,7 +633,6 @@ function Themes.Build(window, tab)
 	chipName.Text = "Basalt"
 	chipName.Parent = chip
 
-	-- Card container; ThemeManager recolors its scrollbar on theme switch.
 	local pageHolder = Instance.new("ScrollingFrame")
 	pageHolder.Name = UUID.Static("PageHolder")
 	pageHolder.BorderSizePixel = 0
@@ -675,7 +647,6 @@ function Themes.Build(window, tab)
 	pageHolder.ScrollBarImageColor3 = pageTheme.TertiaryColor
 	pageHolder.ScrollBarImageTransparency = 1
 	pageHolder.Parent = page
-	-- Cards melt into the page at both scroll edges.
 	ScrollFade.Attach(pageHolder)
 
 	local holderScrollbarTimer
@@ -693,7 +664,6 @@ function Themes.Build(window, tab)
 	local holderPadding = Instance.new("UIPadding")
 	holderPadding.PaddingTop = UDim.new(0, 10)
 	holderPadding.PaddingBottom = UDim.new(0, 20)
-	-- Side padding keeps the glow shadows from clipping.
 	holderPadding.PaddingLeft = UDim.new(0, 10)
 	holderPadding.PaddingRight = UDim.new(0, 10)
 	holderPadding.Parent = pageHolder
@@ -715,8 +685,6 @@ function Themes.Build(window, tab)
 			seen[name] = true
 		end
 	end
-	-- Custom and future definitions follow the curated order, sorted so the
-	-- grid is deterministic across sessions.
 	local extras = {}
 	for name, def in pairs(ThemeDefinitions) do
 		if not seen[name] and name ~= "Base" and ThemeDefinitions.IsTheme(def) then
@@ -756,11 +724,8 @@ function Themes.Build(window, tab)
 		table.insert(cardStates, state)
 	end
 
-	-- Follows the active theme even when it is not in the ordered list.
 	chipName.Text = tab._activeThemeName
 
-	-- Only cards near the viewport hold a decoded thumbnail; leaving the page
-	-- releases every card image so repeated visits settle instead of climbing.
 	local pageActive = false
 	local function syncCardWallpapers()
 		if not pageActive or not page.Visible or pageHolder.AbsoluteSize.Y <= 0 then
@@ -781,7 +746,6 @@ function Themes.Build(window, tab)
 	pageHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncCardWallpapers)
 	grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncCardWallpapers)
 
-	-- Each visit re-primes the grid and staggers the cards back in.
 	local cascadeToken = 0
 	PageAwareness.Register(page, {
 		OnActive = function()
@@ -822,7 +786,6 @@ function Themes.Build(window, tab)
 		end,
 	})
 
-	-- Header texts and scrollbar follow the theme; cards keep their own colors.
 	local themesPageComponent = {}
 	function themesPageComponent:ApplyTheme(newTheme)
 		local t = ThemeManager.GetTheme(newTheme)
@@ -835,7 +798,6 @@ function Themes.Build(window, tab)
 			createBtn.TextColor3 = t.AccentColor or Color3.fromRGB(120, 156, 210)
 		end
 
-		-- External theme switches skip the card path, so re-sync the chip here.
 		local name = window._themeName
 		if type(name) == "string" and name ~= tab._activeThemeName then
 			local oldName = tab._activeThemeName
@@ -872,8 +834,6 @@ function Themes.Build(window, tab)
 			end
 		end
 
-		-- Deleted customs drop their gallery card; a deleted active theme falls
-		-- back to the default before its card disappears.
 		for name in pairs(knownCustom) do
 			if not customs[name] then
 				knownCustom[name] = nil

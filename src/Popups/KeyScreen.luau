@@ -4,7 +4,6 @@
 	Combined loading and key-system card shown before the window builds when
 	CreateWindow receives a KeySystem table. It plays the loading steps, then
 	crossfades into the key UI when a key is required.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -41,10 +40,8 @@ local FADE_IN = 0.25
 local FADE_OUT = 0.2
 local INTRO_HOLD = 0.85
 local SUCCESS_HOLD = 1.3
--- Asset warm-up is a head start: a cold cache cannot hold the loader past the deadline.
 local PRELOAD_TIMEOUT = 1.5
 local HEADER_HEIGHT = 62
--- Loading body geometry: the step list grows with the number of steps.
 local STEPS_ROW_H = 25
 local STEPS_PAD = 12
 local STEPS_TOP = 72
@@ -63,12 +60,10 @@ local HEADER_CLOSE = 28
 local HEADER_CHIP_GAP = 8
 local HEADER_INSET = 12
 
--- Close button hover, matching the changelog's icon timing.
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
 
--- Images warmed by the first loading step for first paint.
 local PRELOAD_IMAGES = {
 	"rbxassetid://92458734285074",
 	Icons["sparkles"],
@@ -94,7 +89,6 @@ local SUCCESS_COLOR = Color3.fromRGB(74, 200, 120)
 local WARN_COLOR = Color3.fromRGB(249, 115, 22)
 local ERROR_COLOR = Color3.fromRGB(226, 42, 42)
 
--- Runs a preloader for at most PRELOAD_TIMEOUT seconds and ignores late progress.
 local function preloadWithDeadline(run, report)
 	local settled = false
 	local function safeReport(fraction, label)
@@ -131,7 +125,7 @@ local function new(className, props)
 	return inst
 end
 
--- CanvasGroup transparency skips UIStroke and UIShadow, so capture them.
+-- CanvasGroup transparency skips UIStroke and UIShadow, so capture them separately.
 local function captureFade(root)
 	local targets = {}
 	local function scan(inst)
@@ -146,7 +140,6 @@ local function captureFade(root)
 	return targets
 end
 
--- Scales each decoration toward 1 from its own rest, never toward opaque.
 local function fadeTo(targets, value, duration)
 	for _, target in ipairs(targets or {}) do
 		local base = target[3]
@@ -217,8 +210,6 @@ local function agoText(timestamp)
 	return math.floor(seconds / 86400) .. "d ago"
 end
 
--- Card grammar: neutral fill under a 35-degree aurora wash.
-
 local FALLBACK_NEUTRAL = Color3.fromRGB(34, 34, 38)
 local AURORA_TINT = 0.14
 
@@ -230,7 +221,6 @@ local function cardBase(theme)
 	return (theme and theme.PopupNeutralColor) or (theme and theme.ComponentBackgroundColor) or FALLBACK_NEUTRAL
 end
 
--- UIGradient.Color multiplies, so the keypoints are multipliers.
 local function stampCardGradient(gradient, theme)
 	local base = cardBase(theme)
 	local bottom = if isDark(base) then 0.72 else 0.9
@@ -246,7 +236,6 @@ local function stampCardGradient(gradient, theme)
 	})
 end
 
--- Tile fills derive from theme slots so they follow light/dark themes.
 local function tileFill(tint, base)
 	if isDark(base) then
 		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
@@ -254,7 +243,6 @@ local function tileFill(tint, base)
 	return base:Lerp(tint, 0.3)
 end
 
--- Pending rows sit a hair off the card fill so the tile still reads as one.
 local function neutralTile(base)
 	if isDark(base) then
 		return base:Lerp(Color3.new(1, 1, 1), 0.1)
@@ -262,7 +250,6 @@ local function neutralTile(base)
 	return base:Lerp(Color3.new(0, 0, 0), 0.06)
 end
 
--- Accent text: hue kept, saturation capped, value forced on dark grounds.
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
@@ -271,7 +258,6 @@ local function accentText(color, onDark)
 	return color:Lerp(Color3.new(0, 0, 0), 0.3)
 end
 
--- Registries let the theme switch restamp every card and tile.
 local function rememberGradient(self, gradient)
 	self._cardGradients = self._cardGradients or {}
 	self._cardGradients[#self._cardGradients + 1] = gradient
@@ -291,7 +277,6 @@ local function restampTiles(self, theme)
 	end
 end
 
--- Scale the card with the viewport, then let UI Scale and the fit clamp adjust it.
 local function cardScaleFor(size, uiScale)
 	local x = size and size.X or 1200
 	local y = size and size.Y or 800
@@ -348,7 +333,6 @@ local function buildCard(self)
 
 	local cardScaleObject = new("UIScale", { Scale = cardScale, Parent = card })
 	self._cardScaleObject = cardScaleObject
-	-- Studio resizes the viewport constantly; keep the modal proportional.
 	if camera then
 		self._viewportConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
 			if card.Parent then
@@ -356,8 +340,7 @@ local function buildCard(self)
 			end
 		end)
 	end
-	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = card }) -- Shell radius.
-	-- Top-down static multiplier so the fill never reads flat.
+	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = card })
 	new("UIGradient", {
 		Name = UUID.Static("CardWash"),
 		Rotation = 90,
@@ -369,13 +352,11 @@ local function buildCard(self)
 	})
 	local stroke = new("UIStroke", {
 		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-		-- Base at full paint; the open/close fade returns it here from hidden.
 		Transparency = 0,
 		Thickness = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = card,
 	})
-	-- Rim ramp keeps the top edge painted so the card reads top-lit.
 	new("UIGradient", {
 		Name = UUID.Static("CardRim"),
 		Rotation = 90,
@@ -407,7 +388,6 @@ local function buildCard(self)
 	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = clip })
 	self._aurora = Aurora.new(clip, { Theme = theme, Transparency = 0.35 })
 
-	-- Instant drag follows the cursor; Smooth tweens the card.
 	local dragFrame = new("Frame", {
 		Name = UUID.Static("DragArea"),
 		Size = UDim2.new(1, 0, 0, 46),
@@ -427,7 +407,6 @@ local function buildCard(self)
 			then
 				dragging = true
 				dragStart = input.Position
-				-- Top-left anchoring so offset positions track the cursor 1:1.
 				local absolute = card.AbsolutePosition
 				card.AnchorPoint = Vector2.new(0, 0)
 				card.Position = UDim2.fromOffset(absolute.X, absolute.Y)
@@ -468,7 +447,6 @@ local function buildCard(self)
 		end)
 	end
 
-	-- Hidden during the intro, faded in with the loading body.
 	local headerGroup = new("CanvasGroup", {
 		Name = UUID.Static("HeaderGroup"),
 		Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
@@ -483,9 +461,7 @@ local function buildCard(self)
 		Name = UUID.Static("BrandTile"),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(18, 35),
-		-- Matches the window sidebar mark so the art keeps its proportions.
 		Size = UDim2.fromOffset(40, 32),
-		-- The mark sits bare on the shell, with no tile behind it.
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 4,
@@ -541,11 +517,9 @@ local function buildCard(self)
 	local execStatus, execColor = getExecutorStatus()
 	local execWidth = math.clamp(#execName * 6.2 + 34, 70, 150)
 	local chipTransparency = (theme.InputBackgroundTransparency or 0.9) + 0.02
-	-- Chip and close share one pill, fill and hairline stroke.
 	local execChip = new("Frame", {
 		Name = UUID.Static("ExecutorChip"),
 		AnchorPoint = Vector2.new(1, 0.5),
-		-- Inset past the close button so the chip never slides under it.
 		Position = UDim2.new(1, -(HEADER_INSET + HEADER_CLOSE + HEADER_CHIP_GAP), 0, HEADER_ROW_Y),
 		Size = UDim2.fromOffset(execWidth, HEADER_CHIP),
 		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
@@ -588,8 +562,6 @@ local function buildCard(self)
 		Parent = execChip,
 	})
 
-	-- Above the drag frame, so a click never starts a drag. Same treatment as
-	-- the changelog's close: a soft white circle with no stroke.
 	local closeButton = new("ImageButton", {
 		Name = UUID.Static("CloseButton"),
 		AnchorPoint = Vector2.new(1, 0.5),
@@ -629,7 +601,6 @@ local function buildCard(self)
 	self._closeButton = closeButton
 	self._closeIcon = closeIcon
 	self._execChip = execChip
-	-- One restamp list so a live theme switch keeps the cluster in sync.
 	self._headerStrokes = { chipStroke }
 
 	self._title = title
@@ -680,7 +651,6 @@ local function buildIntro(self)
 		Parent = ringStroke,
 	})
 
-	-- Soft accent disc behind the mark so the ring reads as lit, not drawn.
 	local halo = new("Frame", {
 		Name = UUID.Static("IntroHalo"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -763,7 +733,6 @@ local function buildLoading(self)
 	local base = cardBase(theme)
 	local accent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
 
-	-- One GroupTransparency carries the phase crossfade; starts hidden.
 	local body = new("CanvasGroup", {
 		Name = UUID.Static("LoadingBody"),
 		Position = UDim2.fromOffset(0, HEADER_HEIGHT),
@@ -776,7 +745,6 @@ local function buildLoading(self)
 	})
 	self._loadingBody = body
 
-	-- Live status: current step icon, title, counter and percent chip.
 	local statusRow = new("Frame", {
 		Name = UUID.Static("StatusRow"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 10),
@@ -876,7 +844,6 @@ local function buildLoading(self)
 	})
 	percent:snap("0%")
 
-	-- Progress rail: accent fill plus one moving highlight wave.
 	local barTrack = new("Frame", {
 		Name = UUID.Static("BarTrack"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 58),
@@ -925,7 +892,6 @@ local function buildLoading(self)
 		Parent = sheen,
 	})
 
-	-- Step list: one tinted tile per task, filled as the run advances.
 	local stepsHeight = STEPS_PAD + #self._steps * STEPS_ROW_H
 	local stepsCard = new("Frame", {
 		Name = UUID.Static("Steps"),
@@ -1068,7 +1034,6 @@ local function buildLoading(self)
 	self._percent = percent
 end
 
--- Row states: pending, active, done or failed. Repaint is shared with theming.
 local function paintStepRow(self, row, state, animate)
 	if not row then
 		return
@@ -1183,7 +1148,6 @@ local function copyLink(self, url)
 			Duration = 4,
 		}, self._theme):Show()
 	else
-		-- Without a clipboard, show the link so it stays usable.
 		Notification.new(self._notifHolder, {
 			Type = "Alert",
 			Title = "Key link",
@@ -1217,7 +1181,6 @@ local function buildKeyPhase(self)
 	})
 	self._keyBody = body
 
-	-- Key field: themed input with an inline paste action at its right edge.
 	local field = new("TextBox", {
 		Name = UUID.Static("KeyInput"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 12),
@@ -1276,7 +1239,6 @@ local function buildKeyPhase(self)
 	end)
 	field.FocusLost:Connect(function(enterPressed)
 		Tween.Play(fieldGlow, "Smooth", { Transparency = 1 })
-		-- Read the live theme: a switch must not restore the old stroke value.
 		local live = self._theme or theme
 		Tween.Play(fieldStroke, "Smooth", {
 			Transparency = math.max(live.StrokeTransparency or 0.95, 0.85),
@@ -1290,7 +1252,6 @@ local function buildKeyPhase(self)
 	self._fieldStroke = fieldStroke
 	self._keyIcon = keyIcon
 
-	-- Paste action: a sibling so the TextBox padding never clips it.
 	local paste = new("TextButton", {
 		Name = UUID.Static("PasteKey"),
 		AnchorPoint = Vector2.new(1, 0.5),
@@ -1338,7 +1299,6 @@ local function buildKeyPhase(self)
 	self._pasteStroke = pasteStroke
 	self._pasteIcon = pasteIcon
 
-	-- Saved keys: newest first, click to fill, x to forget.
 	local savedHolder = new("ScrollingFrame", {
 		Name = UUID.Static("SavedKeys"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 64),
@@ -1431,7 +1391,6 @@ local function buildKeyPhase(self)
 	self._getKeyStroke = getKeyStroke
 	self._getKeyIcon = getKeyIcon
 
-	-- Full-width Discord card: guild name, invite hint and live stats.
 	local discordCard = new("TextButton", {
 		Name = UUID.Static("DiscordCard"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 148),
@@ -1589,7 +1548,6 @@ local function buildKeyPhase(self)
 	self._dcRefreshStroke = dcRefreshStroke
 	self._dcRefreshIcon = dcRefreshIcon
 
-	-- Compact key history: counts, last result and a clear action.
 	local historyCard = new("Frame", {
 		Name = UUID.Static("HistoryCard"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 240),
@@ -1702,14 +1660,13 @@ local function buildKeyPhase(self)
 	self._clearSaved = clearSaved
 	self._clearSavedStroke = clearStroke
 
-	-- Toasts stack bottom-centre, as in the window.
 	local notifHolder = new("Frame", {
 		Name = UUID.Static("Notifications"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Active = false, -- Transparent pass-through layer.
+		Active = false,
 		ZIndex = 999,
 		Parent = self._gui,
 	})
@@ -1730,7 +1687,6 @@ local function buildKeyPhase(self)
 	self:_updateHistory()
 end
 
--- Re-derives every derived colour on the key phase after a live theme switch.
 local function restampKeyPhase(self, theme)
 	local base = cardBase(theme)
 	local accent = theme.AccentColor or Color3.fromRGB(108, 140, 255)
@@ -1931,7 +1887,6 @@ function KeyScreen:_fadeCard(target, duration)
 	fadeTo(self._fadeTargets, target, duration)
 end
 
--- Each phase carries its own captured fade targets for strokes and shadows.
 function KeyScreen:_phaseOut(body, targets, duration)
 	if not body then
 		return
@@ -1962,13 +1917,11 @@ function KeyScreen:_phaseIn(body, targets)
 	fadeRestore(targets, 0.3)
 end
 
--- Loading blocks fade in with a short rise, so the phase reads as one panel.
 function KeyScreen:_enterLoading()
 	local body = self._loadingBody
 	if not body then
 		return
 	end
-	-- The intro is over, so its halo and ring sweep must stop now.
 	if self._introHaloTween then
 		Tween.Cancel(self._introHaloTween)
 		self._introHaloTween = nil
@@ -2010,7 +1963,6 @@ function KeyScreen:_showKeyPhase()
 	self:_startDiscordPolling()
 end
 
--- Fills the field from the executor clipboard when one is exposed.
 function KeyScreen:_pasteKey()
 	if not self._field or not self._card then
 		return
@@ -2039,7 +1991,6 @@ function KeyScreen:_pasteKey()
 	self._field.CursorPosition = #text + 1
 end
 
--- Saved keys render as chips; rebuilding also restamps them after a theme swap.
 function KeyScreen:_rebuildSavedKeys()
 	local holder = self._savedHolder
 	if not holder then
@@ -2148,7 +2099,6 @@ function KeyScreen:_rebuildSavedKeys()
 			}, self._theme):Show()
 		end)
 
-		-- Keep the stroke variable referenced so the loop owns its instance.
 		chipStroke:SetAttribute(UUID.Static("SavedKeyChip"), true)
 		self._savedChips[#self._savedChips + 1] = chip
 	end
@@ -2164,7 +2114,6 @@ function KeyScreen:_updateHistory()
 	local last = record.Last and (tostring(record.Last) .. " " .. agoText(record.LastAt)) or "never"
 	self._historySub.Text = string.format("%d valid · %d rejected · last: %s", valid, rejected, last)
 
-	-- Any pending confirm is stale once the counts or key list change.
 	self._clearToken = (self._clearToken or 0) + 1
 	self._clearSavedConfirm = nil
 	if self._clearSaved then
@@ -2173,7 +2122,6 @@ function KeyScreen:_updateHistory()
 	end
 end
 
--- Two-step clear so a stray click cannot wipe saved keys.
 function KeyScreen:_clearSavedKeys()
 	if not self._clearSaved then
 		return
@@ -2204,7 +2152,6 @@ function KeyScreen:_clearSavedKeys()
 	}, self._theme):Show()
 end
 
--- Discord widget stats: fetched off-thread, refreshed while the phase is visible.
 function KeyScreen:_refreshDiscord(manual)
 	if self._discordBusy or not self._dcCard or not self._discordGuildId then
 		return
@@ -2334,7 +2281,6 @@ function KeyScreen:_submitKey()
 				Description = tostring(reason or "key is invalid."),
 				Duration = 5,
 			}, self._theme):Show()
-			-- Field glows red so a failure reads even without notifications.
 			Tween.Play(self._fieldGlow, "Fast", { Transparency = 0.15 })
 			task.delay(0.5, function()
 				if self._fieldGlow then
@@ -2401,7 +2347,6 @@ function KeyScreen:_destroy()
 		Tween.StopSpin(self._dcRefreshIcon)
 		self._dcSpin = nil
 	end
-	-- Invalidate any in-flight Discord request so it cannot touch the destroyed card.
 	self._discordVersion = (self._discordVersion or 0) + 1
 	self._discordBusy = nil
 	if self._dragConn then
@@ -2422,7 +2367,6 @@ function KeyScreen:_destroy()
 	end
 	if self._gui then
 		local gui = self._gui
-		-- Clear refs first so the Destroying handler cannot re-resolve.
 		self._gui = nil
 		self._card = nil
 		self._closeButton = nil
@@ -2433,7 +2377,6 @@ function KeyScreen:_destroy()
 	end
 end
 
--- Swaps the live status row to the step that is running now.
 function KeyScreen:_setCurrentStep(index)
 	self._stepIndex = index
 	local step = self._steps[index]
@@ -2448,7 +2391,6 @@ function KeyScreen:_setCurrentStep(index)
 	self._statusGlyph.Image = Icons[step.Icon] or Icons["sparkles"]
 	self._statusTile.BackgroundColor3 = tileFill(accent, base)
 	self._statusGlyph.ImageColor3 = accentText(accent, isDark(base))
-	-- Soft swap so a new step reads without a hard cut.
 	self._statusTitle.TextTransparency = 0.7
 	self._statusSub.TextTransparency = 0.7
 	Tween.Play(self._statusTitle, "Fast", { TextTransparency = 0 })
@@ -2471,7 +2413,6 @@ function KeyScreen:_runSteps()
 
 	local doneWeight = 0
 	for index, step in ipairs(self._steps) do
-		-- The close button may dismiss mid-run, so stop touching the destroyed card.
 		if not self._card then
 			return
 		end
@@ -2483,7 +2424,6 @@ function KeyScreen:_runSteps()
 			setProgress(self, (doneWeight + math.clamp(fraction, 0, 1) * step.Weight) / totalWeight, label)
 		end)
 
-		-- Each step is held briefly so the bar reads as real work.
 		local elapsed = os.clock() - stepStart
 		if elapsed < 0.35 then
 			task.wait(0.35 - elapsed)
@@ -2504,7 +2444,6 @@ function KeyScreen:_runSteps()
 	end
 end
 
--- Resolves true when the window may build, false when the gate was aborted.
 function KeyScreen.Run(keyConfig, opts)
 	opts = opts or {}
 	keyConfig = keyConfig or {}
@@ -2639,8 +2578,6 @@ function KeyScreen.Run(keyConfig, opts)
 		if self._closeIcon then
 			self._closeIcon.ImageColor3 = theme.PopupTextColor or Color3.fromRGB(255, 255, 255)
 		end
-		-- Header cluster: the chip follows the theme; the close button is the
-		-- fixed white circle shared by every popup.
 		if self._execChip then
 			self._execChip.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
 		end
@@ -2648,21 +2585,17 @@ function KeyScreen.Run(keyConfig, opts)
 			headerStroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
 		end
 		self._card.BackgroundColor3 = theme.WindowColor or Color3.fromRGB(15, 15, 16)
-		-- Card opacity is pinned at build; only the colour follows the theme.
 		self._card.BackgroundTransparency = 0
 		self._stroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
 		self._barGradient.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, theme.AccentColor or Color3.fromRGB(14, 45, 178)),
 			ColorSequenceKeypoint.new(1, theme.PrimaryColor or Color3.fromRGB(13, 44, 177)),
 		})
-		-- Washes and tile fills are derived, so they restamp here.
 		for _, gradient in ipairs(self._cardGradients or {}) do
 			stampCardGradient(gradient, theme)
 		end
-		-- Key phase colours are derived too; this also rebuilds saved-key chips.
 		restampKeyPhase(self, theme)
 		self._aurora:SetTheme(theme)
-		-- Loading phase: status row, step tiles, rail and chip all derive.
 		if self._statusTitle then
 			self._statusTitle.TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1)
 			self._statusSub.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
@@ -2705,7 +2638,6 @@ function KeyScreen.Run(keyConfig, opts)
 	end
 	self._gui.Destroying:Connect(function()
 		if self._card then
-			-- The gui was destroyed, so the gate is aborted.
 			self._resolve(false)
 		end
 	end)
@@ -2726,14 +2658,12 @@ function KeyScreen.Run(keyConfig, opts)
 
 	self:_runSteps()
 
-	-- A saved key already verified, so skip the key UI.
 	if self._savedValid == true then
 		self:_finish("All set")
 		return signal.Event:Wait()
 	end
 
 	if not self._validator:HasAny() then
-		-- Nothing to validate against, so loading only.
 		self:_finish("All set")
 		return signal.Event:Wait()
 	end

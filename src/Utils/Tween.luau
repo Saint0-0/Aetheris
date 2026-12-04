@@ -3,7 +3,6 @@
 
 	Central tween registry and spin manager. Play replaces conflicting tweens per
 	instance and property, and spins are infinite sweeps gated by visibility.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -36,16 +35,13 @@ TweenUtil.Presets = {
 	MinimizeSnappy = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	WindowToggle = TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	WindowToggleSnappy = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	-- Shell fade for window open, close and minimize.
 	WindowFade = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	-- Modal shell rise and fall.
 	Enter = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
 	Exit = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 }
 
 local activeTweens = setmetatable({}, { __mode = "k" })
 
--- Declared here so Cancel/CancelAll can clear spin handles; defined further down.
 local spinHandles
 
 local function propertyKey(properties)
@@ -61,8 +57,6 @@ local function propertyKey(properties)
 	return table.concat(keys, ",")
 end
 
--- Returns a handle; replace cancels a conflicting tween on the same properties.
--- An optional tag lets callers cancel one class of tween later (theme fades).
 function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace, tag)
 	if replace == nil then
 		replace = true
@@ -79,8 +73,8 @@ function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace, ta
 
 	local existing = activeTweens[instance][key]
 	if existing and replace then
+		-- Cancel fires the old tween's Completed synchronously, so re-read the bucket.
 		existing.Tween:Cancel()
-		-- Cancel fires the old tween's Completed synchronously, possibly nil-ing the bucket.
 		activeTweens[instance] = activeTweens[instance] or {}
 	end
 
@@ -134,7 +128,6 @@ function TweenUtil.Cancel(handle)
 			activeTweens[handle.Instance] = nil
 		end
 	end
-	-- A cancelled spin cannot be resumed, so drop the handle.
 	local spin = spinHandles[handle.Instance]
 	if spin and spin.handle == handle then
 		spin.handle = nil
@@ -156,7 +149,6 @@ function TweenUtil.CancelAll(instance)
 	activeTweens[instance] = nil
 end
 
--- Cancels one property's tween without touching the others.
 function TweenUtil.CancelProperty(instance, propertyName)
 	local bucket = activeTweens[instance]
 	if not bucket then
@@ -199,7 +191,6 @@ function TweenUtil.CancelAllUnder(root)
 	end
 end
 
--- Cancels only handles with this tag, leaving hover, drag and page tweens alone.
 function TweenUtil.CancelTaggedUnder(root, tag)
 	if not root then
 		return
@@ -264,13 +255,10 @@ function TweenUtil.ResumeGroup(handles)
 	end
 end
 
--- Weak: instance -> spin data.
 spinHandles = setmetatable({}, { __mode = "k" })
 
--- Global toggle; disabled spins still register so enabling can restart them.
 TweenUtil.SpinsEnabled = true
 
--- Reset the property to 0 first so each launch is a full sweep.
 local function launchSpinSegment(instance, data)
 	for prop in pairs(data.properties) do
 		pcall(function()
@@ -287,7 +275,6 @@ end
 function TweenUtil.StartSpin(instance, propertyTable, presetName)
 	TweenUtil.StopSpin(instance)
 
-	-- Always register so a later enable can start it, even if spins are off now.
 	local data = {
 		handle = nil,
 		properties = propertyTable,
@@ -319,7 +306,6 @@ function TweenUtil.StopSpin(instance)
 	end
 end
 
--- Drop every registered spin under a root before a generic teardown sweep.
 function TweenUtil.StopSpinsUnder(root)
 	if not root then
 		return
@@ -335,7 +321,6 @@ function TweenUtil.StopSpinsUnder(root)
 	end
 end
 
--- Pause without losing the current angle; StopSpin forgets instead.
 function TweenUtil.PauseSpin(instance)
 	local data = spinHandles[instance]
 	if not data then
@@ -356,7 +341,6 @@ function TweenUtil.ResumeSpin(instance)
 	if not TweenUtil.SpinsEnabled then
 		return true
 	end
-	-- A blanket CancelAll can leave a stale handle; rebuild in that case.
 	if data.handle and data.handle.Tween and data.handle.Tween.PlaybackState ~= Enum.PlaybackState.Cancelled then
 		TweenUtil.Resume(data.handle)
 	else
@@ -428,7 +412,6 @@ function TweenUtil.GateSpinOnVisibility(instance)
 	sync()
 end
 
--- Declare whether a spin wants to run, independent of visibility and the global toggle.
 function TweenUtil.SetSpinWanted(instance, wanted)
 	local data = spinHandles[instance]
 	if not data then
@@ -464,9 +447,7 @@ function TweenUtil.UngateSpin(instance)
 	spinGates[instance] = nil
 end
 
--- Restart every registered spin, e.g. after a theme switch's CancelAll.
 function TweenUtil.RestartSpins()
-	-- Snapshot first; StartSpin rewrites the table being iterated.
 	local snapshot = {}
 	for instance, data in pairs(spinHandles) do
 		table.insert(snapshot, { instance = instance, data = data })
@@ -476,7 +457,6 @@ function TweenUtil.RestartSpins()
 		local data = entry.data
 		if instance and instance.Parent and data.properties then
 			if data.paused then
-				-- A paused spin stays paused; drop the stale handle so ResumeSpin rebuilds it.
 				data.handle = nil
 			else
 				TweenUtil.StartSpin(instance, data.properties, data.preset)

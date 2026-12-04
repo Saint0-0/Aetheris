@@ -29,7 +29,6 @@ function UISettings.Build(window, tab)
 	page.Position = UDim2.fromScale(0, 0)
 	page.LayoutOrder = 1
 
-	-- No page heading; the tab bar already names the page.
 	tab:Scroller()
 
 	local interfaceSection = tab:Section({ Name = "Interface" })
@@ -49,7 +48,6 @@ function UISettings.Build(window, tab)
 		end,
 	})
 
-	-- The first entry is the built-in font, stored as nil.
 	local fontChoices = Constants.FontChoices
 	local fontItems = {}
 	local storedFont = SettingsStore.Get("Font") or fontChoices[1].Value
@@ -77,7 +75,6 @@ function UISettings.Build(window, tab)
 		end,
 	})
 
-	-- Locale applies live; refresh re-resolves every stamped string in place.
 	local localeItems = {
 		{ name = "English", value = "en" },
 		{ name = "Español", value = "es" },
@@ -99,7 +96,6 @@ function UISettings.Build(window, tab)
 			local value = (pick and pick.value) or "en"
 			Locale.setActive(value)
 			SettingsStore.Set("Locale", value)
-			-- Stamped strings carry their source, so the swap lands on this frame.
 			Locale.refresh()
 			window:Toast({
 				Title = Locale.resolve("Locale"),
@@ -108,7 +104,6 @@ function UISettings.Build(window, tab)
 		end,
 	})
 
-	-- Routes through Window:SetMaskEnabled so store, toggle and names stay in sync.
 	local maskToggle = interfaceSection:Toggle({
 		Name = "Auto Mask User/Display Name",
 		Default = SettingsStore.Get("MaskDisplayName"),
@@ -124,7 +119,6 @@ function UISettings.Build(window, tab)
 
 	local compactSection = tab:Section({ Name = "Compact Mode" })
 	local currentCompact = SettingsStore.Get("CompactMode") or "auto"
-	-- Guard a stale stored value so one option is always selected.
 	if currentCompact ~= "auto" and currentCompact ~= "always" and currentCompact ~= "never" then
 		currentCompact = "auto"
 	end
@@ -160,7 +154,6 @@ function UISettings.Build(window, tab)
 		Default = SettingsStore.Get("PageAnimations") ~= false,
 		Callback = function(state)
 			SettingsStore.Set("PageAnimations", state)
-			-- No transition fires here, so re-apply the gates now.
 			PageAwareness.ReapplyGates()
 		end,
 	})
@@ -179,7 +172,6 @@ function UISettings.Build(window, tab)
 				window.ToggleMinimize()
 			end
 		end,
-		-- Persist the rebind and update the live window key.
 		OnRebind = function(key)
 			if key and key ~= "" then
 				window._minimizeKey = key
@@ -199,7 +191,6 @@ function UISettings.Build(window, tab)
 			end
 		end,
 	})
-	-- 0 is a solid accent, 100 is gone.
 	visualsSection:Slider({
 		Name = "Aurora Transparency",
 		Min = 10,
@@ -214,7 +205,6 @@ function UISettings.Build(window, tab)
 			end
 		end,
 	})
-	-- One gate for every scroll edge fade.
 	visualsSection:Toggle({
 		Name = "Scroll Edge Fade",
 		Default = SettingsStore.Get("EdgeFadeEnabled") == true,
@@ -223,7 +213,6 @@ function UISettings.Build(window, tab)
 			ScrollFade.SetEnabled(state)
 		end,
 	})
-	-- Plain hint so the radios below read as one group.
 	visualsSection:Label({
 		Text = "Where the theme wallpaper shows: Window paints the shell behind the sidebar, Content paints behind the pages. Off hides it entirely.",
 		ShowContainer = false,
@@ -231,7 +220,6 @@ function UISettings.Build(window, tab)
 		TextSize = 12,
 		Padding = { Top = 0, Bottom = 2, Left = 0, Right = 0 },
 	})
-	-- Wallpaper source; both stored keys are written so two layers never show.
 	local wallpaperDefault = if SettingsStore.Get("ContentWallpaperEnabled") == true
 		then "content"
 		elseif SettingsStore.Get("WindowWallpaperEnabled") == true then "window"
@@ -259,7 +247,6 @@ function UISettings.Build(window, tab)
 			end,
 		})
 	end
-	-- 0 is solid art, 100 is gone.
 	visualsSection:Slider({
 		Name = "Wallpaper Transparency",
 		Min = 0,
@@ -309,8 +296,6 @@ function UISettings.Build(window, tab)
 			end
 		end,
 	})
-
-	-- Every control themes itself through the registry.
 end
 
 return UISettings

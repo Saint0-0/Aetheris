@@ -1,7 +1,8 @@
 --[[
 	Aetheris/Core/Settings/ThemeCreator.luau
 
-	Full-featured theme creator page: custom palettes, local wallpaper selection, live preview modal, and JSON saving.
+	Theme creator page for custom palettes, local wallpapers, live preview and
+	JSON saving.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -18,9 +19,6 @@ local UUID = require("../../Utils/UUID")
 
 local ThemeCreator = {}
 
--- Grouped colour keys exposed by the creator. PrimaryTextColor is loaded and
--- saved with the rest, but the Primary Text picker writes it alongside
--- TitleTextColor, so it has no picker of its own.
 local COLOR_GROUPS = {
 	{
 		Name = "Brand",
@@ -68,8 +66,6 @@ for _, group in ipairs(COLOR_GROUPS) do
 	end
 end
 
--- Carried with the draft so the live preview and saved themes keep the base
--- preset's depth instead of falling back to opaque surfaces.
 local THEME_STYLE_KEYS = {
 	"WindowTransparency",
 	"SidebarTransparency",
@@ -102,11 +98,8 @@ function ThemeCreator.Build(window, tab)
 
 	CustomThemeManager.LoadAll()
 
-	-- Parent to the window frame so the popup centres on the whole window,
-	-- not on the content pane the PopUps layer mirrors.
 	local previewPopUp = ThemePreviewPopUp.new(window.MainFrame or window.PopUpsFolder or window.Base, window)
 
-	-- Working theme state: start from the live theme, fall back to Base.
 	local baseTheme = ThemeManager.GetCurrent()
 	local draft = {
 		Name = "My Theme",
@@ -127,7 +120,6 @@ function ThemeCreator.Build(window, tab)
 		end
 	end
 
-	-- Forward declarations
 	local nameInput
 	local descInput
 	local wpInput
@@ -152,8 +144,6 @@ function ThemeCreator.Build(window, tab)
 			end
 		end
 		if wpDropdown then
-			-- Deselects when the value is a custom name/asset, leaving the
-			-- text input as the single manual path.
 			wpDropdown:SetValue(draft.Wallpaper, true)
 		end
 		if presetDropdown then
@@ -162,7 +152,6 @@ function ThemeCreator.Build(window, tab)
 		liveUpdatePreview()
 	end
 
-	-- Section 1: Details & Presets
 	local profileSection = tab:Section({ Name = "Theme Details" })
 	nameInput = profileSection:TextInput({
 		Name = "Theme Name",
@@ -232,11 +221,8 @@ function ThemeCreator.Build(window, tab)
 					draft[key] = value
 				end
 			end
-			-- Accent and Primary fall back to each other on older presets.
 			draft.AccentColor = draft.AccentColor or draft.PrimaryColor
 			draft.PrimaryColor = draft.PrimaryColor or draft.AccentColor
-			-- A preset name resolves to that theme's built-in wallpaper id, so
-			-- the creator still previews art without a local file.
 			draft.Wallpaper = chosen
 			updateControlsFromDraft()
 			window:Toast({
@@ -247,7 +233,6 @@ function ThemeCreator.Build(window, tab)
 		end,
 	})
 
-	-- Section 2: Wallpaper
 	local wpSection = tab:Section({ Name = "Wallpaper" })
 
 	local function getWallpaperItems()
@@ -272,7 +257,6 @@ function ThemeCreator.Build(window, tab)
 			local pick = selected and selected[1]
 			local val = pick and pick.value
 			if val == "__none__" then
-				-- Placeholder is not a wallpaper; restore the typed value.
 				wpDropdown:SetValue(draft.Wallpaper, true)
 				return
 			end
@@ -294,7 +278,6 @@ function ThemeCreator.Build(window, tab)
 		Callback = function(val)
 			draft.Wallpaper = val
 			if wpDropdown then
-				-- Keep the dropdown in sync when the typed name matches a file.
 				wpDropdown:SetValue(val, true)
 			end
 			liveUpdatePreview()
@@ -321,7 +304,6 @@ function ThemeCreator.Build(window, tab)
 		end,
 	})
 
-	-- Section 3: Colors
 	local colorSection = tab:Section({ Name = "Colors & Styling" })
 
 	local function addColorPicker(key, labelText)
@@ -331,8 +313,7 @@ function ThemeCreator.Build(window, tab)
 			NoSave = true,
 			Callback = function(c)
 				draft[key] = c
-				-- Title and primary text travel together, as components read
-				-- PrimaryTextColor while the preview reads TitleTextColor.
+				-- Some components read PrimaryTextColor, so keep both title colors in sync.
 				if key == "TitleTextColor" then
 					draft.PrimaryTextColor = c
 				end
@@ -358,7 +339,6 @@ function ThemeCreator.Build(window, tab)
 		end
 	end
 
-	-- Section 4: Actions
 	local actionsSection = tab:Section({ Name = "Actions" })
 
 	actionsSection:Button({
@@ -369,7 +349,6 @@ function ThemeCreator.Build(window, tab)
 				previewPopUp:Close()
 			else
 				previewPopUp:Open(draft)
-				-- Same open cue the dropdown and colour picker popups play.
 				Sound.Play("Notification")
 			end
 		end,
@@ -439,7 +418,6 @@ function ThemeCreator.Build(window, tab)
 		end,
 	})
 
-	-- Section 5: Custom Themes Library
 	local librarySection = tab:Section({ Name = "Custom Themes Library" })
 
 	local function getSavedThemeItems()
@@ -535,7 +513,6 @@ function ThemeCreator.Build(window, tab)
 		end,
 	})
 
-	-- Refresh library dropdown whenever themes change
 	local unsubscribeThemes = CustomThemeManager.OnThemesChanged(function()
 		if savedDropdown and savedDropdown.SetValues then
 			savedDropdown:SetValues(getSavedThemeItems(), true)

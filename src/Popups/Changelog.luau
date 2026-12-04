@@ -21,13 +21,11 @@ local UserInputService = game:GetService("UserInputService")
 local Changelog = {}
 Changelog.__index = Changelog
 
--- Cascade settle and hover lift; the shell uses the shared "Fast" fade.
 local SETTLE = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local LIFT = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
--- Per-card cascade step and cap, plus a lead so the shell lands first.
 local CASCADE_STEP = 0.035
 local CASCADE_CAP = 0.3
 local CASCADE_LEAD = 0.12
@@ -37,7 +35,6 @@ local CORNER_CARD = 10
 local TILE = 30
 local LIFT_BOOST = 0.16
 local SHADOW_OPEN = 0.45
--- How far the aurora corner pulls toward the entry tint.
 local AURORA_TINT = 0.14
 
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
@@ -74,7 +71,6 @@ local function resolveTint(name, index)
 	return TINTS[((index - 1) % #TINTS) + 1].Color
 end
 
--- Accent as text: hue kept, saturation capped, value forced on dark grounds.
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
@@ -83,7 +79,6 @@ local function accentText(color, onDark)
 	return color:Lerp(Color3.new(0, 0, 0), 0.3)
 end
 
--- Tile fills derive from the card colour so they follow the theme.
 local function tileFill(tint, base)
 	if isDark(base) then
 		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
@@ -91,7 +86,6 @@ local function tileFill(tint, base)
 	return base:Lerp(tint, 0.3)
 end
 
--- UIGradient.Color multiplies, so these ramps are multipliers, not colours.
 local function stampShellGradient(gradient, theme)
 	local base = (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
 	local top = if isDark(base) then 0.9 else 0.96
@@ -102,7 +96,6 @@ local function stampShellGradient(gradient, theme)
 	})
 end
 
--- One gradient carries the falloff and the tinted aurora corner at 35 degrees.
 local function stampCardGradient(gradient, theme, tint)
 	local base = (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
 	local bottom = if isDark(base) then 0.72 else 0.9
@@ -151,7 +144,6 @@ function Changelog.new(parent, Settings)
 	popup.BackgroundColor3 = (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
 	popup.BackgroundTransparency = self._popupTransparency
 	popup.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- Height scales with the layer so the shell fits; the constraint clamps it.
 	popup.Size = UDim2.fromScale(0.6, 0.82)
 	popup.Position = UDim2.fromScale(0.5, 0.5)
 	popup.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -160,7 +152,6 @@ function Changelog.new(parent, Settings)
 	popup.ZIndex = 12
 	popup.Parent = parent
 
-	-- No stroke: the popup layer's z-order keeps it above the compact tab row.
 	local shellGradient = Instance.new("UIGradient")
 	stampShellGradient(shellGradient, theme)
 	shellGradient.Parent = popup
@@ -178,7 +169,7 @@ function Changelog.new(parent, Settings)
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.MinSize = Vector2.new(340, 210)
-	sizeConstraint.MaxSize = Vector2.new(560, 500) -- Taller shell.
+	sizeConstraint.MaxSize = Vector2.new(560, 500)
 	sizeConstraint.Parent = popup
 
 	local headTile = Instance.new("Frame")
@@ -202,7 +193,6 @@ function Changelog.new(parent, Settings)
 	headGlyph.ZIndex = 14
 	headGlyph.Parent = headTile
 	self._tiles[#self._tiles + 1] = { tile = headTile, glyph = headGlyph, baseSlot = "PopupBackgroundColor" }
-	-- Stamped at build so tint tiles show before the first theme switch.
 	restampTile(self._tiles[#self._tiles], theme)
 
 	local header = Instance.new("TextLabel")
@@ -288,7 +278,6 @@ function Changelog.new(parent, Settings)
 	scroll.ZIndex = 13
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.fromOffset(0, 0)
-	-- Scroll-fade edges carry the affordance, so the bar stays invisible.
 	scroll.ScrollBarThickness = 1
 	scroll.ScrollBarImageTransparency = 1
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -313,7 +302,6 @@ function Changelog.new(parent, Settings)
 				iconId = Icons[entry.Icon]
 			end
 
-			-- Plain wrapper owns Y autosize; the CanvasGroup fades without clipping.
 			local card = Instance.new("Frame")
 			card.Name = UUID.Generate("ChangeCard")
 			card.BorderSizePixel = 0
@@ -413,7 +401,6 @@ function Changelog.new(parent, Settings)
 			descLabel.Text = description
 			descLabel.Parent = visual
 
-			-- Hover: lift the fill, slide the aurora, brighten the text.
 			visual.MouseEnter:Connect(function()
 				Tween.Play(visual, LIFT, { BackgroundColor3 = self._cardBase:Lerp(Color3.new(1, 1, 1), LIFT_BOOST) })
 				Tween.Play(cardGradient, LIFT, { Offset = Vector2.new(0.08, 0.08) })
@@ -453,7 +440,6 @@ function Changelog.new(parent, Settings)
 	self.Scroll = scroll
 	self.CloseBtn = closeBtn
 
-	-- Gradients, tiles and accent text are derived, so they restamp here.
 	ThemeManager.BindColor(popup, "BackgroundColor3", "PopupBackgroundColor")
 	ThemeManager.BindColor(shadow, "Color", "PopupShadowColor")
 	ThemeManager.BindColor(header, "TextColor3", "PopupTextColor")
@@ -484,7 +470,7 @@ function Changelog.new(parent, Settings)
 	return self
 end
 
--- The token drops callbacks from a superseded open; no UIScale on auto-sized cards.
+-- A token drops callbacks from a superseded open.
 function Changelog:_cascade()
 	local token = self._revealToken + 1
 	self._revealToken = token
@@ -502,7 +488,6 @@ function Changelog:_cascade()
 	end
 end
 
--- Armed in Open, dropped in Close and Destroy.
 function Changelog:_connectOutsideClick()
 	if self._outsideConn then
 		return
@@ -519,7 +504,6 @@ function Changelog:_connectOutsideClick()
 			return
 		end
 		local p = input.Position
-		-- Descendants count as inside so overhanging content is not misread.
 		local pos = self.Popup.AbsolutePosition
 		local size = self.Popup.AbsoluteSize
 		local inside = p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
@@ -563,20 +547,18 @@ function Changelog:Open()
 	Tween.Play(self.Shadow, "Fast", { Transparency = SHADOW_OPEN })
 end
 
--- reason is "replaced" when another popup takes over, otherwise a user close.
+-- Close reason is "replaced" when another popup takes over, otherwise a user close.
 function Changelog:Close(reason)
 	if not self.IsOpen then
 		return
 	end
 	self.IsOpen = false
-	-- Disarmed before the fade so a click during it cannot re-trigger.
 	self:_disconnectOutsideClick()
 	if self.OnClose then
 		self.OnClose(reason or "user")
 	end
 	Tween.Play(self.Popup, "Fast", { GroupTransparency = 1 })
 	Tween.Play(self.Shadow, "Fast", { Transparency = 1 })
-	-- Hidden after the fade; the instance is kept for reuse.
 	if self._hideTimer then
 		task.cancel(self._hideTimer)
 	end
@@ -588,7 +570,6 @@ function Changelog:Close(reason)
 	end)
 end
 
--- Cross-popup dismissal; identical to clicking outside, but flagged.
 function Changelog:Dismiss()
 	self:Close("replaced")
 end

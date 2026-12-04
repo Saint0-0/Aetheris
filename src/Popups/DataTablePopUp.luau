@@ -1,11 +1,10 @@
 --[[
 	Aetheris/Popups/DataTablePopUp.luau
 
-	Modal data table used by Components/DataTable. The inline component is a
-	compact field card; this popup carries the searchable, sortable rows and
-	the optional per-row actions. Rows are virtualised into a small view pool,
-	so a large table only ever builds the rows around the viewport.
-
+	Modal data table used by Components/DataTable, carrying the searchable,
+	sortable rows and optional per-row actions the compact field card omits.
+	Rows are virtualised into a small view pool so only the rows around the
+	viewport are built.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -27,12 +26,10 @@ local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 local FALLBACK_ROW = Color3.fromRGB(46, 46, 46)
 local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
 
--- Close button hover, matching the changelog's icon timing.
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
 
--- Authored at this geometry, then scaled to fit the window by computeFit.
 local POPUP_WIDTH = 520
 local POPUP_HEIGHT = 432
 local SIDE_PAD = 16
@@ -40,7 +37,6 @@ local BASE_SCALE = 1.15
 local SEARCH_WIDTH = 176
 local CLOSE_SIZE = 28
 local CLOSE_GAP = 8
--- The search field sits left of the close button in the header.
 local SEARCH_INSET = SIDE_PAD + CLOSE_SIZE + CLOSE_GAP
 local HEADER_INSET = SEARCH_INSET + SEARCH_WIDTH + 8
 local HEADER_TOP = 62
@@ -63,7 +59,6 @@ local OVERSCAN = 3
 local SEARCH_DEBOUNCE = 0.12
 local QUERY_CACHE_LIMIT = 8
 
--- Right-aligned action strip: N buttons, their gaps and the row padding.
 local function actionInset(count, actionWidth)
 	if count <= 0 then
 		return 16
@@ -71,7 +66,6 @@ local function actionInset(count, actionWidth)
 	return 14 + count * actionWidth + (count - 1) * ACTION_GAP
 end
 
--- Warn once per table when actions are dropped, never silently truncate.
 local warnedActionTables = {}
 
 local function warnDroppedActions(name, total, max)
@@ -91,7 +85,6 @@ local function warnDroppedActions(name, total, max)
 	)
 end
 
--- Actions is the multi-button form; Action stays as a one-item shorthand.
 local function compileActions(content, maxActions, name)
 	maxActions = math.clamp(tonumber(maxActions) or DEFAULT_MAX_ACTIONS, 1, HARD_MAX_ACTIONS)
 	local list = {}
@@ -123,7 +116,6 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
--- UIGradient.Color multiplies, so the ramp is a grey multiplier pair.
 local function stampShellGradient(gradient, t)
 	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
 	local top = if isDark(base) then 0.9 else 0.96
@@ -226,7 +218,6 @@ local function resolveColor(column, value, row, fallback)
 	return fallback
 end
 
--- Builds the search text and caches display strings and resolved colours for rebinds.
 local function rowSearchText(columns, row, display, colors, colorFallback)
 	local parts = {}
 	for index, column in ipairs(columns) do
@@ -267,7 +258,6 @@ local function actionsSignature(actions)
 	return table.concat(parts, ";")
 end
 
--- Absolute column geometry inside the horizontally scrollable content.
 local function computeLayouts(columns, viewportWidth, actionCount, actionWidth, minColumnWidth)
 	local inset = actionInset(actionCount, actionWidth)
 	local available = math.max(viewportWidth - inset, 0)
@@ -317,16 +307,12 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._rows = {}
 	self._rowById = {}
 	self._visibleRows = {}
-	-- Lowercased display text per row, rebuilt only when content changes.
 	self._searchIndex = {}
-	-- Cached cell text and colours, reused when a pooled row rebinds.
 	self._displayIndex = {}
 	self._colorIndex = {}
 	self._searchIndexDirty = true
-	-- Recent query results are memoized until the row set or its text changes.
 	self._queryCache = {}
 	self._queryCacheCount = 0
-	-- The id map is rebuilt only when the row set changes.
 	self._rowMapDirty = true
 	self._contentVersion = nil
 	self._subtitleText = nil
@@ -343,7 +329,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._showHeader = true
 	self._emptyText = "No rows yet"
 	self._layouts = computeLayouts({}, POPUP_WIDTH - SIDE_PAD * 2, 0, DEFAULT_ACTION_W, DEFAULT_MIN_COLUMN_W)
-	-- Views are keyed by viewport slot; _activeViews mirrors live rows by id.
 	self._activeViews = {}
 	self._viewsByIndex = {}
 	self._viewByFrame = {}
@@ -447,7 +432,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	ThemeManager.BindTransparency(subtitle, "TextTransparency", "SecondaryTextTransparency")
 	self._subtitle = subtitle
 
-	-- Search field, pinned to the right of the header.
 	local searchBox = Instance.new("Frame")
 	searchBox.Name = UUID.Static("SearchBox")
 	searchBox.BorderSizePixel = 0
@@ -491,7 +475,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	ThemeManager.BindColor(searchField, "PlaceholderColor3", "TertiaryColor")
 	self._searchField = searchField
 
-	-- Close button mirrors the changelog's: a soft white circle with no stroke.
 	local closeBtn = Instance.new("ImageButton")
 	closeBtn.Name = UUID.Static("Close")
 	closeBtn.BorderSizePixel = 0
@@ -529,7 +512,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		self:Close()
 	end)
 
-	-- Column header bar; a horizontal scroller synced to the body.
 	local columnBar = Instance.new("ScrollingFrame")
 	columnBar.Name = UUID.Static("ColumnBar")
 	columnBar.BorderSizePixel = 0
@@ -556,7 +538,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	body.CanvasSize = UDim2.fromOffset(POPUP_WIDTH - SIDE_PAD * 2, 0)
 	body.AutomaticCanvasSize = Enum.AutomaticSize.None
 	body.ScrollingDirection = Enum.ScrollingDirection.XY
-	-- Thin library scrollbar: hidden at rest, revealed while scrolling.
 	body.ScrollBarThickness = 1
 	body.ScrollBarImageTransparency = 1
 	body.ScrollBarImageColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(150, 150, 150)
@@ -567,9 +548,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._body = body
 	self._bodyHeight = bodyHeight
 
-	-- Rows live in a clipped sibling overlay, not inside the ScrollingFrame.
-	-- CanvasPosition updates are deferred, so direct children can show blank
-	-- gaps during a fast scroll; offsetting a static canvas avoids that.
+	-- Rows sit in a clipped sibling overlay because CanvasPosition updates are deferred.
 	local overlay = Instance.new("Frame")
 	overlay.Name = UUID.Static("BodyOverlay")
 	overlay.BorderSizePixel = 0
@@ -577,7 +556,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	overlay.Active = false
 	overlay.ClipsDescendants = true
 	overlay.Position = body.Position
-	-- Leave the thin scrollbar uncovered on the right edge.
 	overlay.Size = UDim2.new(
 		body.Size.X.Scale,
 		body.Size.X.Offset - body.ScrollBarThickness,
@@ -627,8 +605,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		self:_updateVisibleRows(false)
 	end)
 
-	-- Rows no longer have a full-width hit button, so the empty body keeps
-	-- wheel/touch scrolling and a short tap maps back to the row slot.
 	local tapStart = nil
 	body.InputBegan:Connect(function(input)
 		local inputType = input.UserInputType
@@ -684,7 +660,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	ThemeManager.BindTransparency(emptyLabel, "TextTransparency", "SecondaryTextTransparency")
 	self._emptyLabel = emptyLabel
 
-	-- Derived values follow theme switches without rebuilding the popup.
 	local function applyTheme(newTheme)
 		local t = ThemeManager.GetTheme(newTheme)
 		self._theme = t
@@ -752,15 +727,12 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._updateSubtitle = updateSubtitle
 
 	local function resetActionState(state)
-		-- Skip the reset when the button never left its resting state.
 		if not state.Dirty then
 			return
 		end
 		state.Dirty = false
 		state.Hovered = false
 		state.Epoch = (state.Epoch or 0) + 1
-		-- A recycled row may still have a click or hover tween in flight; cancel
-		-- both before snapping the resting shade or it re-sticks.
 		Tween.CancelAll(state.Scale)
 		Tween.CancelAll(state.Button)
 		if state.Scale.Scale ~= 1 then
@@ -810,7 +782,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		end)
 		button.MouseButton1Click:Connect(function()
 			state.Dirty = true
-			-- Click flash: in fast, back to the resting/hover shade.
 			Tween.Play(button, "Click", { BackgroundTransparency = 0.45 })
 			local epoch = state.Epoch
 			task.delay(0.12, function()
@@ -821,7 +792,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 					BackgroundTransparency = state.Hovered and 0.68 or state.Base,
 				})
 			end)
-			-- The live view owns the row id, so a rebind never needs an attribute write.
 			local view = self._viewByFrame[button.Parent]
 			local id = view and view.Id or nil
 			local row = id ~= nil and self._rowById[id] or nil
@@ -957,8 +927,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._clearChildren = clearChildren
 	self._filteredRows = filteredRows
 
-	-- Search updates are debounced; visibility flips on pooled row frames, so a
-	-- keystroke never destroys or rebuilds the table.
+	-- Search is debounced and flips pooled row visibility, so typing never rebuilds the table.
 	searchField:GetPropertyChangedSignal("Text"):Connect(function()
 		if self._suppressSearch then
 			return
@@ -976,8 +945,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	return self
 end
 
--- Paints one row from its live state instead of a captured resting value, so
--- hover/selection/theme changes can never leave a stale shade behind.
 function DataTablePopUp:_paintRow(view)
 	if not view or not view.Frame then
 		return
@@ -1071,7 +1038,6 @@ function DataTablePopUp:_bindView(view, row, index)
 		end
 	end
 	if previousId ~= row._id then
-		-- Only a new row resets its buttons; a moved view keeps its state.
 		for _, state in ipairs(view.ActionStates) do
 			self._resetActionState(state)
 		end
@@ -1111,7 +1077,6 @@ function DataTablePopUp:_updateVisibleRows(force)
 	local first = math.max(1, math.floor(y / step) + 1 - OVERSCAN)
 	local last = math.min(#rows, math.ceil((y + viewport) / step) + OVERSCAN)
 
-	-- Views belong to viewport slots, so filter swaps rewrite content in place.
 	local views = self._viewsByIndex
 	local reusable = {}
 	for index, view in pairs(views) do
@@ -1331,7 +1296,6 @@ function DataTablePopUp:_setQuery(text)
 	self:ApplySearchQuery(text)
 end
 
--- Programmatic query that also keeps the visible search box in sync.
 function DataTablePopUp:SetSearchQuery(text)
 	local query = text or ""
 	if self._searchTimer then
@@ -1356,7 +1320,6 @@ function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 			row[key] = value
 		end
 	end
-	-- Refresh this row's cached text and colours; a full rebuild is only needed on content changes.
 	if self._searchIndex[id] ~= nil then
 		local display = {}
 		local colors = {}
@@ -1367,7 +1330,6 @@ function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 	else
 		self._searchIndexDirty = true
 	end
-	-- The row's display text changed, so memoized matches may be stale.
 	table.clear(self._queryCache)
 	self._queryCacheCount = 0
 	if contentVersion ~= nil then
@@ -1378,7 +1340,6 @@ function DataTablePopUp:UpdateRow(id, patch, contentVersion)
 			local view = self._activeViews[id]
 			local previousIndex = view and view.Index or nil
 			self:_refreshRows(false)
-			-- A row can keep its filtered index, so repaint that live frame explicitly.
 			if view and self._activeViews[id] == view and view.Index == previousIndex then
 				self:_bindView(view, row, view.Index)
 			end
@@ -1471,7 +1432,6 @@ function DataTablePopUp:SetContent(content)
 	local me = self
 	local rows = content.Rows or {}
 	local columns = content.Columns or {}
-	-- A content version skips the search rebuild; otherwise fall back to row identity.
 	local version = content.ContentVersion
 	if version ~= nil then
 		if version ~= me._contentVersion then
@@ -1535,9 +1495,7 @@ function DataTablePopUp:SetContent(content)
 		me._structureDirty = true
 	end
 
-	-- The card grows with the row count up to the caller's MaxRows, then the
-	-- body scrolls. The window height caps it too, so a long table never
-	-- shrinks the whole popup to unreadable text.
+	-- The card grows to MaxRows, then the body scrolls; the window height caps it too.
 	local step = me._rowHeight + me._rowGap
 	local chrome = BODY_TOP + BODY_BOTTOM
 	local areaHeight = self._parent and self._parent.AbsoluteSize.Y or 0
@@ -1558,7 +1516,6 @@ function DataTablePopUp:SetContent(content)
 	end
 
 	if me.IsOpen then
-		-- A content refresh already force-binds and paints, so only refresh a no-op build.
 		if not me:_ensureBuilt() then
 			me:_refreshRows(true)
 		end
@@ -1626,7 +1583,6 @@ function DataTablePopUp:Open()
 		me._hideTimer = nil
 	end
 	me.IsOpen = true
-	-- Each open starts from an unfiltered list and the top-left corner.
 	if me._searchTimer then
 		task.cancel(me._searchTimer)
 		me._searchTimer = nil
@@ -1652,8 +1608,7 @@ function DataTablePopUp:Open()
 			1
 		) * BASE_SCALE
 	end
-	-- The scale is applied while the popup is still hidden. Animating it
-	-- re-rasterises the labels, which reads as text snapping to a new size.
+	-- Apply the scale while hidden; animating it re-rasterises labels and reads as text snapping.
 	me._scale.Scale = fit
 	me.Popup.Visible = true
 	me.Popup.GroupTransparency = 1

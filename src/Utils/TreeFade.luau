@@ -1,14 +1,10 @@
 --[[
 	Aetheris/Utils/TreeFade.luau
 
-	Fades a whole UI subtree without a CanvasGroup. CanvasGroups rasterise their
-	content into a texture capped at 1024px, so wide windows and tall pages came
-	out soft; this walks the tree and tweens each instance's own opacity
-	properties instead, leaving colours, layout and hit areas untouched.
-
-	State is captured when a root hides and restored when it shows, so a page
-	can sit invisible for a while without losing its per-component values.
-
+	Fades a whole UI subtree without a CanvasGroup, tweening each instance's own
+	opacity so wide windows and tall pages never hit the 1024px group texture.
+	State is captured when a root hides and restored when it shows, so a page can
+	sit invisible for a while without losing its per-component values.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -20,23 +16,14 @@ local Interaction = require("./Interaction")
 
 local TreeFade = {}
 
--- Roots owned by another fade (page layers inside the window shell). A parent
--- fade can skip them so the two states never fight.
 local roots = setmetatable({}, { __mode = "k" })
 
--- root -> { entries = flat instance/property/base triples }
 local states = setmetatable({}, { __mode = "k" })
 
--- Every Set on a root bumps its generation; callbacks from superseded fades
--- (a fast tab double-click, a theme switch) then decline to run.
 local generations = setmetatable({}, { __mode = "k" })
 
--- The tree shape only changes when descendants are added or removed, so a
--- page switch reuses the instance/property list and just reads live values.
 local shapes = setmetatable({}, { __mode = "k" })
 
--- Weak keys do not break a value -> key cycle: a captured state references the
--- root it belongs to, so a closed window would stay alive. Drop it explicitly.
 local watched = setmetatable({}, { __mode = "k" })
 
 local function watchRoot(root)
@@ -56,9 +43,6 @@ end
 local HIDDEN_ATTRIBUTE = UUID.Static("FadeHidden")
 local VEIL_ATTRIBUTE = UUID.Static("IsFadeVeil")
 
--- Bound properties mirror their resting theme value in a ThemeLive_ attribute.
--- A fade captures the value before hiding, so a theme switch while the root is
--- hidden would leave a stale base; showing must restore the live theme value.
 local liveAttrCache = {}
 local function liveAttr(prop)
 	local attr = liveAttrCache[prop]
@@ -69,11 +53,6 @@ local function liveAttr(prop)
 	return attr
 end
 
--- Fade modes per entry.
--- VALUE: a numeric opacity property that fades to 1 when hidden.
--- VIDEO: a tagged UIGradient whose NumberSequence carries video opacity.
--- VEIL: an opt-in cover whose transparency fades to 0 (opaque) when hidden,
--- for media in group-less trees that opted into <IsFadeVeil>.
 local MODE_VALUE = 0
 local MODE_VIDEO = 1
 local MODE_VEIL = 2
@@ -89,8 +68,6 @@ function TreeFade.IsRoot(root)
 	return roots[root] == true
 end
 
--- Flat 4-tuples (instance, property, base, mode) keep a full-window capture
--- cheap: one array instead of thousands of small entry tables per switch.
 local function captureProperty(entries, inst, prop, mode, base, shapeOnly)
 	if shapeOnly then
 		local index = #entries
@@ -114,14 +91,10 @@ local function captureProperty(entries, inst, prop, mode, base, shapeOnly)
 end
 
 local function captureInstance(entries, inst, shapeOnly)
-	-- Opt-in cover for group-less viewports: invert it, opaque when hidden and
-	-- invisible when shown. A bare ViewportFrame fades its own ImageTransparency.
 	if inst:IsA("GuiObject") and inst:GetAttribute(VEIL_ATTRIBUTE) == true then
 		captureProperty(entries, inst, "BackgroundTransparency", MODE_VEIL, nil, shapeOnly)
 		return
 	end
-	-- VideoFrame.Transparency does not affect rendered video; its tagged
-	-- UIGradient is the group-less fade.
 	if inst:IsA("UIGradient") and inst:GetAttribute(VideoFade.ATTRIBUTE) == true then
 		captureProperty(
 			entries,
@@ -133,13 +106,10 @@ local function captureInstance(entries, inst, shapeOnly)
 		)
 		return
 	end
-	-- UIStroke and UIShadow sit outside the CanvasGroup composite, so capture
-	-- them directly or they stay visible while the group fades out.
 	if inst:IsA("UIStroke") or inst:IsA("UIShadow") then
 		captureProperty(entries, inst, "Transparency", MODE_VALUE, nil, shapeOnly)
 		return
 	end
-	-- CanvasGroups composite their children, so fading the group is enough.
 	if inst:IsA("CanvasGroup") then
 		captureProperty(entries, inst, "GroupTransparency", MODE_VALUE, nil, shapeOnly)
 		return
@@ -148,8 +118,6 @@ local function captureInstance(entries, inst, shapeOnly)
 		captureProperty(entries, inst, "BackgroundTransparency", MODE_VALUE, nil, shapeOnly)
 	end
 	if inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox") then
-		-- TextTransparency covers placeholder text too, so an empty input or an
-		-- unbound keybind fades with its TextBox.
 		captureProperty(entries, inst, "TextTransparency", MODE_VALUE, nil, shapeOnly)
 		captureProperty(entries, inst, "TextStrokeTransparency", MODE_VALUE, nil, shapeOnly)
 	end
@@ -174,9 +142,6 @@ local function shapeFor(root, skipRoots)
 	local stack = { root }
 	while #stack > 0 do
 		local current = table.remove(stack)
-		-- A CanvasGroup composites its children, so fading the group is enough.
-		-- UIStroke and UIShadow sit outside that composite, so direct ones are
-		-- captured separately or they stay visible while the group fades out.
 		if current:IsA("CanvasGroup") then
 			for _, child in ipairs(current:GetChildren()) do
 				if child:IsA("UIStroke") or child:IsA("UIShadow") then
@@ -211,8 +176,6 @@ local function shapeFor(root, skipRoots)
 end
 
 local function capture(root, skipRoots)
-	-- Settle hover/press visuals first: this snapshot becomes the resting look
-	-- restored on show, so a mid-flash opacity or held scale must not survive.
 	Interaction.ResetUnder(root)
 	local shape = shapeFor(root, skipRoots)
 	local entries = {}
@@ -259,9 +222,8 @@ local function apply(state, hidden, instant, preset)
 				target = mode == MODE_VEIL and 0 or 1
 			else
 				target = base
-				-- A themed property may have changed while this root was hidden;
-				-- show the current theme value, not the value captured at hide.
 				if mode == MODE_VALUE then
+					-- A theme change while hidden updates ThemeLive_, so show reads the current value.
 					local live = inst:GetAttribute(liveAttr(prop))
 					if type(live) == "number" then
 						target = live
@@ -270,8 +232,6 @@ local function apply(state, hidden, instant, preset)
 			end
 			Tween.CancelProperty(inst, prop)
 			if mode == MODE_VIDEO then
-				-- A NumberSequence cannot be tweened, so the gradient is lerped
-				-- per frame by VideoFade instead.
 				VideoFade.cancel(inst)
 				if instant or math.abs(VideoFade.get(inst) - target) < 0.001 then
 					inst.Transparency = NumberSequence.new(target)
@@ -310,25 +270,17 @@ local function after(handles, onComplete, duration)
 		fire()
 		return
 	end
-	-- Every handle shares the fade duration, so watching the last one avoids a
-	-- connection per property on large pages; the delay still covers cancels.
 	local last = handles[#handles]
 	last.Tween.Completed:Connect(function(playback)
 		if playback == Enum.PlaybackState.Completed then
 			fire()
 		end
 	end)
-	-- A cancelled tween never reports Completed, so a fallback keeps a
-	-- superseded fade from stranding the caller. Generation guards discard it
-	-- when a newer fade on the same root has taken over.
 	task.delay(duration + 0.12, fire)
 end
 
 TreeFade.PRESET = "Fast"
 
--- A hide during an in-flight show would read half-faded values and overwrite
--- the real base, so reuse the state captured before that show. The state only
--- exists while a root is hidden or mid-show; a completed show clears it.
 local function stateForHide(root, skipRoots)
 	local existing = states[root]
 	if existing then
@@ -339,8 +291,6 @@ local function stateForHide(root, skipRoots)
 	return state
 end
 
--- hidden=true captures the current look and fades out; hidden=false restores
--- the look captured on the last hide.
 function TreeFade.Set(root, hidden, instant, preset, onComplete, skipRoots)
 	if not root then
 		if onComplete then
@@ -397,14 +347,11 @@ function TreeFade.Snap(root, hidden, skipRoots)
 	generations[root] = (generations[root] or 0) + 1
 	root:SetAttribute(HIDDEN_ATTRIBUTE, hidden == true)
 	apply(state, hidden, true)
-	-- A shown root no longer needs its captured base; keeping it would make a
-	-- later hide restore this old snapshot instead of the live look.
 	if not hidden and states[root] == state then
 		states[root] = nil
 	end
 end
 
--- True when this instance or an ancestor was left faded out.
 function TreeFade.IsHidden(inst)
 	local node = inst
 	while node and node ~= game do

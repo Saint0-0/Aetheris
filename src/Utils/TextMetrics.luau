@@ -2,12 +2,8 @@
 	Aetheris/Utils/TextMetrics.luau
 
 	Font-aware text measurement, modelled on Rayfield Gen 2's textMetrics
-	utility (MPL-2.0). TextService:GetTextBoundsAsync accepts a Font object, so
-	custom families measure correctly instead of falling back to SourceSans.
-
-	Widths are cached because GetTextBoundsAsync yields; a transient failure is
-	never cached, so a slow font load cannot lock in a wrong width.
-
+	utility (MPL-2.0). Widths are cached because GetTextBoundsAsync yields, but
+	failures are never cached, so a slow font load cannot lock in a wrong width.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -49,7 +45,6 @@ local function cacheKey(font, size, text)
 		.. text
 end
 
--- Width in pixels for one unwrapped string.
 function TextMetrics.textWidth(font, size, text)
 	text = tostring(text or "")
 	if text == "" then
@@ -69,7 +64,6 @@ function TextMetrics.textWidth(font, size, text)
 
 	local width = axis(measure(params), "X")
 	if not width then
-		-- Rough fallback for this call only; character count keeps non-ASCII sane.
 		local length = utf8.len(text) or #text
 		return math.ceil(size * 0.55 * length)
 	end
@@ -84,7 +78,6 @@ function TextMetrics.textWidth(font, size, text)
 	return width
 end
 
--- Height in pixels for wrapped text at a fixed width.
 function TextMetrics.textHeight(font, size, text, width)
 	text = tostring(text or "")
 	if text == "" then

@@ -29,7 +29,6 @@ local function colorToString(color)
 			local c = DEFAULT_COLORS[lower]
 			return string.format("#%02X%02X%02X", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255))
 		else
-			-- Assume an already valid colour string such as "#FF0000".
 			return color
 		end
 	elseif typeof(color) == "Color3" then
@@ -40,11 +39,10 @@ local function colorToString(color)
 			math.round(color.B * 255)
 		)
 	else
-		return "#FFFFFF" -- fallback white
+		return "#FFFFFF"
 	end
 end
 
--- Copy the triplets so callers can reuse their own table.
 local function copyEntries(source)
 	local copy = {}
 	for i = 1, math.min(#source, Status.MAX_ENTRIES) do
@@ -99,7 +97,6 @@ function Status.new(parent, Settings, theme)
 	label.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	label.Text = name
 	label.Parent = frame
-	-- Bindings apply immediately and re-resolve on every theme switch.
 	ThemeManager.BindColor(frame, "BackgroundColor3", "ComponentBackgroundColor")
 	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "ComponentBackgroundTransparency")
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
@@ -122,7 +119,6 @@ function Status.new(parent, Settings, theme)
 	local padding = Instance.new("UIPadding")
 	padding.PaddingBottom = UDim.new(0, 15)
 	padding.Parent = holder
-	-- Shared factory so both build paths get the same text and bindings.
 	local function applyEntryText(textLabel, entry)
 		local key = entry[1]
 		if key and key ~= "" then
@@ -225,7 +221,7 @@ function Status.new(parent, Settings, theme)
 				me.StatusLabels = statusLabels
 				return textLabel
 			end,
-			-- Append-only, unlike SetEntry; nil is returned at MAX_ENTRIES.
+			-- AppendEntry is append-only and returns nil at MAX_ENTRIES, unlike SetEntry.
 			AddEntry = function(me, key, text, color)
 				key = tostring(key or "")
 				if #me.Entries >= Status.MAX_ENTRIES then

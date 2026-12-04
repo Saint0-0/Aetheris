@@ -24,7 +24,6 @@ function ComponentAPI.Apply(component, opts)
 	opts = opts or {}
 	local root = opts.Root
 	local label = opts.Label
-	-- Names stay raw so a locale change can re-resolve them.
 	local name = opts.Name
 	local children = opts.Children
 
@@ -32,20 +31,16 @@ function ComponentAPI.Apply(component, opts)
 		component._name = name
 	end
 
-	-- Optional stable config key. Keeps saved configs valid when a label is
-	-- renamed or translated.
+	-- Flag keeps a saved config key stable when the label is renamed.
 	if opts.Flag ~= nil and tostring(opts.Flag) ~= "" then
 		component._flag = tostring(opts.Flag)
 	end
 
-	-- SearchFilter treats every component root as an individual result.
 	local resolvedRoot = resolve(component, root)
 	if typeof(resolvedRoot) == "Instance" then
 		resolvedRoot:SetAttribute(UUID.Static("IsComponentContainer"), true)
 	end
 
-	-- Optional transient-state reset; TreeFade runs it before capturing a
-	-- hidden subtree so hover/press styling is never restored as the base.
 	if opts.Reset and typeof(resolvedRoot) == "Instance" then
 		Interaction.Register(resolvedRoot, function()
 			opts.Reset(component)
@@ -62,7 +57,6 @@ function ComponentAPI.Apply(component, opts)
 	end
 	component.SetName = setName
 
-	-- Re-assert the name for components without a custom OnName handler.
 	if label and not opts.OnName and name ~= nil then
 		Locale.set(label, "Text", name)
 	end
@@ -100,7 +94,6 @@ function ComponentAPI.Apply(component, opts)
 		end
 	end
 
-	-- Merged last so a component can override a shared method.
 	local methods = opts.Methods
 	if methods then
 		for key, fn in pairs(methods) do

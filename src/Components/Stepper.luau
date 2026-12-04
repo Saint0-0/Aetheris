@@ -139,7 +139,6 @@ function Stepper.new(parent, Settings, theme)
 	stepDown.MouseButton1Click:Connect(function()
 		stepValue(-1)
 	end)
-	-- Typed values take the same clamp and round path as the buttons.
 	readout.OnCommit = function(num)
 		self:SetValue(num, false)
 	end
@@ -209,7 +208,6 @@ function Stepper.new(parent, Settings, theme)
 	ThemeManager.BindColor(stepUp, "ImageColor3", "AccentColor")
 	ThemeManager.BindColor(stepDown, "ImageColor3", "AccentColor")
 
-	-- Off-page the readout dims and icons fade; instant snaps at registration.
 	PageAwareness.Register(row, {
 		Gate = "PageAnimations",
 		OnInactive = function(instant)

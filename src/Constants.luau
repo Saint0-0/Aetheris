@@ -11,14 +11,11 @@ local Constants = {}
 -- Optional aurora glow texture; nil falls back to the procedural bloom.
 Constants.AuroraGlow = "rbxassetid://8992230677"
 
--- Space reserved at the bottom of settings pages for the docked tab bar.
 Constants.SettingsBottomReserve = 60
 
--- Shared font family; SetFontAsset swaps it live, and nil restores the default.
 Constants.FontAsset = "rbxassetid://12187365364"
 local DEFAULT_FONT_ASSET = Constants.FontAsset
 
--- Font objects are immutable, so one per family/weight/style is enough.
 local fontCache = {}
 
 function Constants.Font(weight, style)
@@ -43,7 +40,6 @@ function Constants.SetFontAsset(asset)
 	return Constants.FontAsset
 end
 
--- UI Settings font choices; one entry per distinct family.
 Constants.FontChoices = {
 	{ Name = "Aetheris", Value = DEFAULT_FONT_ASSET },
 	{ Name = "Gotham", Value = Font.fromEnum(Enum.Font.Gotham).Family },

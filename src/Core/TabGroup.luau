@@ -19,12 +19,10 @@ local Constants = require("../Constants")
 local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 
--- Medium via a rich-text weight span; <b> would force bold.
 local function titleWrap(resolved)
 	return '<font weight="500">' .. resolved .. "</font>"
 end
 
--- Stamp the wrap so a live locale change re-resolves the title in place.
 local function setPageTitle(label, tab)
 	Locale.set(label, "Text", tab.Name, titleWrap)
 end
@@ -47,18 +45,15 @@ function TabGroup.new(window, theme)
 	self.ActiveTab = nil
 	self._transitioning = false
 	self._spinHandles = {}
-	-- Registered with ThemeManager so ApplyTheme reaches this group's chrome.
 	ThemeManager.Register(self.Window.TabList, self)
 	return self
 end
--- Pause a backdrop's spin; it resumes from the same angle.
 function TabGroup:_pauseSpin(gradient)
 	if not gradient then
 		return
 	end
 	Tween.PauseSpin(gradient)
 end
--- Resume the paused spin, starting it only when unregistered.
 function TabGroup:_resumeSpin(gradient, _reset)
 	if not gradient then
 		return
@@ -110,16 +105,13 @@ function TabGroup:Tab(Settings)
 	BackImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	BackImage.ImageTransparency = 1
 	BackImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- Native themes key their art by name; custom themes may set an explicit id.
 	WallpaperManager.ApplyThumb(BackImage, theme, "Base")
 	BackImage.Size = UDim2.fromScale(1, 1)
 	BackImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	BackImage.BackgroundTransparency = 1
 	BackImage.Position = UDim2.fromScale(0.5, 0.5)
 	BackImage.Parent = Button
-	-- Marked as a backdrop so ThemeManager skips the component sheens.
 	BackImage:SetAttribute(UUID.Static("IsTabBackdrop"), true)
-	-- Matches ApplyTheme's ~= false so construction and live switches agree.
 	BackImage.Visible = theme.WallpaperEnabled ~= false
 	local BackImageCorner = Instance.new("UICorner")
 	BackImageCorner.CornerRadius = UDim.new(0, 6)
@@ -150,7 +142,6 @@ function TabGroup:Tab(Settings)
 	TabImage.BackgroundTransparency = 1
 	TabImage.Position = UDim2.new(0, 15, 0.5, 0)
 	TabImage.Parent = Button
-	-- Created once so switches tween transparency instead of rebuilding it.
 	local SelectionStatus = Instance.new("Frame")
 	SelectionStatus.Name = UUID.Static("SelectionStatus")
 	SelectionStatus.BorderSizePixel = 0
@@ -175,13 +166,10 @@ function TabGroup:Tab(Settings)
 	ContentScroller.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	ContentScroller.ScrollBarThickness = 1
 	ContentScroller.ScrollBarImageColor3 = theme.TertiaryColor
-	-- The fade layer owns visibility; the scroller stays visible inside it.
 	ContentScroller.Visible = true
-	-- One TreeFade layer per tab owns the page fade.
 	local FadeLayer = PageFade.Layer(self.Window.TabContent, UUID.Generate("TabFade"))
 	FadeLayer.Visible = false
 	ContentScroller.Parent = FadeLayer
-	-- Content melts into the page at both scroll edges.
 	ScrollFade.AttachOverlay(ContentScroller, "ContentBackgroundColor")
 	local scrollerScrollbarTimer
 	ContentScroller:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
@@ -248,7 +236,6 @@ function TabGroup:Tab(Settings)
 		_scrollerPadding = ContentScrollerPadding,
 		_theme = theme,
 	}, TabHandle)
-	-- State-aware bindings resolve theme and tab switches through one path.
 	tab._bgHandle = ThemeManager.BindColor(
 		Button,
 		"BackgroundColor3",
@@ -293,14 +280,11 @@ function TabGroup:Tab(Settings)
 		self.Window.SettingsPages.Visible = false
 		self.Window.TabContent.Visible = true
 		self:SetActiveTab(tab)
-		-- SetActiveTab already refreshes on a real switch; the same-tab early
-		-- return still needs one pass after leaving the settings overlay.
 		if previous == tab and wasSettings then
 			PageAwareness.QueueRefresh()
 		end
 	end)
 	table.insert(self.Tabs, tab)
-	-- A tab created while compact starts in the one-column layout.
 	if self._compact then
 		self:_applyTabCompact(tab, true)
 	end
@@ -310,7 +294,6 @@ function TabGroup:Tab(Settings)
 	return tab
 end
 local EXPANDED_COLUMN_SIZE = UDim2.new(0.5, -10, 0, 0)
--- Compact adds right padding so the column clears the scrollbar.
 local EXPANDED_SCROLLER_PAD_RIGHT = UDim.new(0, 3)
 local COMPACT_SCROLLER_PAD_RIGHT = UDim.new(0, 10)
 function TabGroup:_applyTabCompact(tab, on)
@@ -351,7 +334,6 @@ function TabGroup:Divider()
 	local Divider = Instance.new("Frame")
 	Divider.Name = UUID.Static("Divider")
 	Divider.BorderSizePixel = 0
-	-- Dividers share the Divider component's theme keys.
 	Divider.BackgroundColor3 = theme.SectionDividerColor or theme.TertiaryColor
 	Divider.BackgroundTransparency = theme.SectionDividerTransparency or 0.5
 	Divider.Size = UDim2.new(0.85227, 0, 0, 1)
@@ -361,7 +343,6 @@ function TabGroup:Divider()
 	Divider.Parent = self.Window.TabList
 	return Divider
 end
--- Called after a theme switch cancels in-flight page fades.
 function TabGroup:RestoreActiveTab()
 	local tab = self.ActiveTab
 	if not tab then
@@ -400,7 +381,6 @@ function TabGroup:_applyTabVisuals(t, active)
 	if t._iconTransHandle then
 		t._iconTransHandle:SetState(state)
 	end
-	-- Backdrop reveal and indicator size are constants, so they stay imperative.
 	if active then
 		Tween.Play(t.BackImage, "Fast", { ImageTransparency = 0 })
 		Tween.Play(t.SelectionStatus, "OnOff", { BackgroundTransparency = 0, Size = UDim2.new(0, 2, 0.7, 0) })
@@ -415,7 +395,6 @@ end
 function TabGroup:SetActiveTab(tab)
 	local previous = self.ActiveTab
 	if previous == tab then
-		-- Re-selecting restores the title, which settings overwrites.
 		local title = self.Window and self.Window.PageTitle
 		if title then
 			setPageTitle(title, tab)
@@ -424,12 +403,10 @@ function TabGroup:SetActiveTab(tab)
 	end
 	self.ActiveTab = tab
 
-	-- Dismiss any open popup so it cannot linger over the new page.
 	if self.Window and self.Window.HidePopups then
 		self.Window:HidePopups()
 	end
 
-	-- Clear the previous page's search, then apply the query to the new one.
 	if previous and previous.ContentScroller then
 		SearchFilter.Clear(previous.ContentScroller)
 	end
@@ -445,7 +422,6 @@ function TabGroup:SetActiveTab(tab)
 	self:_applyTabVisuals(tab, true)
 
 	if self.Window and self.Window._windowFaded then
-		-- Visible does not reset a layer's fade state; snap each one to its end state.
 		for _, other in ipairs(self.Tabs) do
 			if other.FadeLayer then
 				local isTarget = (other == tab)
@@ -456,8 +432,6 @@ function TabGroup:SetActiveTab(tab)
 		if title then
 			setPageTitle(title, tab)
 		end
-		-- Awareness runs after the fade captures both trees, so a dimmed
-		-- component cannot poison the stored fade base.
 		PageAwareness.QueueRefresh()
 		return
 	end
@@ -479,8 +453,6 @@ function TabGroup:SetActiveTab(tab)
 	if title then
 		setPageTitle(title, tab)
 	end
-	-- A tab that has never been revealed has no captured fade state; prime it
-	-- hidden so its first appearance fades in instead of popping.
 	if not tab._shown then
 		tab._shown = true
 		PageFade.Snap(tab.FadeLayer, 1)
@@ -503,7 +475,6 @@ function TabGroup:SetActiveTabByName(name)
 	return nil
 end
 
--- Name the window title after the active tab.
 function TabGroup:SyncTitle()
 	local w = self.Window
 	if w and w.PageTitle and self.ActiveTab then
@@ -511,13 +482,11 @@ function TabGroup:SyncTitle()
 	end
 end
 
--- Apply colors without animation; the surrounding crossfade supplies the fade.
 function TabGroup:ApplyTheme(newTheme)
 	local theme = ThemeManager.GetTheme(newTheme)
 	self._theme = theme
 	for _, t in ipairs(self.Tabs) do
 		t._theme = theme
-		-- SetState re-resolves every state-aware binding at once.
 		if t._bgHandle then
 			t._bgHandle:SetState((t == self.ActiveTab) and "Active" or "Inactive")
 		end
@@ -536,7 +505,6 @@ function TabGroup:ApplyTheme(newTheme)
 		if t._iconTransHandle then
 			t._iconTransHandle:SetState((t == self.ActiveTab) and "Active" or "Inactive")
 		end
-		-- Wallpaper image and visibility are not color bindings, so they stay here.
 		WallpaperManager.ApplyThumb(t.BackImage, theme, "Base")
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end

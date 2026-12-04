@@ -100,7 +100,7 @@ function Tooltip:SetTheme(theme)
 	end
 end
 
--- Places relative to an anchor; side is Left, Right, Top or Bottom.
+-- Side is Left, Right, Top or Bottom relative to the anchor.
 function Tooltip:ShowAt(anchor, text, side, gap)
 	if not anchor or not anchor.Parent then
 		return

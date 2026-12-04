@@ -24,10 +24,9 @@ local titleHeight = 24
 local padding = 12
 local textPadding = 10
 local textSize = 12
-local lineHeight = 1.25 -- Dense line spacing.
+local lineHeight = 1.25
 local defaultMaxLines = 200
 
--- Monospace so columns line up; this is output, not brand copy.
 local monoFont = Font.fromEnum(Enum.Font.Code)
 
 function Console.new(parent, Settings, theme)
@@ -43,13 +42,12 @@ function Console.new(parent, Settings, theme)
 	self._maxLines = math.max(tonumber(Settings.MaxLines) or defaultMaxLines, 1)
 
 	self._lines = {}
-	-- Ring pool: appends rewrite one label, so cost stays constant.
+	-- A ring pool keeps appends constant-cost by rewriting one label.
 	self._lineLabels = {}
-	self._head = 1 -- the pooled label holding the oldest line
+	self._head = 1
 	self._nextOrder = 1
 	self._dirty = true
 	self._textTransparency = theme.PrimaryTextTransparency or 0.15
-	-- Opt-in; when off, output is literal text.
 	self._richText = Settings.RichText == true
 
 	self:_build()
@@ -70,7 +68,6 @@ function Console.new(parent, Settings, theme)
 	return self
 end
 
--- Created once then recycled; the pool never exceeds maxLines.
 function Console:_makeLabel()
 	local label = Instance.new("TextLabel")
 	label.Name = UUID.Generate("ConsoleLine")
@@ -120,7 +117,6 @@ function Console:_build()
 	stroke.Parent = main
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Re-stamp after the bind, which only writes on a theme change.
 	stroke.Transparency = theme.StrokeTransparency or 0.9
 	self._stroke = stroke
 
@@ -143,7 +139,6 @@ function Console:_build()
 		self._title = title
 	end
 
-	-- Darker than the element it sits on.
 	local panel = Instance.new("Frame")
 	panel.Name = UUID.Static("Panel")
 	panel.AnchorPoint = Vector2.new(0.5, 1)
@@ -182,7 +177,6 @@ function Console:_build()
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.Parent = panel
 	self._scroll = scroll
-	-- No scroll edge fade; the panel rim already frames the logs.
 
 	local scrollLayout = Instance.new("UIListLayout")
 	scrollLayout.FillDirection = Enum.FillDirection.Vertical
@@ -195,12 +189,11 @@ function Console:_build()
 	self:_watchCanvas()
 end
 
--- A blank line still needs a row; an empty label collapses.
 local function rowText(line)
 	return if line == "" then " " else line
 end
 
--- Roblox clamps past-the-end positions, so no viewport maths is needed.
+-- Roblox clamps past-the-end canvas positions, so no viewport maths is needed.
 function Console:_pin()
 	local scroll = self._scroll
 	if not scroll or not scroll.Parent then
@@ -219,7 +212,7 @@ function Console:_followBottom()
 	end)
 end
 
--- Pin on content size; the canvas settles a frame after rows change.
+-- Pin to content size; the canvas settles a frame after rows change.
 function Console:_watchCanvas()
 	self._canvasConn = self._scrollLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 		if self._follow then
@@ -228,7 +221,6 @@ function Console:_watchCanvas()
 	end)
 end
 
--- Built on demand; joining per append would cost O(n).
 function Console:Get()
 	if self._dirty then
 		self._text = table.concat(self._lines, "\n")
@@ -237,7 +229,6 @@ function Console:Get()
 	return self._text or ""
 end
 
--- Whole-body replacements only; Append takes its own O(1) route.
 function Console:_flush()
 	self._dirty = true
 
@@ -261,7 +252,6 @@ function Console:_flush()
 	self:_followBottom()
 end
 
--- Uses table.move instead of repeated table.remove.
 function Console:_trim()
 	local excess = #self._lines - self._maxLines
 	if excess <= 0 then
@@ -286,7 +276,6 @@ function Console:_setLines(text)
 	self:_flush()
 end
 
--- At capacity the oldest row is recycled, so cost stays constant.
 function Console:_pushLine(line)
 	self._dirty = true
 
@@ -305,7 +294,6 @@ function Console:_pushLine(line)
 		return
 	end
 
-	-- Full: hand the oldest row to the newest line in one bulk copy.
 	table.move(self._lines, 2, #self._lines, 1)
 	self._lines[#self._lines] = line
 
@@ -322,7 +310,6 @@ function Console:Set(text)
 	self:_setLines(text)
 end
 
--- Appends to the end; the oldest line rolls off once full.
 function Console:Append(line)
 	line = if type(line) == "string" then line else tostring(line)
 	for part in string.gmatch(line .. "\n", "([^\n]*)\n") do
@@ -336,7 +323,6 @@ function Console:Clear()
 	self:_flush()
 end
 
--- The panel takes the height; the element grows around it.
 function Console:SetHeight(height)
 	self._height = math.max(tonumber(height) or defaultHeight, minHeight)
 	local top = if self._name then titleHeight else 0
@@ -344,7 +330,6 @@ function Console:SetHeight(height)
 	self._main.Size = UDim2.new(1, 0, 0, self._height + top + padding * 2)
 end
 
--- Restamp transparencies after a theme switch; colours ride the binds.
 function Console:ApplyTheme(newTheme)
 	self._theme = ThemeManager.GetTheme(newTheme)
 	self._panel.BackgroundTransparency = 0.15

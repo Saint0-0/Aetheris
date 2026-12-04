@@ -17,7 +17,6 @@ local UUID = require("../Utils/UUID")
 local ValueReadout = {}
 ValueReadout.__index = ValueReadout
 
--- Bare at rest; the resting alpha doubles as the PageFade base.
 local REST_STROKE = 1
 local HOVER_STROKE = 0.45
 local FOCUS_STROKE = 0.3
@@ -25,7 +24,6 @@ local FOCUS_STROKE = 0.3
 local STROKE_THICKNESS = 0.7
 local STROKE_COLOR = Color3.fromRGB(80, 80, 80)
 
--- Accepted options: theme, size, position, text and layout settings.
 function ValueReadout.new(parent, opts)
 	opts = opts or {}
 	local self = setmetatable({}, ValueReadout)
@@ -35,7 +33,6 @@ function ValueReadout.new(parent, opts)
 	local weight = opts.Weight or Enum.FontWeight.Medium
 	local cornerRadius = opts.CornerRadius or 4
 
-	-- Child layers paint above the box text, so the reel wins at rest.
 	local box = Instance.new("TextBox")
 	box.Name = UUID.Generate("ValueReadout")
 	box.AnchorPoint = opts.AnchorPoint or Vector2.new(0, 0)
@@ -63,7 +60,6 @@ function ValueReadout.new(parent, opts)
 	corner.CornerRadius = UDim.new(0, cornerRadius)
 	corner.Parent = box
 
-	-- Above the text; hidden while the field is showing.
 	local reel = Instance.new("Frame")
 	reel.Name = UUID.Static("Reel")
 	reel.BackgroundTransparency = 1
@@ -79,7 +75,6 @@ function ValueReadout.new(parent, opts)
 		alignment = Enum.HorizontalAlignment.Center,
 		weight = weight,
 		duration = 0.28,
-		-- Readouts are secondary text, not the primary label colour.
 		colorKey = "SecondaryTextColor",
 	})
 	self.Odometer = odo
@@ -90,17 +85,14 @@ function ValueReadout.new(parent, opts)
 	stroke.Thickness = STROKE_THICKNESS
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = box
-	-- Page fades restore the resting alpha, never a brighten.
 	stroke:SetAttribute(UUID.Static("PageFadeBase"), REST_STROKE)
 	self.Stroke = stroke
 
 	local focused = false
 	local hovered = false
-	-- Off-page the glyphs are transparent, so the value reads as zeroed.
 	local dimmed = false
 	self._text = ""
 
-	-- Glyphs snap so reel and text never overlap; field and stroke fade.
 	local function sync(animate)
 		local live = ActiveTheme.theme or theme
 		local strokeColor = live.StrokeColor or STROKE_COLOR
@@ -130,7 +122,6 @@ function ValueReadout.new(parent, opts)
 		if num ~= nil and self.OnCommit then
 			self.OnCommit(num)
 		end
-		-- Snap to the last committed text, which OnCommit may have normalised.
 		box.Text = self._text
 		focused = false
 		sync(true)
@@ -166,7 +157,6 @@ function ValueReadout.new(parent, opts)
 		return me._text
 	end
 
-	-- The instant flag skips the tween so the first restore has distance.
 	self.SetDimmed = function(_, on, instant)
 		local target = on == true
 		if target == dimmed then
@@ -196,7 +186,6 @@ function ValueReadout.new(parent, opts)
 		end
 	end
 
-	-- Stroke colour and alphas are re-stamped on every theme apply.
 	ThemeManager.BindColor(box, "BackgroundColor3", "InputBackgroundColor")
 	ThemeManager.BindColor(box, "TextColor3", "SecondaryTextColor")
 	ThemeManager.OnThemeApplied(function(liveTheme)

@@ -65,7 +65,6 @@ function ComponentRow.new(parent, Settings)
 	label.Name = UUID.Static("ElementName")
 	label.BorderSizePixel = 0
 	label.FontFace = Constants.Font(Enum.FontWeight.Regular)
-	-- Stamped so a live locale change re-resolves every row label.
 	Locale.set(label, "Text", Settings.Name or "Element")
 	label.TextSize = Settings.LabelTextSize or 14
 	label.TextTruncate = Enum.TextTruncate.AtEnd
@@ -74,7 +73,6 @@ function ComponentRow.new(parent, Settings)
 	label.AnchorPoint = Settings.LabelAnchorPoint or Vector2.new(0, 0.5)
 	label.BackgroundTransparency = 1
 	if Settings.LabelAutoSize then
-		-- Hug the text for callers that need a variable-width label.
 		label.TextWrapped = false
 		label.AutomaticSize = Enum.AutomaticSize.X
 		label.Size = UDim2.fromScale(0, labelHeight)
@@ -92,7 +90,7 @@ function ComponentRow.new(parent, Settings)
 		label.TextTransparency = 0.45
 	end
 	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	-- State-driven rows (Toggle) own the label opacity and opt out.
+	-- State-driven rows such as Toggle own the label opacity and opt out.
 	if Settings.BindLabelTransparency ~= false then
 		ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	end

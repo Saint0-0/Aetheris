@@ -20,15 +20,13 @@ local Constants = require("../../Constants")
 local Locale = require("../../Utils/Locale")
 local UUID = require("../../Utils/UUID")
 
--- Circular icon button, matching the floating minimize strip.
 local TAB_SIZE = 40
-local TAB_HOVER_SCALE = 1.18 -- Hover grow factor.
-local TAB_PRESS_SCALE = 0.94 -- Press factor.
-local BAR_HEIGHT = 56 -- Pill height.
-local BAR_BOTTOM = 2 -- Pill gap; BAR_HEIGHT plus this fits in SettingsBottomReserve.
+local TAB_HOVER_SCALE = 1.18
+local TAB_PRESS_SCALE = 0.94
+local BAR_HEIGHT = 56
+local BAR_BOTTOM = 2
 local TOOLTIP_GAP = 11
 
--- Shell wash multiplies what it paints; dark themes take a stronger stop.
 local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
@@ -42,7 +40,6 @@ local function stampWash(gradient, base)
 	})
 end
 
--- "Settings | " is Medium and the page name Regular; the wrap re-resolves both.
 local function settingsTitleWrap(resolved)
 	return '<font weight="500">' .. Locale.resolve("Settings") .. " | </font>" .. resolved
 end
@@ -55,7 +52,6 @@ SettingsTabHandle.__index = SettingsTabHandle
 
 function SettingsTabHandle:Section(Settings)
 	Settings = Settings or {}
-	-- Settings-page controls store state in SettingsStore, not ConfigManager.
 	return Section.new(self._contentParent or self.Page, Settings, self._theme, self.Window, true)
 end
 
@@ -73,7 +69,6 @@ function SettingsTabHandle:Scroller()
 	scroller.AnchorPoint = Vector2.new(0.5, 0)
 	scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroller.CanvasSize = UDim2.fromScale(0, 0)
-	-- Hangs from the top, clear of the docked pill bar.
 	scroller.Position = UDim2.fromScale(0.5, 0)
 	scroller.Size = UDim2.new(1, 0, 1, -Constants.SettingsBottomReserve)
 	scroller.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -105,7 +100,6 @@ function SettingsTabHandle:Scroller()
 		end)
 	end)
 
-	-- Content melts into the page at both scroll edges.
 	ScrollFade.AttachOverlay(scroller, "ContentBackgroundColor")
 
 	self._scroller = scroller
@@ -123,7 +117,6 @@ function SettingsTabGroup.new(window, theme)
 	self._transitioning = false
 	self._spinHandles = {}
 
-	-- Bottom-docked pill bar over the page content.
 	self.Bar = Instance.new("Frame")
 	self.Bar.Name = UUID.Static("SettingsTabBar")
 	self.Bar.BorderSizePixel = 0
@@ -134,11 +127,9 @@ function SettingsTabGroup.new(window, theme)
 	self.Bar.Size = UDim2.fromOffset(0, BAR_HEIGHT)
 	self.Bar.AutomaticSize = Enum.AutomaticSize.X
 	self.Bar.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	-- Paint above the content frame so the bar cannot hide.
 	self.Bar.ZIndex = 2
 	self.Bar.Parent = window.SettingsPages
 
-	-- Shell wash on the bar itself, restamped in ApplyTheme.
 	local barWash = Instance.new("UIGradient")
 	stampWash(barWash, self.Bar.BackgroundColor3)
 	barWash.Parent = self.Bar
@@ -168,7 +159,6 @@ function SettingsTabGroup.new(window, theme)
 	BarPadding.PaddingRight = UDim.new(0, 6)
 	BarPadding.Parent = self.Bar
 
-	-- Content container above the tab bar.
 	self.Content = Instance.new("Frame")
 	self.Content.Name = UUID.Static("SettingsContent")
 	self.Content.BorderSizePixel = 0
@@ -179,15 +169,11 @@ function SettingsTabGroup.new(window, theme)
 	self.Content.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	self.Content.Parent = window.SettingsPages
 
-	-- Register with ThemeManager so the bar's controls theme without name-matching.
 	ThemeManager.Register(self.Bar, self)
 
 	return self
 end
 
--- Page transitions are owned by Utils/PageFade.
-
--- Pause a backdrop's spin; it resumes from the same angle.
 function SettingsTabGroup:_pauseSpin(gradient)
 	if not gradient then
 		return
@@ -210,7 +196,6 @@ function SettingsTabGroup:Tab(Settings)
 	local isFirst = #self.Tabs == 0
 	local theme = self._theme or {}
 
-	-- Fixed-size holder so the hover scale cannot reflow the bar.
 	local Holder = Instance.new("Frame")
 	Holder.Name = UUID.Generate()
 	Holder.BorderSizePixel = 0
@@ -234,7 +219,6 @@ function SettingsTabGroup:Tab(Settings)
 	ButtonCorner.CornerRadius = UDim.new(1, 0)
 	ButtonCorner.Parent = Button
 
-	-- One UIScale grows the button; press dips from the hover scale.
 	local buttonScale = Instance.new("UIScale")
 	buttonScale.Scale = 1
 	buttonScale.Parent = Button
@@ -245,7 +229,6 @@ function SettingsTabGroup:Tab(Settings)
 	BackImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	BackImage.ImageTransparency = 1
 	BackImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	-- Native themes key their art by name, so resolve it through the manager.
 	WallpaperManager.ApplyThumb(BackImage, theme, "Base")
 	BackImage.Size = UDim2.fromScale(1, 1)
 	BackImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -253,7 +236,6 @@ function SettingsTabGroup:Tab(Settings)
 	BackImage.Position = UDim2.fromScale(0.5, 0.5)
 	BackImage.Parent = Button
 	BackImage:SetAttribute(UUID.Static("IsTabBackdrop"), true)
-	-- Match ApplyTheme's ~= false so construction and live switches agree.
 	BackImage.Visible = theme.WallpaperEnabled ~= false
 
 	local BackImageCorner = Instance.new("UICorner")
@@ -274,7 +256,6 @@ function SettingsTabGroup:Tab(Settings)
 	})
 	BackImageGradient.Parent = BackImage
 
-	-- White hover lift between backdrop and icon.
 	local Lift = Instance.new("Frame")
 	Lift.Name = UUID.Static("TabLift")
 	Lift.BorderSizePixel = 0
@@ -302,7 +283,6 @@ function SettingsTabGroup:Tab(Settings)
 	TabImage.Position = UDim2.fromScale(0.5, 0.5)
 	TabImage.Parent = Button
 
-	-- Page frame for this settings page, without an automatic scroller.
 	local Page = Instance.new("Frame")
 	Page.Name = UUID.Generate()
 	Page.BorderSizePixel = 0
@@ -310,7 +290,6 @@ function SettingsTabGroup:Tab(Settings)
 	Page.Size = UDim2.fromScale(1, 1)
 	Page.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	Page.Visible = true
-	-- One TreeFade layer per page owns the fade; the page itself is never faded.
 	local FadeLayer = PageFade.Layer(self.Content, UUID.Generate())
 	FadeLayer.Visible = false
 	Page.Parent = FadeLayer
@@ -327,7 +306,6 @@ function SettingsTabGroup:Tab(Settings)
 		FadeLayer = FadeLayer,
 		_theme = theme,
 	}, SettingsTabHandle)
-	-- State-aware bindings resolve theme and page switches through one path.
 	tab._bgHandle = ThemeManager.BindColor(
 		Button,
 		"BackgroundColor3",
@@ -357,7 +335,6 @@ function SettingsTabGroup:Tab(Settings)
 		self:SetActiveTab(tab)
 	end)
 
-	-- Pill-style hover grow, white lift and a tooltip naming the tab.
 	Button.MouseEnter:Connect(function()
 		tab._hovered = true
 		Tween.Play(buttonScale, "HoverIn", { Scale = TAB_HOVER_SCALE })
@@ -377,7 +354,6 @@ function SettingsTabGroup:Tab(Settings)
 		end
 	end)
 
-	-- Press dips the grown scale and springs back.
 	local function heldScale(factor)
 		return (tab._hovered and TAB_HOVER_SCALE or 1) * factor
 	end
@@ -406,7 +382,6 @@ function SettingsTabGroup:Tab(Settings)
 end
 
 function SettingsTabGroup:_applyActiveVisuals(t)
-	-- State-aware properties resolve through the bindings.
 	if t._bgHandle then
 		t._bgHandle:SetState("Active")
 	end
@@ -419,7 +394,6 @@ function SettingsTabGroup:_applyActiveVisuals(t)
 	if t._iconTransHandle then
 		t._iconTransHandle:SetState("Active")
 	end
-	-- Constant visuals stay imperative.
 	local theme = self._theme or {}
 	t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	Tween.Play(t.BackImage, "Fast", { ImageTransparency = 0 })
@@ -443,14 +417,12 @@ function SettingsTabGroup:_applyInactiveVisuals(t)
 	self:_pauseSpin(t.BackImageGradient)
 end
 
--- Name the active page in the window title.
 function SettingsTabGroup:RefreshTitle()
 	local w = self.Window
 	if not w or not w.PageTitle then
 		return
 	end
 	local name = self.ActiveTab and self.ActiveTab.Name or "Settings"
-	-- The wrap lets a live locale change re-resolve both halves.
 	Locale.set(w.PageTitle, "Text", name, settingsTitleWrap)
 end
 
@@ -462,12 +434,10 @@ function SettingsTabGroup:SetActiveTab(tab)
 	self.ActiveTab = tab
 	self:RefreshTitle()
 
-	-- A page switch dismisses any open popup.
 	if self.Window and self.Window.HidePopups then
 		self.Window:HidePopups()
 	end
 
-	-- Keep an active query applied while moving between settings pages.
 	local w = self.Window
 	if w and w.SearchBox and w.SearchBox.Text ~= "" then
 		if previous and previous.Page then
@@ -479,7 +449,6 @@ function SettingsTabGroup:SetActiveTab(tab)
 	end
 
 	if previous == nil then
-		-- First activation reveals the page and fades it in.
 		tab.FadeLayer.Visible = true
 		PageFade.Snap(tab.FadeLayer, 1)
 		PageFade.Show(tab.FadeLayer, false)
@@ -490,11 +459,9 @@ function SettingsTabGroup:SetActiveTab(tab)
 		return
 	end
 
-	-- Tab visuals swap immediately so selection feels responsive.
 	self:_applyInactiveVisuals(previous)
 	self:_applyActiveVisuals(tab)
 
-	-- Crossfade like the main TabGroup, one TreeFade layer per page.
 	tab.FadeLayer.Visible = true
 	if not tab._shown then
 		tab._shown = true
@@ -505,11 +472,9 @@ function SettingsTabGroup:SetActiveTab(tab)
 			previous.FadeLayer.Visible = false
 		end
 	end)
-	-- After the capture, so dimmed components keep a clean fade base.
 	PageAwareness.Refresh()
 end
 
--- Restore the active page after a theme switch cancels its fades.
 function SettingsTabGroup:RestoreActivePage()
 	local tab = self.ActiveTab
 	if not tab then
@@ -536,17 +501,14 @@ function SettingsTabGroup:SetActiveTabByName(name)
 	return nil
 end
 
--- Apply tab-bar colors directly; the surrounding crossfade supplies the fade.
 function SettingsTabGroup:ApplyTheme(newTheme)
 	local theme = ThemeManager.GetTheme(newTheme)
 	self._theme = theme
-	-- Restamp the bar wash against the new base.
 	if self._barWash then
 		stampWash(self._barWash, theme.PopupBackgroundColor or Color3.fromRGB(15, 15, 16))
 	end
 	for _, t in ipairs(self.Tabs) do
 		t._theme = theme
-		-- Re-apply SetState so the active page picks up the new theme's keys.
 		local state = (t == self.ActiveTab) and "Active" or "Inactive"
 		if t._bgHandle then
 			t._bgHandle:SetState(state)
@@ -560,7 +522,6 @@ function SettingsTabGroup:ApplyTheme(newTheme)
 		if t._iconTransHandle then
 			t._iconTransHandle:SetState(state)
 		end
-		-- Wallpaper image and visibility stay imperative.
 		WallpaperManager.ApplyThumb(t.BackImage, theme, "Base")
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end

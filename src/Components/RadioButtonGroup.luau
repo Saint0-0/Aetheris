@@ -20,7 +20,6 @@ function RadioButtonGroup.new(parent, theme)
 	self.Selected = nil
 	self._hasSelection = false
 	self._theme = theme
-	-- No root; visibility fans out to every button in the group.
 	ComponentAPI.Apply(self, {
 		Children = function(me)
 			return me.Buttons

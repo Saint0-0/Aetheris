@@ -3,7 +3,6 @@
 
 	Lexes Luau, JavaScript, Python and JSON into colour classes and renders them
 	as escaped RichText. Colours come from the caller's palette per theme.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -12,7 +11,6 @@ local SyntaxHighlight = {}
 
 type Token = { class: string, text: string }
 
--- Language rules; the lexer is a single ordered scan through these.
 local LANGS: { [string]: any } = {
 	lua = {
 		lineComments = { "--" },
@@ -292,7 +290,7 @@ local LANGS: { [string]: any } = {
 		lineComments = {},
 		blockComments = {},
 		quotes = { { '"', '"', true } },
-		stringKeys = true, -- a quoted run followed by ':' is an object key
+		stringKeys = true,
 		keywords = {},
 		constants = { "true", "false", "null" },
 		builtins = {},
@@ -322,7 +320,6 @@ local function toSet(list): { [string]: boolean }
 	return set
 end
 
--- Unknown languages fall back to Lua rules.
 local function compile(language: string?)
 	local key = if LANGS[language :: string] then language :: string else "lua"
 	local cached = compiled[key]
@@ -372,7 +369,7 @@ local function lex(code: string, cfg: any): { Token }
 		local c = string.sub(code, i, i)
 		local matched = false
 
-		-- Block comments first: for Lua "--[[" must win over the "--" line rule.
+		-- Block comments are checked before line comments so --[[ wins over --.
 		for _, blk in ipairs(cfg.blockComments) do
 			if at(i, blk[1]) then
 				local closeAt = string.find(code, blk[2], i + #blk[1], true)
@@ -401,7 +398,6 @@ local function lex(code: string, cfg: any): { Token }
 			continue
 		end
 
-		-- Lua long strings: [[...]] and [=[...]=] with matching '=' counts.
 		if cfg.longString and c == "[" then
 			local p = i + 1
 			local eqCount = 0
@@ -471,7 +467,6 @@ local function lex(code: string, cfg: any): { Token }
 			local identLen = #ident
 			local nextChar = string.sub(code, i + identLen, i + identLen)
 
-			-- Python string prefixes (f"", r"") colour as the string itself.
 			if cfg.stringPrefixes and cfg.stringPrefixes[ident] and string.find(nextChar, "[\"']") then
 				push("string", ident)
 				i += identLen
@@ -495,14 +490,12 @@ local function lex(code: string, cfg: any): { Token }
 			continue
 		end
 
-		-- Numbers: hex/binary/decimals, exponents, no ".." run-on.
 		if string.match(c, "%d") or (c == "." and string.match(string.sub(code, i + 1, i + 1), "%d")) then
 			local p = i
 			local prev = ""
 			while p <= n do
 				local ch = string.sub(code, p, p)
 				local isWord = string.match(ch, "[%w_]") ~= nil
-				-- '.' only continues a number when the next char is not another '.' (Lua's "..").
 				local isDot = ch == "." and string.sub(code, p + 1, p + 1) ~= "."
 				local isExpSign = (ch == "+" or ch == "-") and (prev == "e" or prev == "E")
 				if isWord or isDot or isExpSign then
@@ -517,7 +510,6 @@ local function lex(code: string, cfg: any): { Token }
 			continue
 		end
 
-		-- Lua concat before the generic operator run so ".." stays one token.
 		if c == "." and at(i, "...") then
 			push("operator", "...")
 			i += 3
@@ -564,7 +556,6 @@ function SyntaxHighlight.Tokenize(code: string?, language: string?): { Token }
 	return lex(if type(code) == "string" then code else "", compile(language))
 end
 
--- Every font span is closed before a line break, so callers can split on "\n" safely.
 function SyntaxHighlight.Render(code: string?, language: string?, palette: { [string]: any }?): string
 	local tokens = lex(if type(code) == "string" then code else "", compile(language))
 	local parts = {}

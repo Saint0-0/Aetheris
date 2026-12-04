@@ -1,11 +1,9 @@
 --[[
 	Aetheris/Core/SearchFilter.luau
 
-	Filters a page by text. Sections use TreeFade and individual components drop
-	out of their section, so a query narrows the results inside each section
-	rather than only hiding whole sections. Labels are indexed once per page and
+	Filters a page by text so a query narrows components inside each section
+	instead of only hiding whole sections. Labels are indexed once per page and
 	cached until the tree changes.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -45,7 +43,6 @@ local function buildHighlight(base, lower, lq, hex)
 	return table.concat(out)
 end
 
--- Public; the dropdown popup reuses the same highlight logic.
 function SearchFilter.Highlight(base, query, color)
 	if not base or base == "" then
 		return nil
@@ -62,12 +59,10 @@ function SearchFilter.Highlight(base, query, color)
 	return buildHighlight(base, lower, lq, hex)
 end
 
--- Weak keys let a destroyed page's index and tokens be collected.
 local indexByPage = setmetatable({}, { __mode = "k" })
 local dirtyByPage = setmetatable({}, { __mode = "k" })
 local connectedByPage = setmetatable({}, { __mode = "k" })
 local tokenByPage = setmetatable({}, { __mode = "k" })
--- Pages with no query carry no search state; Clear can skip them entirely.
 local queryByPage = setmetatable({}, { __mode = "k" })
 
 local function nearestAncestor(instance, attribute)
@@ -110,7 +105,6 @@ local function buildIndex(page, previous)
 				section = sectionRoot and ensureSection(sectionRoot) or nil,
 				labels = {},
 			}
-			-- Carry hide state across a rebuild so nothing stays invisible.
 			local old = previous and previous.componentByRoot[root]
 			if old then
 				record.hidden = old.hidden
@@ -125,7 +119,6 @@ local function buildIndex(page, previous)
 		return record
 	end
 
-	-- First pass: collect sections and component roots.
 	for _, d in ipairs(page:GetDescendants()) do
 		if d:GetAttribute(UUID.Static("IsSection")) then
 			ensureSection(d)
@@ -134,7 +127,6 @@ local function buildIndex(page, previous)
 		end
 	end
 
-	-- Second pass: attach searchable labels to their nearest component.
 	for _, d in ipairs(page:GetDescendants()) do
 		if d:IsA("TextLabel") or d:IsA("TextButton") then
 			local name = d.Name
@@ -154,7 +146,6 @@ local function buildIndex(page, previous)
 		end
 	end
 
-	-- Every component with no labels is still a valid, visible result.
 	return {
 		sections = sections,
 		components = components,
@@ -173,7 +164,6 @@ local function getIndex(page)
 	dirtyByPage[page] = nil
 	if not connectedByPage[page] then
 		connectedByPage[page] = true
-		-- Connections attach to the page's signals and end with it.
 		page.DescendantAdded:Connect(function()
 			dirtyByPage[page] = true
 		end)
@@ -192,7 +182,6 @@ local function baseText(label)
 		label:SetAttribute(UUID.Static("SearchBaseRich"), label.RichText)
 		return base
 	end
-	-- A component may repaint its label mid-search; adopt the newer text.
 	local current = label.Text
 	if current ~= base and current ~= label:GetAttribute(UUID.Static("SearchHighlightText")) then
 		base = current
@@ -242,8 +231,6 @@ local function showComponent(record)
 	if not root.Parent then
 		return
 	end
-	-- Components fade with their section; hiding one is a fade so the result
-	-- set changes with the same motion as a page switch.
 	if not record.hidden then
 		if not root.Visible then
 			root.Visible = true
@@ -283,8 +270,6 @@ local function showSection(record, animate)
 	if not section.Parent then
 		return
 	end
-	-- Re-showing an already visible section on every keystroke is the main
-	-- source of search flicker; only animate a real state change.
 	if not record.hidden and section.Visible then
 		return
 	end
@@ -335,7 +320,6 @@ function SearchFilter.Apply(page, query, theme)
 	local hex = colorToHex(accent)
 	local idx = getIndex(page)
 
-	-- Decide each component first, then let sections follow their contents.
 	local matchedSections = {}
 	for _, component in ipairs(idx.components) do
 		local matched = false
@@ -361,7 +345,6 @@ function SearchFilter.Apply(page, query, theme)
 			end
 			highlight(label, query, hex)
 		end
-		-- A title hit reveals the whole section; otherwise components decide.
 		local visible = titleMatch or matchedSections[section] == true
 		if visible then
 			showSection(section, true)
@@ -373,13 +356,10 @@ function SearchFilter.Apply(page, query, theme)
 				end
 			end
 		else
-			-- The whole section fades as one unit; individual components are
-			-- hidden only when the section becomes visible again.
 			hideSection(section, token, page)
 		end
 	end
 
-	-- Components outside any section still filter on their own.
 	for _, component in ipairs(idx.components) do
 		if not component.section then
 			if component.matched then
@@ -395,8 +375,6 @@ function SearchFilter.Clear(page)
 	if not page then
 		return
 	end
-	-- No query was ever applied here; restoring would only start fades on a
-	-- page switch that has nothing to reset.
 	if queryByPage[page] == nil then
 		return
 	end

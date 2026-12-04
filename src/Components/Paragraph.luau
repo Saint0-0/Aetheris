@@ -73,7 +73,7 @@ function Paragraph.new(parent, Settings, theme, window)
 	local linkRenderer
 	local setDescription
 	if hasLinks then
-		-- The proxy keeps the full text for search; the renderer owns the visuals.
+		-- The hidden proxy keeps the full text for search; the renderer owns the visuals.
 		descLabel.TextWrapped = false
 		descLabel.Size = UDim2.fromOffset(0, 0)
 		descLabel.Visible = false

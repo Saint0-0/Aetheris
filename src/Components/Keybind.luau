@@ -19,7 +19,6 @@ local UUID = require("../Utils/UUID")
 local Keybind = {}
 Keybind.__index = Keybind
 
--- Short display labels; stored values stay the full KeyCode name.
 local KEY_DISPLAY = {
 	LeftControl = "LtCtrl",
 	RightControl = "RtCtrl",
@@ -49,7 +48,7 @@ local KEY_DISPLAY = {
 	Semicolon = ";",
 }
 
--- Bindable keys: A-Z, 0-9, Control/Shift/Alt and punctuation.
+-- Bindable keys are A-Z, 0-9, Control/Shift/Alt and punctuation.
 local ALLOWED = {}
 for _, kc in ipairs({
 	Enum.KeyCode.A,
@@ -151,16 +150,14 @@ function Keybind.new(parent, Settings, theme)
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = inputBox
 	local currentKey = default or ""
-	local previousKey = currentKey -- key before binding started, restored on cancel
+	local previousKey = currentKey
 	local isBinding = false
 	local connection = nil
-	local pressToken = nil -- KeybindDispatcher registration token (gameplay press)
-	-- Forward declared: setKey re-registers the dispatcher entry below.
+	local pressToken = nil
 	local updatePressRegistration
 	local function setKey(key)
 		currentKey = key
 		if key and key ~= "" then
-			-- Display shortens names; the stored and callback value stays full.
 			inputBox.Text = KEY_DISPLAY[key] or ((#key == 1) and string.upper(key) or key)
 		else
 			inputBox.Text = ""
@@ -172,7 +169,7 @@ function Keybind.new(parent, Settings, theme)
 			Settings.OnRebind(currentKey)
 		end
 	end
-	-- Callback fires on a gameplay press; OnRebind fires when the bind changes.
+	-- OnPress fires on a gameplay press; OnRebind fires when the bind changes.
 	updatePressRegistration = function()
 		if pressToken then
 			KeybindDispatcher.Unregister(pressToken)
@@ -189,14 +186,12 @@ function Keybind.new(parent, Settings, theme)
 			end)
 		end
 	end
-	-- Brighten the stroke for hover and focus.
 	local function setStrokeBright(bright)
 		local liveTheme = ActiveTheme.theme or theme
 		local restTrans = liveTheme and liveTheme.StrokeTransparency or 0.95
 		local targetTrans = bright and 0.3 or restTrans
 		local targetColor = liveTheme.StrokeColor
 		Tween.Play(stroke, "Fast", { Transparency = targetTrans, Color = targetColor })
-		-- Keep the PageFade base at rest so a fade never restores a brighten.
 		stroke:SetAttribute(UUID.Static("PageFadeBase"), restTrans)
 	end
 	local function onHoverEnter()
@@ -223,15 +218,14 @@ function Keybind.new(parent, Settings, theme)
 		previousKey = currentKey
 		setStrokeBright(true)
 		isBinding = true
-		inputBox.Text = "" -- clear the box for new input
+		inputBox.Text = ""
 		connection = UserInputService.InputBegan:Connect(function(input, _)
-			-- No early return on processed: a bind capture still consumes the keys.
+			-- A bind capture consumes its keys even when another handler marks the input processed.
 			if not isBinding then
 				return
 			end
 			if input.UserInputType == Enum.UserInputType.Keyboard then
 				local keyCode = input.KeyCode
-				-- Backspace clears the bind; disallowed keys are ignored.
 				if keyCode == Enum.KeyCode.Backspace then
 					setKey("")
 					isBinding = false
@@ -253,7 +247,6 @@ function Keybind.new(parent, Settings, theme)
 		end)
 	end)
 	inputBox.FocusLost:Connect(function()
-		-- Still binding means no key was captured, so revert.
 		if isBinding then
 			isBinding = false
 			if connection then

@@ -4,7 +4,6 @@
 	Modal colour picker with a saturation/value square, hue and alpha bars,
 	hex and RGB fields, presets and recents. Alpha is passed beside the
 	colour as 0-255, so OnConfirm receives both.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -26,13 +25,11 @@ local function clamp(v, min, max)
 	return math.max(min, math.min(max, v))
 end
 
--- Shell carries a top-down multiplier wash; fill and shadow form the edge.
 local CORNER_SHELL = 12
 local CORNER_CARD = 10
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 local FALLBACK_NEUTRAL = Color3.fromRGB(46, 46, 46)
 
--- Fixed card geometry, scaled down on small windows by the UIScale below.
 local POPUP_WIDTH = 440
 local POPUP_HEIGHT = 400
 local SIDE_PAD = 16
@@ -47,12 +44,9 @@ local FOOTER_TOP = POPUP_HEIGHT - FOOTER_HEIGHT
 local CHECKER_TONE = 0.22
 local RECENT_LIMIT = 8
 local ALPHA_MAX = 255
--- Preset clicks glide the picker across instead of snapping.
 local GLIDE_TWEEN = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
--- The card is authored at this geometry and rendered 1.3x; computeFit fits it.
 local BASE_SCALE = 1.3
 
--- Presets are fixed colours, not theme slots: greys first, then hues.
 local PRESETS = {
 	Color3.fromRGB(255, 255, 255),
 	Color3.fromRGB(160, 160, 168),
@@ -64,14 +58,12 @@ local PRESETS = {
 	Color3.fromRGB(91, 140, 255),
 }
 
--- Confirmed colours, newest first, shared by every picker in the session.
 local RECENT = {}
 
 local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
--- UIGradient.Color multiplies, so the ramp is a grey multiplier pair.
 local function stampShellGradient(gradient, t)
 	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
 	local top = if isDark(base) then 0.9 else 0.96
@@ -82,7 +74,6 @@ local function stampShellGradient(gradient, t)
 	})
 end
 
--- Accent text: hue kept, saturation capped, value forced on dark grounds.
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
@@ -91,7 +82,6 @@ local function accentText(color, onDark)
 	return color:Lerp(Color3.new(0, 0, 0), 0.3)
 end
 
--- Tile fills derive from theme slots so they follow light and dark themes.
 local function tileFill(tint, base)
 	if isDark(base) then
 		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
@@ -120,7 +110,7 @@ local function formatHex(color)
 	return string.format("#%02X%02X%02X", r, g, b)
 end
 
--- Accepts 3, 4, 6 or 8 hex digits; returns the colour and an optional alpha.
+-- Accepts 3, 4, 6 or 8 hex digits and returns the colour plus an optional alpha.
 local function parseHex(text)
 	if type(text) ~= "string" then
 		return nil
@@ -145,7 +135,6 @@ local function parseHex(text)
 	return Color3.fromRGB(r, g, b), alpha
 end
 
--- Checkerboard backing for the translucent alpha bar.
 local function newChecker(parent, cols, rows)
 	local tiles = {}
 	for row = 0, rows - 1 do
@@ -204,13 +193,11 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	popup.ZIndex = 12
 	popup.Parent = parent
 
-	-- Collections restamped by ApplyTheme (derived values, not theme slots).
 	local texts = {}
 	local fieldStrokes = {}
 	local barStrokes = {}
 	local checkers = {}
 
-	-- The CanvasGroup tints its subtree with this top-down multiplier.
 	local shellGradient = Instance.new("UIGradient")
 	stampShellGradient(shellGradient, theme)
 	shellGradient.Parent = popup
@@ -259,7 +246,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	header.Text = "Color Picker"
 	texts[#texts + 1] = header
 
-	-- Left column: saturation/value square, hue and alpha bars.
 	local colorSquare = Instance.new("TextButton")
 	colorSquare.Name = UUID.Static("ColorSquare")
 	colorSquare.AutoButtonColor = false
@@ -273,7 +259,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	local squareShadow = Instance.new("UIShadow")
 	squareShadow.Color = (theme and theme.PopupShadowColor)
 	squareShadow.Parent = colorSquare
-	-- Gradients keep the rendered pixels exact against the s and v maths.
 	local satOverlay = Instance.new("Frame")
 	satOverlay.Name = UUID.Static("SaturationOverlay")
 	satOverlay.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
@@ -350,7 +335,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	hueBar.Size = UDim2.fromOffset(LEFT_WIDTH, 16)
 	hueBar.Position = UDim2.fromOffset(SIDE_PAD, HUE_TOP + 16)
 	hueBar.Parent = popup
-	-- The hue bar is a pill; the alpha bar is intentionally square.
 	addCorner(hueBar, UDim.new(0.5, 0))
 	local hueGradient = Instance.new("UIGradient")
 	hueGradient.Color = ColorSequence.new({
@@ -415,7 +399,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	alphaStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	alphaStroke.Parent = alphaBar
 	barStrokes[#barStrokes + 1] = alphaStroke
-	-- Knob sits beside the bar, which clips its checker.
 	local alphaKnob = Instance.new("Frame")
 	alphaKnob.Name = UUID.Static("AlphaKnob")
 	alphaKnob.BorderSizePixel = 0
@@ -432,7 +415,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	alphaKnobStroke.Parent = alphaKnob
 	addCorner(alphaKnob, UDim.new(1, 0))
 
-	-- Right column: hex field, RGB fields, presets and recents.
 	local hexShell = Instance.new("Frame")
 	hexShell.Name = UUID.Static("HexField")
 	hexShell.BorderSizePixel = 0
@@ -567,7 +549,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	recentLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	recentLayout.Parent = recentGrid
 
-	-- Footer: original and new wells, cancel and confirm.
 	local interactions = Instance.new("Frame")
 	interactions.Name = UUID.Static("Interactions")
 	interactions.BorderSizePixel = 0
@@ -746,7 +727,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		refreshInputs()
 	end
 
-	-- Any direct set (hex, RGB, preset, open) supersedes a preset glide.
 	self._cancelGlide = function(me)
 		me._glideToken = (me._glideToken or 0) + 1
 	end
@@ -772,7 +752,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		refreshVisuals()
 	end
 
-	-- Preset clicks glide the handles together; a newer set cancels the run.
 	self._glideToColor = function(me, color)
 		if typeof(color) ~= "Color3" then
 			return
@@ -781,7 +760,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		local token = me._glideToken
 		local h0, s0, v0 = me._hue, me._sat, me._val
 		local h1, s1, v1 = color:ToHSV()
-		-- Short way round the wheel, so the hue never sweeps the long arc.
+		-- Take the short way round the wheel so the hue never sweeps the long arc.
 		local dh = h1 - h0
 		if dh > 0.5 then
 			dh -= 1
@@ -869,7 +848,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		me:_rebuildRecent()
 	end
 
-	-- Recolours in place so an open or cached picker follows a theme switch.
 	self.ApplyTheme = function(me, newTheme)
 		if not me.Popup then
 			return
@@ -915,7 +893,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		me.CancelShadow.Color = newTheme.PopupNeutralColor or me.CancelShadow.Color
 	end
 
-	-- Fits the scaled card so it never renders below its design size.
 	local function computeFit()
 		local area = parent.AbsoluteSize
 		if area.X <= 0 or area.Y <= 0 then
@@ -948,7 +925,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		me:_connectOutsideClick()
 	end
 
-	-- Armed in Open, dropped in Close and Destroy.
 	self._connectOutsideClick = function(me)
 		if me._outsideConn then
 			return
@@ -965,7 +941,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 				return
 			end
 			local p = input.Position
-			-- Descendants count as inside so overhanging content is not misread.
 			local pos = me.Popup.AbsolutePosition
 			local size = me.Popup.AbsoluteSize
 			local inside = p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
@@ -981,7 +956,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 				end
 			end
 			if not inside then
-				-- Click-off confirms, keeping the current colour.
 				me:_Confirm()
 			end
 		end)
@@ -1000,7 +974,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		end
 		me.IsOpen = false
 		me._isOpen = false
-		-- Stops a glide so it cannot repaint a closing popup.
 		me:_cancelGlide()
 		me:_disconnectOutsideClick()
 		if me._hideTimer then
@@ -1038,12 +1011,11 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		me.OnCancel()
 	end
 
-	-- Hides without firing callbacks, as when another popup opens.
+	-- Hide without firing callbacks, as when another popup opens.
 	self.Hide = function(me)
 		me:Close()
 	end
 
-	-- Cross-popup dismissal; resolves like a click-off.
 	self.Dismiss = function(me)
 		me:_Confirm()
 	end
@@ -1099,7 +1071,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		local squarePos = colorSquare.AbsolutePosition
 		local x = clamp((screenPosition.X - squarePos.X) / size.X, 0, 1)
 		local y = clamp((screenPosition.Y - squarePos.Y) / size.Y, 0, 1)
-		-- Keeps the hue; saturation is x and value is 1 - y.
 		self:_setHSVAndUpdate(self._hue, x, 1 - y)
 	end
 	local function setFromHuePosition(screenPosition)
@@ -1120,7 +1091,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		local t = clamp((screenPosition.X - barPos.X) / size.X, 0, 1)
 		self:_setAlphaAndUpdate(t * ALPHA_MAX)
 	end
-	-- The whole surface is tracked manually; UIDragDetector drags only its instance.
+	-- UIDragDetector only drags its own instance, so the whole surface is tracked manually.
 	local squareDragging = false
 	local hueDragging = false
 	local alphaDragging = false
@@ -1154,7 +1125,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 			setFromAlphaPosition(input.Position)
 		end
 	end)
-	-- Global drag survives the cursor leaving the bars; dropped in Destroy.
 	self._dragChangedConnection = UserInputService.InputChanged:Connect(function(input)
 		if
 			input.UserInputType == Enum.UserInputType.MouseMovement
@@ -1181,7 +1151,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	end)
 
 	local function setStrokeBright(stroke, bright)
-		-- Read the live theme so hover after a switch does not write old colours.
 		local liveTheme = ThemeManager.GetTheme(self._theme)
 		local baseTrans = liveTheme.StrokeTransparency or 0.95
 		local baseColor = liveTheme.StrokeColor or Color3.fromRGB(255, 255, 255)
@@ -1201,7 +1170,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 				self:_setAlphaAndUpdate(parsedAlpha)
 			end
 		end
-		-- Rewrite canonical state, so invalid text snaps back and valid text normalises.
 		refreshInputs()
 		setStrokeBright(hexStroke, false)
 	end)

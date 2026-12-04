@@ -11,8 +11,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local KeybindDispatcher = {}
 
-local byKey = {} -- [keyName] = { [token] = callback }
-local tokenToKey = {} -- reverse lookup for Unregister
+local byKey = {}
+local tokenToKey = {}
 local nextToken = 0
 local connection = nil
 
@@ -21,7 +21,6 @@ local function ensureConnection()
 		return
 	end
 	connection = UserInputService.InputBegan:Connect(function(input, processed)
-		-- Skip input consumed by chat or a focused TextBox.
 		if processed then
 			return
 		end

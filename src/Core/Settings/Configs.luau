@@ -8,7 +8,6 @@
 ]]
 
 --# selene: allow(undefined_variable)
--- getclipboard is an executor global, injected at runtime.
 
 local Configs = {}
 
@@ -30,7 +29,6 @@ function Configs.Build(window, tab)
 	local refreshEditor
 
 	local activeSection = tab:Section({ Name = "Active Config" })
-	-- Bare label: which config the live UI currently reflects.
 	local activeLabel = activeSection:Label({
 		Text = "No config loaded",
 		ShowContainer = false,
@@ -50,7 +48,6 @@ function Configs.Build(window, tab)
 		Default = manager:GetAutoLoad(),
 		Callback = function(state)
 			manager:SetAutoLoad(state)
-			-- Enabling follows the config shown in the library dropdown.
 			if state and selectedName then
 				manager:Select(selectedName)
 			end
@@ -245,7 +242,6 @@ function Configs.Build(window, tab)
 			editor:SetText("{}")
 			return
 		end
-		-- Flush the pending auto-save so the editor matches the file on disk.
 		manager:Flush()
 		editor:SetText(manager:Preview(name) or "{}")
 	end
@@ -262,8 +258,6 @@ function Configs.Build(window, tab)
 			table.insert(items, { name = configName, value = configName })
 		end
 		configDropdown:SetValues(items, false)
-		-- Keep the selection if it still exists, else prefer the active config,
-		-- then the first file.
 		if not (selectedName and table.find(names, selectedName)) then
 			local active = manager.Active
 			selectedName = (active and table.find(names, active)) and active or names[1]
@@ -275,8 +269,6 @@ function Configs.Build(window, tab)
 		activeLabel:SetName(active and ("Loaded: " .. active) or "No config loaded")
 	end
 
-	-- Auto-load runs after the initial UI build; refresh once it has applied
-	-- the saved file so the dropdown and editor show the restored config.
 	manager:OnAutoLoad(function()
 		if window._destroyed then
 			return
@@ -285,7 +277,6 @@ function Configs.Build(window, tab)
 		refreshAll()
 	end)
 
-	-- Deferred so it runs after Window.new's current thread.
 	task.defer(refreshAll)
 end
 

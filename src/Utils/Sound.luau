@@ -3,7 +3,6 @@
 
 	Central audio layer for the UI. One reusable Sound per named asset, all
 	routed through a single AetherisUI SoundGroup.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -14,7 +13,6 @@ local UUID = require("../Utils/UUID")
 
 local SoundUtil = {}
 
--- Every sound the UI can play, keyed by name; Preload walks this table.
 SoundUtil.Assets = {
 	UIStart = "rbxassetid://6958727243",
 	Notification = "rbxassetid://255881176",
@@ -26,7 +24,6 @@ SoundUtil.Assets = {
 	ThemeChange = "rbxassetid://1180994874",
 }
 
--- Per-use tuning re-applied on every Play, so call-site properties still win.
 SoundUtil.Tuning = {
 	UIStart = { Volume = 1 },
 	UIOpen = { Volume = 0.8, PlaybackSpeed = 0.9 },
@@ -98,7 +95,6 @@ local function buildSoundInstances()
 	end
 end
 
--- Loads every sound so the first Play has no delay; a second call is a no-op.
 function SoundUtil.Preload(progressCallback)
 	if preloaded then
 		if progressCallback then
@@ -135,7 +131,6 @@ function SoundUtil.Preload(progressCallback)
 	preloaded = true
 end
 
--- 0-1 progress for callers that poll instead of taking the callback.
 function SoundUtil.GetProgress()
 	if totalCount == 0 then
 		return 1
@@ -147,7 +142,6 @@ function SoundUtil.IsPreloaded()
 	return preloaded and preloadedCount >= totalCount
 end
 
--- Plays a named sound, reusing its instance; properties override tuning for one play.
 function SoundUtil.Play(name, properties)
 	local s = sounds[name]
 	if not s then
@@ -171,7 +165,7 @@ function SoundUtil.Play(name, properties)
 		end
 	end
 
-	-- Stop() first; Play() on a paused sound does not restart it.
+	-- Play() on a paused or playing sound does not restart it, so stop first.
 	s:Stop()
 	s.TimePosition = 0
 	s:Play()

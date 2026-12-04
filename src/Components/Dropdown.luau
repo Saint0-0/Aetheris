@@ -18,7 +18,6 @@ local UUID = require("../Utils/UUID")
 local Dropdown = {}
 Dropdown.__index = Dropdown
 local _counter = 0
--- Icon hover lifts in over 0.15s and settles back over 0.2s.
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 function Dropdown.new(parent, Settings, ShowPopup, theme)
@@ -47,7 +46,6 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 		Stroke = true,
 		ComponentContainer = true,
 	})
-	-- Covers the row so clicks anywhere open the popup.
 	local interact = Instance.new("TextButton")
 	interact.Name = UUID.Static("Interact")
 	interact.BorderSizePixel = 0
@@ -69,7 +67,6 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 	dropdownImage.Size = UDim2.fromOffset(14, 14)
 	dropdownImage.Position = UDim2.new(1, -20, 0.5, 0)
 	dropdownImage.Parent = row
-	-- Selected names sit between the label and the chevron.
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.Name = UUID.Static("SelectedValues")
 	valueLabel.BorderSizePixel = 0
@@ -86,7 +83,7 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 	valueLabel.TextTransparency = (theme and theme.SecondaryTextTransparency) or 0.4
 	valueLabel.Text = ""
 	valueLabel.Parent = row
-	local selectedItems = {} -- array of { name, value }
+	local selectedItems = {}
 	for _, value in ipairs(default) do
 		for _, item in ipairs(items) do
 			if item.value == value then
@@ -95,7 +92,6 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 			end
 		end
 	end
-	-- One text write per selection change, shared by every setter.
 	local function refreshValues()
 		local names = {}
 		for _, item in ipairs(selectedItems) do
@@ -132,13 +128,12 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 				popupInstance = nil
 			end,
 			OnCancel = function()
-				-- Cleared on cancel too, including click-outside.
 				popupInstance = nil
 			end,
 		})
 		popupInstance:Open()
 	end
-	-- Only the interact button, to avoid double-fire from row.InputBegan.
+	-- Bind only the interact button to avoid a double fire from row.InputBegan.
 	interact.MouseButton1Click:Connect(function()
 		openPopup()
 	end)
@@ -154,7 +149,6 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 	end
 	ThemeManager.BindColor(row, "BackgroundColor3", "ComponentBackgroundColor")
 	ThemeManager.BindTransparency(row, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	-- ComponentRow creates and binds the row stroke (Stroke = true).
 	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
 	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	ThemeManager.BindColor(dropdownImage, "ImageColor3", "AccentColor")
@@ -167,7 +161,6 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 			end)
 			popupInstance = nil
 		end
-		-- Row stroke bindings end with its Destroying signal.
 		ThemeManager.UnbindInstance(row)
 		ThemeManager.UnbindInstance(label)
 		ThemeManager.UnbindInstance(dropdownImage)

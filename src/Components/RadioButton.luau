@@ -29,7 +29,6 @@ function RadioButton.new(parent, group, Settings, theme)
 		Theme = theme,
 		LabelWidth = 0.48591,
 	})
-	-- Unselected pill uses the InputBackground tint; painted over when selected.
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Static("RadioHolderFrame")
 	holder.BorderSizePixel = 0
@@ -100,7 +99,6 @@ function RadioButton.new(parent, group, Settings, theme)
 	activatedImage.Image = "rbxassetid://8445470984"
 	activatedImage.ImageRectSize = Vector2.new(96, 96)
 	activatedImage.ImageRectOffset = Vector2.new(804, 904)
-	-- Settings.Icon replaces the default mark and clears the sprite crop.
 	local iconOverride = Settings.Icon
 	if type(iconOverride) == "string" and iconOverride ~= "" then
 		activatedImage.Image = iconOverride
@@ -129,7 +127,6 @@ function RadioButton.new(parent, group, Settings, theme)
 	local expandedSize =
 		UDim2.new(baseSize.X.Scale * 1.20, baseSize.X.Offset, baseSize.Y.Scale * 1.20, baseSize.Y.Offset)
 
-	-- Transparencies are tweened; current values are the starting point.
 	local function playOn()
 		Tween.Play(label, "OnOff", {
 			TextTransparency = theme.PrimaryTextTransparency,
@@ -148,7 +145,6 @@ function RadioButton.new(parent, group, Settings, theme)
 		Tween.Play(holderStroke, "OnOff", {
 			Transparency = 1,
 		})
-		-- Selection changes the stroke, so keep the PageFade base in sync.
 		holderStroke:SetAttribute(UUID.Static("PageFadeBase"), 1)
 	end
 
@@ -173,7 +169,6 @@ function RadioButton.new(parent, group, Settings, theme)
 		holderStroke:SetAttribute(UUID.Static("PageFadeBase"), theme.StrokeTransparency or 0.4)
 	end
 
-	-- Hovering either the holder or the button drives the same visuals.
 	local function enterHover()
 		Tween.Play(bounceScale, "HoverIn", { Scale = 1.02 })
 		if self.IsSelected then
@@ -232,7 +227,6 @@ function RadioButton.new(parent, group, Settings, theme)
 		hit.MouseEnter:Connect(enterHover)
 		hit.MouseLeave:Connect(leaveHover)
 	end
-	-- The button fills the holder, so its click covers the whole pill.
 	button.MouseButton1Down:Connect(pressDown)
 	button.MouseButton1Up:Connect(pressUp)
 	button.MouseButton1Click:Connect(handleClick)
@@ -249,14 +243,12 @@ function RadioButton.new(parent, group, Settings, theme)
 	if default then
 		self._default = true
 	end
-	-- Stateless properties are bindings, needing no ApplyTheme body.
 	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
 	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	ThemeManager.BindColor(button, "BackgroundColor3", "PrimaryColor")
 	ThemeManager.BindColor(holder, "BackgroundColor3", "InputBackgroundColor")
 	ThemeManager.BindTransparency(holder, "BackgroundTransparency", "InputBackgroundTransparency")
 	ThemeManager.BindColor(holderStroke, "Color", "StrokeColor")
-	-- Selected hides the stroke; Unselected reads the theme value.
 	self._strokeHandle = ThemeManager.BindTransparency(
 		holderStroke,
 		"Transparency",
@@ -304,7 +296,7 @@ function RadioButton.new(parent, group, Settings, theme)
 				holderStroke:SetAttribute(UUID.Static("PageFadeBase"), holderStroke.Transparency)
 				WallpaperManager.ApplyThumb(backImage, theme, "Base")
 				backImage.Visible = not (theme.WallpaperEnabled == false)
-				-- Re-apply state directly; ApplyTheme cancels in-flight tweens.
+				-- ApplyTheme cancels in-flight tweens, so re-apply state directly.
 				if me.IsSelected then
 					button.BackgroundTransparency = 0
 					activatedImage.ImageTransparency = 0

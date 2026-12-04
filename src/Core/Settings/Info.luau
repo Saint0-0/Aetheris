@@ -4,7 +4,6 @@
 	Default Info page: what the library is, where to find it and who made it.
 	Links use the inline {label:action} syntax, so page links navigate and
 	copy links write to the clipboard with a confirmation toast.
-
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]

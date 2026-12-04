@@ -17,7 +17,6 @@ local PageAwareness = require("../Utils/PageAwareness")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 
--- Framing crop: focus offset and distance as fractions of model height.
 local FRAMING = {
 	Full = { focus = 0.0, distance = 1.25 },
 	UpperBody = { focus = 0.18, distance = 0.55 },
@@ -32,10 +31,9 @@ local INFO_ROWS = {
 	{ caption = "ACCOUNT AGE", key = "AccountAge", suffix = " days" },
 }
 
-local STATIC_YAW = math.rad(-20) -- Slight 3/4 angle when not rotating.
-local ORBIT_SPEED = 0.35 -- Radians per second; one revolution takes about 18s.
+local STATIC_YAW = math.rad(-20)
+local ORBIT_SPEED = 0.35
 
--- Health ramp from red to yellow to green; deliberately not theme-bound.
 local HEALTH_LOW = Color3.fromRGB(226, 70, 70)
 local HEALTH_MID = Color3.fromRGB(245, 195, 75)
 local HEALTH_HIGH = Color3.fromRGB(85, 220, 110)
@@ -62,7 +60,6 @@ function Viewport.new(parent, Settings, theme)
 	Settings = Settings or {}
 	local self = setmetatable({}, Viewport)
 	self._theme = theme
-	-- The orbit early-returns off screen, which is cheaper than reconnecting.
 	self._pageActive = true
 	local height = Settings.Height or 160
 	local framing = FRAMING[Settings.Framing] and Settings.Framing or "Full"
@@ -70,7 +67,6 @@ function Viewport.new(parent, Settings, theme)
 	-- Info opts into the info column; HealthBar = false drops the side bar.
 	local showInfo = type(Settings.Info) == "table"
 	local healthBar = Settings.HealthBar ~= false
-	-- Gap to the side bar, plus the bar width when present.
 	local viewportRight = if healthBar then 7 else 3
 	local infoRows = {}
 	if showInfo then
@@ -102,7 +98,6 @@ function Viewport.new(parent, Settings, theme)
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = frame
 
-	-- Holder owns the viewport and bar pair and is scale-positioned.
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Static("ViewportHolder")
 	holder.BorderSizePixel = 0
@@ -112,13 +107,11 @@ function Viewport.new(parent, Settings, theme)
 	holder.Size = if showInfo then UDim2.fromScale(0.55, 0.9) else UDim2.fromScale(0.94, 0.9)
 	holder.Parent = frame
 	if showInfo then
-		-- 150px cap plus margin, applied to the holder.
 		local holderConstraint = Instance.new("UISizeConstraint")
 		holderConstraint.MaxSize = Vector2.new(150 + viewportRight, math.huge)
 		holderConstraint.Parent = holder
 	end
 
-	-- Input-well tint; the right margin leaves room for the health bar.
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = UUID.Static("PlayerViewport")
 	viewport.BorderSizePixel = 0
@@ -130,13 +123,11 @@ function Viewport.new(parent, Settings, theme)
 	viewport.Ambient = Color3.fromRGB(126, 126, 134)
 	viewport.LightColor = Color3.fromRGB(255, 255, 255)
 	viewport.LightDirection = Vector3.new(-1, -1.2, -0.8).Unit
-	-- ImageTransparency is the one opacity that reaches the rendered 3D image,
-	-- so page fades tween it directly; a CanvasGroup would freeze the orbit.
+	-- ImageTransparency reaches the rendered 3D image; a CanvasGroup would freeze the orbit.
 	viewport.ImageTransparency = 0
 	viewport.Parent = holder
 	newCorner(viewport, 4)
 
-	-- Slim bar at the right edge, filled from the bottom by humanoid health.
 	local healthTrack, healthStroke, healthFill
 	if healthBar then
 		healthTrack = Instance.new("Frame")
@@ -174,7 +165,6 @@ function Viewport.new(parent, Settings, theme)
 	local worldModel = Instance.new("WorldModel")
 	worldModel.Parent = viewport
 
-	-- Caption over value rows; skipped without an Info table.
 	local valueLabels = {}
 	if showInfo then
 		local infoColumn = Instance.new("Frame")
@@ -224,7 +214,6 @@ function Viewport.new(parent, Settings, theme)
 			value.TextSize = 13
 			value.TextXAlignment = Enum.TextXAlignment.Right
 			value.TextTruncate = Enum.TextTruncate.AtEnd
-			-- Static rows carry text; key rows fill in on bind.
 			value.Text = if spec.text ~= nil then tostring(spec.text) .. (spec.suffix or "") else ""
 			value.Parent = row
 			valueLabels[index] = value
@@ -232,7 +221,7 @@ function Viewport.new(parent, Settings, theme)
 	end
 
 	local yaw = STATIC_YAW
-	local boxCF, boxSize -- bounding box; nil until a clone exists
+	local boxCF, boxSize
 	local clone
 	local renderConn, charAddedConn, healthConn
 	local bindToken = 0
@@ -250,7 +239,6 @@ function Viewport.new(parent, Settings, theme)
 		camera.CFrame = CFrame.lookAt(camPos, focus)
 	end
 
-	-- Reads the source humanoid, which stays live unlike the stripped clone.
 	local function bindHealth(character)
 		if not healthFill then
 			return
@@ -296,7 +284,6 @@ function Viewport.new(parent, Settings, theme)
 				descendant:Destroy()
 			end
 		end
-		-- Frame off the bounding box so R6, R15 and scaled avatars crop evenly.
 		local root = clone:FindFirstChild("HumanoidRootPart")
 		if root then
 			root.Anchored = true
@@ -316,7 +303,6 @@ function Viewport.new(parent, Settings, theme)
 			charAddedConn = nil
 		end
 		for index, spec in ipairs(infoRows) do
-			-- Static text rows never change; key rows read the player live.
 			local label = valueLabels[index]
 			if label and spec.key then
 				local raw
@@ -340,7 +326,6 @@ function Viewport.new(parent, Settings, theme)
 			boxCF, boxSize = nil, nil
 			return
 		end
-		-- A respawn or swap may queue this attach late.
 		local function attachIfCurrent(character)
 			if token == bindToken and frame.Parent then
 				attach(character)
@@ -354,7 +339,6 @@ function Viewport.new(parent, Settings, theme)
 		end)
 	end
 
-	-- One RenderStepped connection; static views keep yaw fixed.
 	if rotating then
 		renderConn = RunService.RenderStepped:Connect(function(deltaTime)
 			if not self._pageActive then
@@ -368,7 +352,6 @@ function Viewport.new(parent, Settings, theme)
 		end)
 	end
 
-	-- Pause the orbit off page to skip per-frame camera maths.
 	PageAwareness.Register(frame, {
 		OnInactive = function()
 			self._pageActive = false
@@ -390,7 +373,6 @@ function Viewport.new(parent, Settings, theme)
 	if healthBar then
 		ThemeManager.BindColor(healthTrack, "BackgroundColor3", "InputBackgroundColor")
 		ThemeManager.BindTransparency(healthTrack, "BackgroundTransparency", "InputBackgroundTransparency")
-		-- The health fill follows humanoid health, never the theme.
 		ThemeManager.BindColor(healthStroke, "Color", "StrokeColor")
 		ThemeManager.BindTransparency(healthStroke, "Transparency", "StrokeTransparency")
 	end
@@ -399,8 +381,7 @@ function Viewport.new(parent, Settings, theme)
 		ThemeManager.BindTransparency(value, "TextTransparency", "PrimaryTextTransparency")
 	end
 
-	-- Window teardown destroys the shell without calling component Destroy
-	-- methods, so the frame itself owns the disconnect.
+	-- Window teardown skips component Destroy, so the frame owns the disconnect.
 	local function cleanup()
 		if renderConn then
 			renderConn:Disconnect()
@@ -449,7 +430,6 @@ function Viewport.new(parent, Settings, theme)
 				end
 			end,
 			Destroy = function(_self)
-				-- Disconnect orbit, respawn and health connections explicitly.
 				cleanup()
 				if frame and frame.Parent then
 					frame:Destroy()

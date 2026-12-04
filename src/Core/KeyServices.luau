@@ -8,15 +8,12 @@
 ]]
 
 --# selene: allow(undefined_variable)
--- Executor APIs are injected by the host, not defined in source.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local SettingsStore = require("./Settings/SettingsStore")
 
 local KeyServices = {}
-
--- SHA-256 over bit32; Platoboost identifiers and nonces are hex digests.
 
 local bit32_band, bit32_bnot, bit32_bxor = bit32.band, bit32.bnot, bit32.bxor
 local bit32_lshift, bit32_rshift, bit32_rrotate = bit32.lshift, bit32.rshift, bit32.rrotate
@@ -205,8 +202,6 @@ local PB_RATE_LIMIT = "you are being rate limited, please wait a moment and try 
 local PB_BAD_STATUS = "the key server returned a bad response, please try again later."
 local PB_LINK_CACHE_TIME = 600
 
--- The working host is shared by every service instance and persisted, so a
--- later session skips the three-host probe at startup.
 local cachedHost = nil
 
 local function rememberedHost()
@@ -279,7 +274,6 @@ function Platoboost:_host()
 	return self.host
 end
 
--- A dead cached host falls back to a fresh probe on the next request.
 function Platoboost:_resetHost()
 	self.host = nil
 	forgetHost()
@@ -307,7 +301,6 @@ function Platoboost:_send(options)
 	return res
 end
 
--- Nonce responses are signed with the secret; verify the stamp.
 function Platoboost:_integrityOk(data, nonce)
 	if not self.useNonce then
 		return true
@@ -356,7 +349,6 @@ function Platoboost:_verify(key)
 		return true
 	end
 
-	-- Site-minted keys start with KEY_ and must be redeemed first.
 	if key:sub(1, 4) == "KEY_" then
 		return self:_redeem(key)
 	end
@@ -502,7 +494,6 @@ function Panda:_load()
 	end
 
 	-- selene: allow(incorrect_standard_library_use)
-	-- HttpGet is a real DataModel method; older selene stds omit it.
 	local okFetch, src = pcall(function()
 		return game:HttpGet(PANDA_LIB_URL)
 	end)
@@ -582,7 +573,6 @@ function Panda:GetKeyLink()
 	return nil, "couldn't get the key link."
 end
 
--- { Type = "custom", Validate = fn(key), GetLink = fn() }; both hooks optional.
 local Custom = {}
 Custom.__index = Custom
 
@@ -621,7 +611,6 @@ function Custom:GetKeyLink()
 	return nil, "couldn't get the key link."
 end
 
--- { Type = "stub", Keys = {...}, Link = url }; empty Keys accepts any non-empty key.
 local Stub = {}
 Stub.__index = Stub
 
@@ -684,7 +673,6 @@ function KeyServices.Create(config)
 	local staticKey = config.Key
 	local validator = { Services = services, Config = config }
 
-	-- A nil value means no static key is configured; true or false is final.
 	local function checkStatic(key)
 		if staticKey == nil then
 			return nil
@@ -827,8 +815,6 @@ function KeyServices.ClearRecord()
 	end
 end
 
--- Newest first, trimmed, de-duplicated. Legacy records stored one key in
--- record.Key, so that value seeds the list when record.Keys is absent.
 local MAX_SAVED_KEYS = 8
 
 function KeyServices.GetSavedKeys(record)
@@ -855,8 +841,6 @@ function KeyServices.GetSavedKeys(record)
 	return out
 end
 
--- Moves the key to the front and drops any duplicate, so re-entering an
--- existing key never grows the list. Mutates and returns the record.
 function KeyServices.AddSavedKey(record, key)
 	record = type(record) == "table" and record or {}
 	key = trimKey(key or "")
@@ -919,9 +903,6 @@ function KeyServices.FetchDiscordStats(guildId)
 	if not data then
 		return nil
 	end
-	-- widget.json returns "presence_count"; "members" is an array of online
-	-- members, not a total, so it only counts when the endpoint ever sends a
-	-- number (some proxies add one).
 	local members = tonumber(data.members)
 	return {
 		Online = tonumber(data.presence_count) or tonumber(data.approximate_presence_count),

@@ -2,11 +2,8 @@
 	Aetheris/Components/DataTable.luau
 
 	A compact field card that opens a searchable, sortable table in a modal
-	popup (Popups/DataTablePopUp). Keeping the rows out of the page avoids
-	cramped inline tables while preserving the full row API.
-
-	Rows are plain tables with an `id` (or `Id`) plus one field per column Key.
-
+	popup. Rows are plain tables with an `id` (or `Id`) plus one field per
+	column Key.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -33,7 +30,7 @@ local ACTION_MIN_W = 44
 local ACTION_MAX_W = 80
 local DEFAULT_MIN_COLUMN_W = 86
 
--- Warn once per table when actions are dropped, never silently truncate.
+-- Warn once per table when actions are dropped instead of truncating silently.
 local warnedActionTables = {}
 local function warnDroppedActions(name, total, max)
 	local key = tostring(name or "Data Table")
@@ -52,9 +49,7 @@ local function warnDroppedActions(name, total, max)
 	)
 end
 
--- Actions is the multi-button form; Action stays as a one-item shorthand.
--- A present Actions table wins, even when empty, so callers can clear buttons
--- without removing the key.
+-- A present Actions table wins even when empty; Action is the one-button shorthand.
 local function collectActions(settings)
 	local list = {}
 	if type(settings.Actions) == "table" then
@@ -89,7 +84,6 @@ end
 
 local function copyRow(source)
 	local row = table.clone(source)
-	-- Internal insertion order; never part of the public row shape.
 	row._seq = nil
 	return row
 end
@@ -98,7 +92,6 @@ local function isInternalRowKey(key)
 	return key == "_id" or key == "_seq" or key == "_color"
 end
 
--- Compares the caller-facing fields so SetRows can skip a no-op refresh.
 local function rowDataMatches(existing, incoming)
 	for key, value in pairs(incoming) do
 		if not isInternalRowKey(key) and existing[key] ~= value then
@@ -124,11 +117,7 @@ local function rowId(row, index)
 	return id
 end
 
--- One comparable slot per value, so a column holding mixed types still sorts
--- consistently. Rank 1 is numeric, 2 is anything stringy, and 3 is empty
--- (nil or NaN) which always sorts last. Without this, comparing a number to a
--- string as text can make the comparator intransitive and table.sort raises
--- "invalid order function for sorting".
+-- Rank values before comparing so mixed-type columns cannot make table.sort raise.
 local function rankAndValue(value)
 	local kind = typeof(value)
 	if kind == "number" then
@@ -185,9 +174,7 @@ function DataTable.new(parent, Settings, theme, window)
 	self._rows = {}
 	self._rowsById = {}
 	self._order = 0
-	-- Bumped when rows or columns change, so sorts and repaints can reuse the search index.
 	self._contentVersion = 0
-	-- Sorted arrays per key and direction, cached for one content version.
 	self._sortCacheVersion = -1
 	self._sortCache = {}
 	self._sortScratch = {}
@@ -320,7 +307,6 @@ function DataTable.new(parent, Settings, theme, window)
 
 	local popup = nil
 
-	-- Sort keys are decorated once per row, then cached per content version, key and direction.
 	local function sortedRows()
 		local key = self._sortBy
 		local count = #self._rows
@@ -369,13 +355,11 @@ function DataTable.new(parent, Settings, theme, window)
 				return a.Rank < b.Rank
 			end
 			if a.Rank ~= 3 and a.Value ~= b.Value then
-				-- Direction applies inside a rank only, so empty cells stay last.
 				if descending then
 					return a.Value > b.Value
 				end
 				return a.Value < b.Value
 			end
-			-- Tie-break on insertion order, which is always unique and numeric.
 			return a.Seq < b.Seq
 		end)
 
@@ -446,8 +430,6 @@ function DataTable.new(parent, Settings, theme, window)
 		if type(self._onRowClick) == "function" then
 			self._onRowClick(row._id, copyRow(row))
 		end
-		-- The callback may have removed the row, so only select it when it is
-		-- still the live entry for that id.
 		if self._selectable and self._rowsById[row._id] == row and self._selectedId ~= row._id then
 			setSelection(row._id, row)
 			render()
@@ -458,8 +440,6 @@ function DataTable.new(parent, Settings, theme, window)
 		if popup then
 			return popup
 		end
-		-- Resolve at creation so a popup first opened after a theme switch is
-		-- stamped with the live theme, not the one captured at build time.
 		popup = DataTablePopUp.new(self._popupParent, { Theme = ThemeManager.GetCurrent(), Window = window })
 		popup.OnSort = function(key)
 			if self._sortBy == key then
@@ -470,8 +450,7 @@ function DataTable.new(parent, Settings, theme, window)
 			end
 			render()
 		end
-		-- Only wire row clicks when a caller actually asked for them, so plain
-		-- tables keep their previous non-interactive rows.
+		-- Row clicks are wired only when the caller supplies handlers.
 		if self._selectable or type(self._onRowClick) == "function" then
 			popup.OnRowClick = function(id)
 				local row = self._rowsById[id]
@@ -490,13 +469,10 @@ function DataTable.new(parent, Settings, theme, window)
 			window:_claimPopup(instance)
 		end
 		instance:Open()
-		-- Same open cue as the dropdown and colour picker popups.
 		Sound.Play("Notification")
 	end
 
 	root.MouseButton1Click:Connect(openPopup)
-	-- Hover derives from the live theme; the resting value must follow a
-	-- switch, otherwise unhover jumps to the theme captured at build time.
 	local function restingTransparency()
 		return ThemeManager.Get("ComponentBackgroundTransparency") or 0.985
 	end
@@ -574,7 +550,6 @@ function DataTable.new(parent, Settings, theme, window)
 					end
 				end
 
-				-- Same ids and same order: nothing to repaint.
 				if #nextRows ~= #me._rows then
 					changed = true
 				else
@@ -594,7 +569,6 @@ function DataTable.new(parent, Settings, theme, window)
 
 				me._rows = nextRows
 				me._rowsById = nextById
-				-- Keep the selection only while its id survives the replacement.
 				if me._selectedId ~= nil and not me._rowsById[me._selectedId] then
 					setSelection(nil, nil)
 					changed = true
@@ -639,8 +613,6 @@ function DataTable.new(parent, Settings, theme, window)
 				end
 				me._contentVersion += 1
 				if popup and popup.IsOpen then
-					-- A sort-key change moves the row; anything else repaints the
-					-- one live row frame without touching the rest of the table.
 					if me._sortBy ~= nil and patch[me._sortBy] ~= nil then
 						render()
 					else
@@ -661,7 +633,6 @@ function DataTable.new(parent, Settings, theme, window)
 						break
 					end
 				end
-				-- Removing the selected row leaves nothing selected.
 				if me._selectedId == id then
 					setSelection(nil, nil)
 				end
@@ -717,8 +688,7 @@ function DataTable.new(parent, Settings, theme, window)
 				render()
 				return me
 			end,
-			-- Applies the popup filter immediately instead of waiting for the
-			-- typing debounce. Returns false until the popup exists.
+			-- Flushes the filter immediately; returns false until the popup exists.
 			SetSearchQuery = function(_, text)
 				if not popup then
 					return false
@@ -726,7 +696,6 @@ function DataTable.new(parent, Settings, theme, window)
 				popup:SetSearchQuery(text)
 				return true
 			end,
-			-- Applies the debounced filter without rewriting the search field.
 			ApplySearchQuery = function(_, text)
 				if not popup then
 					return false

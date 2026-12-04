@@ -1,7 +1,7 @@
 --[[
 	Aetheris/Themes/CustomThemeManager.luau
 
-	Manages user-created custom themes: saving to and loading from Aetheris/Custom Themes/ as JSON.
+	Manages user-created custom themes, saved as JSON under Aetheris/Custom Themes/.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -102,7 +102,6 @@ local function serializeTheme(def)
 end
 
 local function deserializeTheme(raw, baseName)
-	-- Missing keys come from the preset the creator started from.
 	local base = ThemeDefinitions.Base
 	if type(baseName) == "string" and ThemeDefinitions.IsTheme(ThemeDefinitions[baseName]) then
 		base = ThemeDefinitions[baseName]
@@ -119,8 +118,7 @@ local function deserializeTheme(raw, baseName)
 	return out
 end
 
--- Custom themes must not shadow a built-in name, or deleting one would remove
--- the built-in definition from the live registry.
+-- A custom name must not shadow a built-in, or deleting it would remove the built-in.
 local function registerTheme(themeName, theme)
 	local existing = _customThemes[themeName]
 	if not existing and ThemeDefinitions[themeName] then

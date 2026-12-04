@@ -1,10 +1,9 @@
 --[[
 	Aetheris/Components/Video.luau
 
-	Video player with a configurable source, height and looping. VideoFrame has
-	no transparency of its own, so the video sits in a CanvasGroup whose
-	GroupTransparency carries page fades and :SetFade. A tagged gradient stays
-	attached for callers that still drive `FadeGradient` directly.
+	Video player with a configurable source, height and looping, rendered in a
+	CanvasGroup so page fades can carry its transparency. A tagged gradient
+	stays attached for callers that drive `FadeGradient` directly.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -31,7 +30,7 @@ function Video.new(parent, Settings, theme)
 	frame.BackgroundColor3 = (theme and theme.ComponentBackgroundColor)
 	frame.BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
 	frame.Size = UDim2.new(1, 0, 0, height)
-	frame.Position = UDim2.fromScale(0, 0.8891) -- from export; anchor stays at top
+	frame.Position = UDim2.fromScale(0, 0.8891)
 	frame.AnchorPoint = Vector2.new(0, 0)
 	frame.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	frame:SetAttribute(UUID.Static("IsComponentContainer"), true)
@@ -44,8 +43,7 @@ function Video.new(parent, Settings, theme)
 	stroke.Color = (theme and theme.StrokeColor)
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = frame
-	-- CanvasGroup composites the VideoFrame, so GroupTransparency fades the
-	-- rendered video itself; TreeFade captures the group and skips its children.
+	-- VideoFrame has no transparency of its own, so a CanvasGroup carries page fades.
 	local media = Instance.new("CanvasGroup")
 	media.Name = UUID.Static("VideoMedia")
 	media.BorderSizePixel = 0
@@ -68,8 +66,7 @@ function Video.new(parent, Settings, theme)
 	local videoCorner = Instance.new("UICorner")
 	videoCorner.CornerRadius = UDim.new(0, 6)
 	videoCorner.Parent = videoFrame
-	-- Kept for compatibility: a tagged gradient still fades a bare VideoFrame
-	-- for callers that drive `FadeGradient` themselves. Page fades use the group.
+	-- The tagged gradient stays for callers that drive FadeGradient directly.
 	local fadeGradient = VideoFade.attach(videoFrame)
 	self.FadeGradient = fadeGradient
 	videoFrame.Video = videoId
@@ -79,13 +76,11 @@ function Video.new(parent, Settings, theme)
 	self.Frame = frame
 	self.Media = media
 	self.VideoFrame = videoFrame
-	-- True while playback is wanted, so an explicit Pause() sticks.
 	self._wantPlay = true
 	ThemeManager.BindColor(frame, "BackgroundColor3", "ComponentBackgroundColor")
 	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "ComponentBackgroundTransparency")
 	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Pause off-page and resume on return; this is not gated.
 	PageAwareness.Register(frame, {
 		OnInactive = function()
 			if self._wantPlay then
@@ -98,7 +93,6 @@ function Video.new(parent, Settings, theme)
 			end
 		end,
 	})
-	-- Register does not fire handlers, so sync to the real page state once.
 	if not PageAwareness.IsActive(frame) and self._wantPlay then
 		videoFrame:Pause()
 	end
@@ -140,7 +134,6 @@ function Video.new(parent, Settings, theme)
 			SetHeight = function(_, newHeight)
 				frame.Size = UDim2.new(1, 0, 0, newHeight)
 			end,
-			-- Fades the video in (0) or out (1) via its media group.
 			SetFade = function(_, value, duration)
 				local target = math.clamp(value or 0, 0, 1)
 				local info = if duration

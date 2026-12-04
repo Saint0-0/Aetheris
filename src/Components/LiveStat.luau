@@ -1,11 +1,10 @@
 --[[
 	Aetheris/Components/LiveStat.luau
 
-	Animated numeric stat card with Full and Compact layouts. Values roll through
+	Animated numeric stat card with Full and Compact layouts; values roll through
 	the odometer and tint positive, negative or neutral from the theme accent.
-	The surface stays neutral with a soft accent wash, so the card reads as part
-	of the page instead of a solid coloured block.
-
+	The surface stays neutral with a soft accent wash so the card reads as part
+	of the page.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 	Based on Rayfield Gen 2 code (MPL-2.0)
@@ -24,7 +23,6 @@ local UUID = require("../Utils/UUID")
 local LiveStat = {}
 LiveStat.__index = LiveStat
 
--- 12s per revolution; a shared preset in Utils/Tween.
 local SPIN_PRESET = "SpinStat"
 
 local FULL_HEIGHT = 92
@@ -33,20 +31,17 @@ local FULL_CORNER = 9
 local COMPACT_CORNER = 7
 local ACCENT_BAR = 3
 
--- Rising uses the accent; falling rotates that hue to red.
 local POS_FALLBACK = Color3.fromRGB(0, 170, 127)
 
 local function lighten(c, t)
 	return Color3.new(c.R + (1 - c.R) * t, c.G + (1 - c.G) * t, c.B + (1 - c.B) * t)
 end
 
--- Preserves saturation and value, so a blue accent stays blue-toned.
 local function withHue(c, targetHue)
 	local _, s, v = Color3.toHSV(c)
 	return Color3.fromHSV(targetHue, math.max(s, 0.55), v)
 end
 
--- Memoized: the HSV round trip runs only when the theme changes.
 local cachedTheme, cachedAccents
 local function accentsFor(theme)
 	if theme == cachedTheme and cachedAccents then
@@ -54,16 +49,15 @@ local function accentsFor(theme)
 	end
 	local base = (theme and theme.AccentColor) or POS_FALLBACK
 	local pos = { fill = base, stroke = lighten(base, 0.22) }
-	local negBase = withHue(base, 0.0) -- hue 0 == red
+	local negBase = withHue(base, 0.0)
 	local neg = { fill = negBase, stroke = lighten(negBase, 0.22) }
 	cachedTheme, cachedAccents = theme, { positive = pos, negative = neg, neutral = pos }
 	return cachedAccents
 end
 
--- Static default until _applyAccent swaps in the themed set.
 local ACCENT = accentsFor(nil)
 
--- Comma-grouped integer; a negative rounding to zero shows "0".
+-- A negative value that rounds to zero is shown as "0".
 local function formatNumber(value)
 	if type(value) ~= "number" then
 		return tostring(value)
@@ -111,7 +105,6 @@ function LiveStat.new(parent, Settings, theme)
 	end
 
 	self:_applyAccent(0)
-	-- Re-derives the accent on a theme switch; owner unregisters on destroy.
 	ThemeManager.OnThemeApplied(function()
 		self:_applyAccent(self._direction or 0)
 	end, self._main)
@@ -159,7 +152,6 @@ function LiveStat:_buildFull()
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = main
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Re-stamp after the binding, which only writes on theme change.
 	stroke.Transparency = theme.StrokeTransparency or 0.7
 	self._stroke = stroke
 
@@ -307,7 +299,6 @@ function LiveStat:_buildCompact()
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = main
 	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Re-stamp after the binding, which only writes on theme change.
 	stroke.Transparency = theme.StrokeTransparency or 0.7
 	self._stroke = stroke
 
@@ -396,8 +387,6 @@ function LiveStat:_buildCompact()
 	self._valueOdo:snap(self:_format(self._value))
 end
 
--- Neutral wash plus a slow sheen sweep; the accent bar, tile and chip carry
--- the direction colour without flooding the whole card.
 function LiveStat:_buildAccent(main, cornerRadius, blurSize)
 	local wash = Instance.new("Frame")
 	wash.Name = UUID.Static("AccentWash")
@@ -442,7 +431,6 @@ function LiveStat:_buildAccent(main, cornerRadius, blurSize)
 	self._glow = glow
 end
 
--- Signed percentage, or a signed grouped number in absolute mode.
 function LiveStat:_formatChange(delta)
 	if self._changeMode == "absolute" then
 		if delta > 0 then
@@ -463,7 +451,7 @@ function LiveStat:_format(value)
 end
 
 function LiveStat:_applyAccent(direction)
-	self._direction = direction -- remembered so a theme switch can re-apply it
+	self._direction = direction
 	local themed = accentsFor(ActiveTheme.theme or self._theme)
 	local accent
 	if direction > 0 then
@@ -475,7 +463,6 @@ function LiveStat:_applyAccent(direction)
 	end
 	self._accent = accent
 
-	-- The card base stays neutral; only the wash and small marks recolour.
 	if self._stroke then
 		Tween.Play(self._stroke, "Fast", { Color = accent.stroke })
 	end
@@ -496,7 +483,6 @@ function LiveStat:_applyAccent(direction)
 	end
 end
 
--- StartSpin gates on visibility, so an off-screen card resumes in place.
 function LiveStat:_startSpin()
 	if not self._gradient then
 		return
