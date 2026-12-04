@@ -1958,12 +1958,14 @@ local function runBenchmark()
 	benchRunning = false
 end
 
--- Memory test: repeated bind/unbind and popup churn should leave no retained
--- Luau objects. ThemeManager.GetDebugStats gives an exact binding-array check;
--- gcinfo() reports the Luau heap only and Roblox scripts cannot force a
--- collection (only collectgarbage("count") is allowed), so Studio settles for
--- the incremental collector and reports heap as informational. Executors that
--- allow collectgarbage("collect") get exact heap PASS/FAIL too.
+-- Memory test: repeated bind/unbind, interaction registration and popup churn
+-- should leave no retained Luau objects. ThemeManager.GetDebugStats gives an
+-- exact binding-array check; Interaction.GetDebugStats gives an exact
+-- reset-registry check; gcinfo() reports the Luau heap only and Roblox scripts
+-- cannot force a collection (only collectgarbage("count") is allowed), so
+-- Studio settles for the incremental collector and reports heap as
+-- informational. Executors that allow collectgarbage("collect") get exact heap
+-- PASS/FAIL too.
 local MEMORY_TOLERANCE_KB = 256
 local MEMORY_TOLERANCE_INSTANCES = 8
 local CAN_FORCE_GC = pcall(collectgarbage, "collect")
@@ -2021,6 +2023,7 @@ local function runMemoryTest()
 	local themeDefinitions = Aetheris.ThemeDefinitions or {}
 	local originalTheme = window._themeName or "Alabaster"
 	local holder
+	local interactionHolder
 
 	local ok, err = pcall(function()
 		local baselineInstances = uiInstanceCount()
@@ -2123,6 +2126,57 @@ local function runMemoryTest()
 		local popupKb = collectHeapKb() - popupBaseline
 		local popupInstances = uiInstanceCount() - popupBaselineInstances
 
+		-- The interaction reset registry attaches one Destroying cleanup per
+		-- root. Register a batch, reset it repeatedly, then destroy it: the
+		-- entry count must return to baseline instead of growing per cycle.
+		local interaction = Aetheris.Interaction
+		local interactionKb = 0
+		local interactionGrowth = 0
+		local interactionAfter = 0
+		local interactionResets = 0
+		local interactionInstances = 0
+		local interactionCount = 64
+		local interactionOk = true
+		local interactionSupported = interaction ~= nil and interaction.GetDebugStats ~= nil
+		if interactionSupported then
+			local interactionBaseline = interaction.GetDebugStats().Registered
+			local interactionBaselineInstances = uiInstanceCount()
+			local interactionBaselineKb = collectHeapKb()
+			interactionHolder = Instance.new("Frame")
+			interactionHolder.Name = "BenchmarkInteractionTargets"
+			interactionHolder.Visible = false
+			interactionHolder.Size = UDim2.fromOffset(0, 0)
+			interactionHolder.Parent = window.Base
+			local resetCalls = 0
+			for index = 1, interactionCount do
+				local target = Instance.new("Frame")
+				target.Name = "InteractionTarget" .. index
+				target.Parent = interactionHolder
+				interaction.Register(target, function()
+					resetCalls += 1
+					target.Name = "InteractionTargetReset"
+				end)
+			end
+			interactionGrowth = interaction.GetDebugStats().Registered - interactionBaseline
+			-- Repeated resets must reuse the same entries, not add new ones.
+			for _ = 1, 16 do
+				interaction.ResetUnder(interactionHolder)
+			end
+			interactionResets = resetCalls
+			local afterReset = interaction.GetDebugStats().Registered
+			interactionHolder:Destroy()
+			interactionHolder = nil
+			task.wait(0.2)
+			interactionAfter = interaction.GetDebugStats().Registered - interactionBaseline
+			interactionInstances = uiInstanceCount() - interactionBaselineInstances
+			interactionKb = collectHeapKb() - interactionBaselineKb
+			interactionOk = interactionGrowth == interactionCount
+				and afterReset - interactionBaseline == interactionCount
+				and interactionAfter == 0
+				and interactionResets == interactionCount * 16
+				and math.abs(interactionInstances) <= MEMORY_TOLERANCE_INSTANCES
+		end
+
 		local heapNote = if CAN_FORCE_GC then "" else " (GC not forced)"
 		local function counterVerdict(ok)
 			return if ok then "PASS | " else "FAIL | "
@@ -2185,9 +2239,25 @@ local function runMemoryTest()
 				popupInstances
 			)
 		)
+		if interactionSupported then
+			benchReport(
+				string.format(
+					"Interaction churn  %sregistered %+d -> %+d | resets %d | %+d instances | %+d KB%s",
+					counterVerdict(interactionOk),
+					interactionGrowth,
+					interactionAfter,
+					interactionResets,
+					interactionInstances,
+					interactionKb,
+					heapNote
+				)
+			)
+		else
+			benchReport("Interaction churn  SKIP | this Aetheris build does not expose Interaction.GetDebugStats")
+		end
 		benchReport(
 			string.format(
-				"Limits: bindings threshold+128, %d KB, %d instances; forced GC: %s. gcinfo sees Luau memory only.",
+				"Limits: bindings threshold+128, interaction entries back to baseline, %d KB, %d instances; forced GC: %s. gcinfo sees Luau memory only.",
 				MEMORY_TOLERANCE_KB,
 				MEMORY_TOLERANCE_INSTANCES,
 				if CAN_FORCE_GC then "yes" else "no (Studio)"
@@ -2196,6 +2266,9 @@ local function runMemoryTest()
 	end)
 
 	-- Clean up even if a phase errored, and never leave the benchmark locked.
+	if interactionHolder then
+		interactionHolder:Destroy()
+	end
 	if holder then
 		holder:Destroy()
 	end
@@ -2306,7 +2379,7 @@ end
 
 benchResults:Paragraph({
 	Title = "Memory test",
-	Description = "Uses ThemeManager.GetDebugStats to assert the binding array stays bounded (exact in Studio), and reports live window instances plus Luau heap (gcinfo). Studio cannot force a GC, so heap there is informational. Targets the bind/unbind and popup paths; GPU and C++ Instance memory are out of scope.",
+	Description = "Uses ThemeManager.GetDebugStats to assert the binding array stays bounded and Interaction.GetDebugStats to assert registered reset roots return to baseline after destroy (both exact in Studio), and reports live window instances plus Luau heap (gcinfo). Studio cannot force a GC, so heap there is informational. Targets the bind/unbind, interaction and popup paths; GPU and C++ Instance memory are out of scope.",
 })
 
 benchResults:Button({

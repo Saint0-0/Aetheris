@@ -16,6 +16,7 @@ local Icons = require("./Assets/Icons")
 local Aurora = require("./Utils/Aurora")
 local ThemeManager = require("./Themes/ThemeManager")
 local ThemeDefinitions = require("./Themes/ThemeDefinitions")
+local Interaction = require("./Utils/Interaction")
 
 local Aetheris = {}
 
@@ -23,6 +24,7 @@ Aetheris.Icons = Icons
 Aetheris.Window = Window
 Aetheris.ThemeManager = ThemeManager
 Aetheris.ThemeDefinitions = ThemeDefinitions
+Aetheris.Interaction = Interaction
 
 -- Point the aurora at a glow texture; nil restores the procedural bloom.
 function Aetheris.SetAuroraTexture(id)

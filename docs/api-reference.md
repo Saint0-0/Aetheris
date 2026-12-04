@@ -17,6 +17,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `Aetheris.Window` | table | The Window module itself, for advanced use such as reading `Window.DragStyle`. |
 | `Aetheris.ThemeManager` | table | Theme lookup and bindings: `GetTheme`, `ApplyTheme`, `Bind`, `BindColor`, `BindTransparency`, `Unbind`. `GetDebugStats` reports the binding array length, live count, dropped count and compaction threshold for benchmarks. |
 | `Aetheris.ThemeDefinitions` | table | The named theme tables, one entry per theme. |
+| `Aetheris.Interaction` | table | Transient interaction reset registry: `Register` and `ResetUnder`. `GetDebugStats` reports the number of roots currently holding a reset for benchmarks. |
 | `Aetheris.SetAuroraTexture(id)` | function | Point the aurora glow at an uploaded texture. Pass nil to go back to the built in glow. |
 
 ## CreateWindow settings
