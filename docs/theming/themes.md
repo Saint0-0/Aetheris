@@ -44,4 +44,6 @@ Transparency varies per theme too: some ship a see-through sidebar over an opaqu
 
 ## Wallpapers
 
-Each theme name also names its wallpaper. Aetheris checks `Aetheris/Wallpapers/<name>`, then `assets/wallpapers/<name>.jpg` in the repository. Studio builds only bundle fallbacks for Graphite, Sable, Alabaster, Carmine, Blossom and Lucent; other themes use repository art when it loads. The set is matched by palette: 31 Pexels photographs, five friend-made pieces (Sable and Alabaster share one), and three generated low-poly scenes for Solstice, Belladonna and Mica. Set `Wallpaper` to a file name or asset id for a custom image, or `WallpaperEnabled = false` to hide the art.
+Every native theme carries its own uploaded Roblox wallpaper asset id, named for that theme. Nothing is downloaded at runtime. The gallery loads small `rbxthumb://` crops near the viewport, while the live shell and preview popup use the full asset; leaving the Themes page releases the card art. Base keeps the neutral slate fallback because it has no dedicated art.
+
+Set `Wallpaper` to a local file in `Aetheris/Wallpapers/`, an asset id, or another theme name to override the art. `WallpaperEnabled = false` hides the wallpaper without changing the palette. The JPGs under `assets/wallpapers/` are kept as source art only — builds no longer read them.

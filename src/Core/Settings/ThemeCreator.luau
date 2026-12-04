@@ -235,8 +235,8 @@ function ThemeCreator.Build(window, tab)
 			-- Accent and Primary fall back to each other on older presets.
 			draft.AccentColor = draft.AccentColor or draft.PrimaryColor
 			draft.PrimaryColor = draft.PrimaryColor or draft.AccentColor
-			-- Theme-name first so local and GitHub wallpapers resolve before the
-			-- built-in asset fallback in WallpaperManager.
+			-- A preset name resolves to that theme's built-in wallpaper id, so
+			-- the creator still previews art without a local file.
 			draft.Wallpaper = chosen
 			updateControlsFromDraft()
 			window:Toast({

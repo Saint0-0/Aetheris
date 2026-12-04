@@ -240,7 +240,7 @@ function Notification.new(container, Settings, theme)
 		})
 		-- An explicit override wins; otherwise the theme's named wallpaper is used.
 		if Settings.BackgroundImage == nil then
-			WallpaperManager.ApplyTo(bg, theme, "Base")
+			WallpaperManager.ApplyThumb(bg, theme, "Base")
 		end
 		local bgCorner = new("UICorner", { Parent = bg, CornerRadius = UDim.new(0, CARD_CORNER) })
 		table.insert(self._corners, bgCorner)
@@ -634,7 +634,7 @@ function Notification:ApplyTheme(themeInput)
 		if self._backgroundOverride ~= nil then
 			self._background.Image = self._backgroundOverride
 		else
-			WallpaperManager.ApplyTo(self._background, theme, "Base")
+			WallpaperManager.ApplyThumb(self._background, theme, "Base")
 		end
 		self._background.Visible = (self._backgroundOverride ~= nil) or theme.WallpaperEnabled ~= false
 	end

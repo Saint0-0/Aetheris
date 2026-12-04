@@ -250,7 +250,7 @@ function Window.new(Settings)
 		image.BorderSizePixel = 0
 		image.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 		image.BackgroundTransparency = 1
-		-- Seed the theme's art immediately; the async registry resolves after.
+		-- Seed the theme's art immediately; custom local art resolves in place.
 		WallpaperManager.ApplyTo(image, theme, "Base")
 		image.Size = UDim2.fromScale(1, 1)
 		image.ScaleType = Enum.ScaleType.Crop
@@ -312,7 +312,7 @@ function Window.new(Settings)
 	-- settings write cannot resurrect a disabled layer from stale locals.
 	local function refreshWallpapers(t)
 		t = t or {}
-		-- Custom themes may override the name-keyed art; ApplyTo ignores stale downloads.
+		-- Custom themes may override the shared art with a local file or asset id.
 		WallpaperManager.ApplyTo(windowWallpaper, t, "Base")
 		WallpaperManager.ApplyTo(contentWallpaper, t, "Base")
 		local trans = math.clamp(SettingsStore.Get("WallpaperTransparency") or 0.85, 0, 1)
@@ -1898,7 +1898,7 @@ function Window.new(Settings)
 		local back = btn:FindFirstChild(UUID.Static("BackImage"))
 		if back then
 			-- Resolve from the incoming theme, not the tab's possibly stale art.
-			WallpaperManager.ApplyTo(back, t, "Base")
+			WallpaperManager.ApplyThumb(back, t, "Base")
 			back.ImageTransparency = isActive and 0 or 1
 			-- Restart the spin only when the active state changes.
 			local wasActive = btn:GetAttribute(UUID.Static("PillActive")) == true
@@ -1950,7 +1950,7 @@ function Window.new(Settings)
 		back.Name = UUID.Static("BackImage")
 		back.BorderSizePixel = 0
 		back.BackgroundTransparency = 1
-		WallpaperManager.ApplyTo(back, t, "Base")
+		WallpaperManager.ApplyThumb(back, t, "Base")
 		-- Backdrop and spin only on the active tab.
 		back.ImageTransparency = isActive and 0 or 1
 		back.Size = UDim2.fromScale(1, 1)

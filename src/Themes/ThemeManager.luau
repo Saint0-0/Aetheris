@@ -585,7 +585,7 @@ function ThemeManager.GetTheme(themeInput)
 			theme[k] = v
 		end
 	end
-	-- Named themes key their wallpaper by name; custom tables may carry their own.
+	-- Built-ins carry their wallpaper id; custom tables may carry a file or id.
 	theme.Name = themeTable.Name or key or "Base"
 	-- Custom themes get the same second hue derivation as the built-ins.
 	if theme.ContrastColor == nil then

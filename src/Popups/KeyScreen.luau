@@ -24,7 +24,6 @@ local Aurora = require("../Utils/Aurora")
 local Odometer = require("../Utils/Odometer")
 local Security = require("../Utils/Security")
 local ThemeManager = require("../Themes/ThemeManager")
-local ThemeDefinitions = require("../Themes/ThemeDefinitions")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local KeyServices = require("../Core/KeyServices")
 local SettingsStore = require("../Core/Settings/SettingsStore")
@@ -2571,28 +2570,8 @@ function KeyScreen.Run(keyConfig, opts)
 			Icon = "wallpaper",
 			Weight = 2,
 			Run = function(report)
-				local names = {}
-				for name, def in pairs(ThemeDefinitions) do
-					if name ~= "Base" and ThemeDefinitions.IsTheme(def) then
-						names[#names + 1] = name
-					end
-				end
-				table.sort(names)
-				local total = #names
-				if total == 0 then
-					report(1)
-					return
-				end
-				local done = 0
 				preloadWithDeadline(function(safeReport)
-					WallpaperManager.Prefetch(names, function(finished, count)
-						done = finished
-						safeReport(count > 0 and finished / count or 1)
-					end)
-					local deadline = os.clock() + PRELOAD_TIMEOUT
-					while done < total and os.clock() < deadline do
-						task.wait(0.05)
-					end
+					WallpaperManager.Preload(self._theme, safeReport)
 				end, report)
 			end,
 		},
@@ -2606,23 +2585,6 @@ function KeyScreen.Run(keyConfig, opts)
 					if type(id) == "string" and not seen[id] then
 						seen[id] = true
 						table.insert(list, id)
-					end
-				end
-				-- Warming wallpapers here keeps the Themes tab from hitching.
-				for _, def in pairs(ThemeDefinitions) do
-					if ThemeDefinitions.IsTheme(def) then
-						local wallpaper = def.Wallpaper
-						if type(wallpaper) == "string" and not seen[wallpaper] then
-							seen[wallpaper] = true
-							table.insert(list, wallpaper)
-						end
-					end
-				end
-				-- Native themes resolve by name; their Studio fallbacks still warm here.
-				for _, wallpaper in pairs(WallpaperManager.FallbackRegistry) do
-					if type(wallpaper) == "string" and not seen[wallpaper] then
-						seen[wallpaper] = true
-						table.insert(list, wallpaper)
 					end
 				end
 				if #list == 0 then

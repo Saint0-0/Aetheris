@@ -40,7 +40,7 @@ Thumbs.db
 /plan.md
 
 # Local-only upload assets (aurora is pushed to Roblox by hand).
-# assets/wallpapers/ is committed: WallpaperManager serves it from GitHub.
+# assets/wallpapers/ is committed source art; runtime uses Roblox asset ids.
 /assets/aurora/
 
 # Third-party UI reference material (never shipped)

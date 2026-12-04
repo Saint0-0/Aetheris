@@ -135,7 +135,7 @@ function Slider.new(parent, Settings, theme)
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	backImage.ImageTransparency = 0.5
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	WallpaperManager.ApplyTo(backImage, theme, "Base")
+	WallpaperManager.ApplyThumb(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
 	backImage.Size = UDim2.fromScale(1, 1)
 	backImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -508,7 +508,7 @@ function Slider.new(parent, Settings, theme)
 			ApplyTheme = function(me, newTheme)
 				theme = ThemeManager.GetTheme(newTheme)
 				me._theme = theme
-				WallpaperManager.ApplyTo(backImage, theme, "Base")
+				WallpaperManager.ApplyThumb(backImage, theme, "Base")
 				holder.BackgroundTransparency = 0
 				visual.BackgroundTransparency = 0
 				resetBtn.ImageTransparency = 0

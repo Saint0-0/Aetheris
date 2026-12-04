@@ -1,35 +1,25 @@
 --[[
 	Aetheris/Utils/WallpaperManager.luau
 
-	Resolves theme wallpapers from local executor files, GitHub downloads, or Roblox asset fallbacks.
+	Resolves built-in Roblox wallpapers, small card thumbnails, and optional
+	local executor files. Built-in art is baked into ThemeDefinitions as asset
+	ids, so nothing is downloaded at runtime.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
 
 --# selene: allow(undefined_variable, incorrect_standard_library_use)
 
-local Constants = require("../Constants")
-local UUID = require("./UUID")
+local ContentProvider = game:GetService("ContentProvider")
+local ThemeDefinitions = require("../Themes/ThemeDefinitions")
 
 local WallpaperManager = {}
 
 local ROOT = "Aetheris"
 local WALLPAPERS_FOLDER = "Aetheris/Wallpapers"
-local GITHUB_BASE = "https://raw.githubusercontent.com/Saint0-0/Aetheris/main/assets/wallpapers/"
-
-WallpaperManager.Repository = GITHUB_BASE
-
--- Only the friend-made fallbacks are kept; the stock mountain art was removed.
-local FALLBACK_WALLPAPERS = {
-	Graphite = "rbxassetid://98569091830887",
-	Sable = "rbxassetid://88171125327716",
-	Carmine = "rbxassetid://112056619173488",
-	Alabaster = "rbxassetid://88171125327716",
-	Blossom = "rbxassetid://83848197180836",
-	Lucent = "rbxassetid://78613064348772",
-}
-
-WallpaperManager.FallbackRegistry = FALLBACK_WALLPAPERS
+-- Roughly 2x the gallery card, so the art stays sharp without decoding a 4K image.
+local CARD_WIDTH = 384
+local CARD_HEIGHT = 216
 
 local customAssetFn = (typeof(getcustomasset) == "function" and getcustomasset)
 	or (typeof(getsynasset) == "function" and getsynasset)
@@ -155,238 +145,168 @@ local function findLocalFile(query)
 	return nil
 end
 
--- Percent-encode only what raw.githubusercontent.com needs; slashes and
--- ordinary filename characters stay readable.
-local function encodePath(value)
-	return (string.gsub(value, "[^%w%-%._~/]", function(char)
-		return string.format("%%%02X", string.byte(char))
-	end))
-end
-
-local function httpGet(url)
-	if typeof(game) == "Instance" and typeof(game.HttpGet) == "function" then
-		local ok, res = pcall(function()
-			return game:HttpGet(url)
-		end)
-		if ok and type(res) == "string" and #res > 0 then
-			return res
-		end
-	end
-	local req = (typeof(request) == "function" and request) or (typeof(http_request) == "function" and http_request)
-	if req then
-		local ok, response = pcall(req, { Url = url, Method = "GET" })
-		if ok and type(response) == "table" and (response.StatusCode == 200 or response.Status == 200) then
-			return response.Body
-		end
-	end
-	return nil
-end
-
--- Repository art is JPG, so try that first and avoid two guaranteed 404s.
-local REMOTE_EXTENSIONS = { ".jpg", ".png", ".jpeg", "" }
-
-local function downloadFromGitHub(name)
-	if not hasFileAPI or typeof(writefile) ~= "function" then
-		return nil
-	end
-	WallpaperManager.EnsureFolders()
-	local hasExtension = string.match(name, "%.[%w]+$") ~= nil
-	local extensions = hasExtension and { "" } or REMOTE_EXTENSIONS
-	for _, ext in ipairs(extensions) do
-		local fileName = name .. ext
-		local url = WallpaperManager.Repository .. encodePath(fileName)
-		local data = httpGet(url)
-		if data and #data > 0 then
-			local savePath = WALLPAPERS_FOLDER .. "/" .. fileName
-			local ok = pcall(writefile, savePath, data)
-			if ok then
-				return savePath
-			end
-		end
-	end
-	return nil
-end
-
-local cache = {}
-local pending = {}
-
--- Downloads are throttled so a cold Themes tab does not open every request at once.
-local MAX_ACTIVE_DOWNLOADS = 3
-local downloadQueue = {}
-local activeDownloads = 0
+-- False caches a miss so repeated gallery sweeps do not rescan the folder.
+local localCache = {}
 
 function WallpaperManager.ClearCache()
-	cache = {}
+	localCache = {}
 end
 
-local function pumpDownloads()
-	while activeDownloads < MAX_ACTIVE_DOWNLOADS and #downloadQueue > 0 do
-		local job = table.remove(downloadQueue, 1)
-		activeDownloads += 1
-		task.spawn(function()
-			local downloadedPath = downloadFromGitHub(job.name)
-			local asset
-			if downloadedPath then
-				local ok, resolved = pcall(customAssetFn, downloadedPath)
-				if ok and resolved then
-					asset = resolved
-					cache[job.name] = resolved
-				end
-			end
-			if asset then
-				for _, fn in ipairs(job.callbacks) do
-					if type(fn) == "function" then
-						pcall(fn, asset)
-					end
-				end
-			end
-			pending[job.name] = nil
-			activeDownloads -= 1
-			pumpDownloads()
-		end)
+local function resolveLocal(name)
+	local cached = localCache[name]
+	if cached ~= nil then
+		return cached or nil
 	end
+	if not customAssetFn or not hasFileAPI then
+		localCache[name] = false
+		return nil
+	end
+	local path = findLocalFile(name)
+	if not path then
+		localCache[name] = false
+		return nil
+	end
+	local ok, asset = pcall(customAssetFn, path)
+	local resolved = ok and type(asset) == "string" and asset ~= "" and asset or false
+	localCache[name] = resolved
+	return resolved or nil
 end
 
--- Returns the best asset now and whether it is final; a queued download reports false.
-local function assetFor(str, callback)
-	if cache[str] then
-		return cache[str], true
-	end
+local CONTENT_PREFIXES = {
+	"rbxassetid://",
+	"rbxasset://",
+	"rbxthumb://",
+	"http://",
+	"https://",
+}
 
-	local fallback = FALLBACK_WALLPAPERS[str]
-
-	if not customAssetFn then
-		return fallback, true
-	end
-
-	local localPath = findLocalFile(str)
-	if localPath then
-		local ok, asset = pcall(customAssetFn, localPath)
-		if ok and asset then
-			cache[str] = asset
-			return asset, true
+local function isContentId(value)
+	for _, prefix in ipairs(CONTENT_PREFIXES) do
+		if string.sub(value, 1, #prefix) == prefix then
+			return true
 		end
 	end
-
-	if not hasFileAPI then
-		return fallback, true
-	end
-
-	local entry = pending[str]
-	if entry then
-		if type(callback) == "function" then
-			table.insert(entry.callbacks, callback)
-		end
-		return fallback, false
-	end
-	entry = { callbacks = {} }
-	if type(callback) == "function" then
-		table.insert(entry.callbacks, callback)
-	end
-	pending[str] = entry
-	downloadQueue[#downloadQueue + 1] = { name = str, callbacks = entry.callbacks }
-	pumpDownloads()
-
-	return fallback, false
+	return false
 end
 
--- Warms every named wallpaper and reports progress as each one resolves.
-function WallpaperManager.Prefetch(names, onProgress)
-	local seen = {}
-	local queue = {}
-	for _, name in ipairs(names or {}) do
-		if type(name) == "string" and name ~= "" and not seen[name] then
-			seen[name] = true
-			queue[#queue + 1] = name
-		end
-	end
-	local total = #queue
-	if total == 0 then
-		if onProgress then
-			onProgress(1, 1)
-		end
-		return
-	end
-	local done = 0
-	local function advance()
-		done += 1
-		if onProgress then
-			onProgress(done, total)
-		end
-	end
-	for _, name in ipairs(queue) do
-		local _, resolved = assetFor(name, advance)
-		if resolved then
-			advance()
-		end
-	end
+local function trim(value)
+	return string.match(value, "^%s*(.-)%s*$") or ""
 end
 
--- Card art: resolve the small `<name>_thumb` JPG first so a gallery never
--- decodes full-size wallpapers. Custom files and asset ids pass through.
-function WallpaperManager.GetThumbnail(wallpaperInput, callback)
-	if wallpaperInput == nil or wallpaperInput == "" then
-		return Constants.FallbackImage
+local function assetIdOf(value)
+	if type(value) == "number" then
+		return math.floor(value)
 	end
-	if type(wallpaperInput) == "number" then
-		return string.format("rbxassetid://%d", wallpaperInput)
+	if type(value) ~= "string" then
+		return nil
 	end
-	local str = tostring(wallpaperInput)
-	if
-		string.sub(str, 1, 13) == "rbxassetid://"
-		or string.sub(str, 1, 11) == "rbxasset://"
-		or string.sub(str, 1, 7) == "http://"
-		or string.sub(str, 1, 8) == "https://"
-	then
+	local str = trim(value)
+	local id = string.match(str, "^rbxassetid://(%d+)$")
+	if not id then
+		id = string.match(str, "^rbxthumb://.-[?&]id=(%d+)")
+	end
+	if not id and tonumber(str) then
+		id = str
+	end
+	return id and tonumber(id) or nil
+end
+
+-- Resolves a theme name, local file, bare number or content id to an Image.
+local function resolveWallpaper(value, depth)
+	depth = depth or 0
+	if value == nil then
+		return nil
+	end
+	if type(value) == "number" then
+		return string.format("rbxassetid://%d", math.floor(value))
+	end
+	if type(value) == "table" then
+		return resolveWallpaper(value.Wallpaper or value.Name, depth)
+	end
+	if type(value) ~= "string" then
+		return nil
+	end
+
+	local str = trim(value)
+	if str == "" then
+		return nil
+	end
+	if isContentId(str) then
 		return str
 	end
 	if tonumber(str) then
 		return "rbxassetid://" .. str
 	end
 
-	local thumb = str .. "_thumb"
-	local asset, final = assetFor(thumb, callback)
-	if asset ~= nil and asset ~= "" then
-		return asset
+	local localAsset = resolveLocal(str)
+	if localAsset then
+		return localAsset
 	end
-	if final then
-		-- Older installs may have the full JPG but no thumbnail.
-		return WallpaperManager.GetAsset(str, callback)
+
+	-- Theme presets may name another theme instead of repeating its id.
+	if depth < 2 then
+		local def = ThemeDefinitions[str]
+		if ThemeDefinitions.IsTheme(def) and def.Wallpaper ~= nil and def.Wallpaper ~= str then
+			return resolveWallpaper(def.Wallpaper, depth + 1)
+		end
 	end
-	return ""
+	return nil
 end
 
-function WallpaperManager.GetAsset(wallpaperInput, callback)
-	if wallpaperInput == nil or wallpaperInput == "" then
-		return Constants.FallbackImage
-	end
-
-	if type(wallpaperInput) == "number" then
-		return string.format("rbxassetid://%d", wallpaperInput)
-	end
-
-	local str = tostring(wallpaperInput)
-	if
-		string.sub(str, 1, 13) == "rbxassetid://"
-		or string.sub(str, 1, 11) == "rbxasset://"
-		or string.sub(str, 1, 7) == "http://"
-		or string.sub(str, 1, 8) == "https://"
-	then
-		return str
-	end
-
-	if tonumber(str) then
-		return "rbxassetid://" .. str
-	end
-
-	-- ImageLabel.Image rejects nil, so an empty ContentId clears the art.
-	local asset = assetFor(str, callback)
-	return asset or ""
+local function fallbackAsset()
+	local base = ThemeDefinitions.Base
+	return (base and base.Wallpaper) or ""
 end
 
-local WALLPAPER_KEY_ATTR = UUID.Static("WallpaperKey")
+function WallpaperManager.GetAsset(value)
+	return resolveWallpaper(value) or fallbackAsset()
+end
 
--- Native themes key their art by name; custom themes may override with a file or id.
+-- Gallery art: use a decoded Roblox thumbnail for asset ids, a local file for
+-- custom art, and the Base wallpaper only when a theme has no art at all.
+function WallpaperManager.GetCardImage(value, fallback)
+	local reference = value
+	if type(value) == "table" then
+		reference = value.Wallpaper
+		if reference == nil or reference == "" then
+			reference = value.Name
+		end
+	end
+	if (reference == nil or reference == "") and fallback ~= nil then
+		reference = fallback
+	end
+
+	local asset = resolveWallpaper(reference)
+	if not asset and fallback ~= nil and fallback ~= reference then
+		asset = resolveWallpaper(fallback)
+	end
+	if not asset or asset == "" then
+		asset = fallbackAsset()
+	end
+	if asset == "" then
+		return ""
+	end
+
+	local id = assetIdOf(asset)
+	if id then
+		return string.format("rbxthumb://type=Asset&id=%d&w=%d&h=%d", id, CARD_WIDTH, CARD_HEIGHT)
+	end
+	return asset
+end
+
+-- Small surfaces (pills, radios, sliders) reuse the gallery crop, which the
+-- loading screen already preloads. Local custom art has no small variant.
+function WallpaperManager.GetSmallAsset(value)
+	local asset = WallpaperManager.GetAsset(value)
+	local id = assetIdOf(asset)
+	if id then
+		return string.format("rbxthumb://type=Asset&id=%d&w=%d&h=%d", id, CARD_WIDTH, CARD_HEIGHT)
+	end
+	return asset
+end
+
+-- Native themes carry explicit ids; custom themes may override with a file,
+-- another theme name, or an asset id.
 function WallpaperManager.KeyFor(theme, fallback)
 	if type(theme) == "string" then
 		return theme
@@ -403,19 +323,69 @@ function WallpaperManager.KeyFor(theme, fallback)
 	return fallback or "Base"
 end
 
--- Applies a theme wallpaper and ignores callbacks from older themes.
 function WallpaperManager.ApplyTo(image, theme, fallback)
 	if not image then
 		return nil
 	end
 	local key = WallpaperManager.KeyFor(theme, fallback)
-	image:SetAttribute(WALLPAPER_KEY_ATTR, key)
-	image.Image = WallpaperManager.GetAsset(key, function(resolved)
-		if image.Parent and image:GetAttribute(WALLPAPER_KEY_ATTR) == key then
-			image.Image = resolved
+	image.Image = WallpaperManager.GetAsset(key)
+	return key
+end
+
+-- Same as ApplyTo, but for small surfaces that do not need the full 4K asset.
+function WallpaperManager.ApplyThumb(image, theme, fallback)
+	if not image then
+		return nil
+	end
+	local key = WallpaperManager.KeyFor(theme, fallback)
+	image.Image = WallpaperManager.GetSmallAsset(key)
+	return key
+end
+
+-- Warms every gallery thumbnail plus the active full-size wallpaper. All other
+-- full wallpapers stay cold until the player actually picks that theme.
+function WallpaperManager.Preload(activeTheme, onProgress)
+	local list, seen = {}, {}
+	local function add(content)
+		if type(content) == "string" and content ~= "" and not seen[content] then
+			seen[content] = true
+			list[#list + 1] = content
+		end
+	end
+
+	for name, def in pairs(ThemeDefinitions) do
+		if name ~= "Base" and ThemeDefinitions.IsTheme(def) then
+			-- Custom local art has no small variant; leave it cold rather than
+			-- decoding a full file per custom theme during startup.
+			local card = WallpaperManager.GetCardImage(def, name)
+			if string.sub(card, 1, 11) == "rbxthumb://" then
+				add(card)
+			end
+		end
+	end
+	add(WallpaperManager.GetAsset(activeTheme))
+
+	local total = #list
+	if total == 0 then
+		if onProgress then
+			onProgress(1)
+		end
+		return
+	end
+
+	local loaded = 0
+	local ok, err = pcall(ContentProvider.PreloadAsync, ContentProvider, list, function()
+		loaded += 1
+		if onProgress then
+			onProgress(math.min(loaded / total, 1))
 		end
 	end)
-	return key
+	if not ok then
+		warn("[Aetheris] wallpaper preload failed: " .. tostring(err))
+	end
+	if onProgress then
+		onProgress(1)
+	end
 end
 
 return WallpaperManager

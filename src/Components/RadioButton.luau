@@ -72,7 +72,7 @@ function RadioButton.new(parent, group, Settings, theme)
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	backImage.ImageTransparency = 1
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	WallpaperManager.ApplyTo(backImage, theme, "Base")
+	WallpaperManager.ApplyThumb(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
 	backImage.Size = UDim2.fromScale(1, 1)
 	backImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -286,7 +286,7 @@ function RadioButton.new(parent, group, Settings, theme)
 					me._strokeHandle:SetState(me.IsSelected and "Selected" or "Unselected")
 				end
 				holderStroke:SetAttribute(UUID.Static("PageFadeBase"), holderStroke.Transparency)
-				WallpaperManager.ApplyTo(backImage, theme, "Base")
+				WallpaperManager.ApplyThumb(backImage, theme, "Base")
 				backImage.Visible = not (theme.WallpaperEnabled == false)
 				-- Re-apply state directly; ApplyTheme cancels in-flight tweens.
 				if me.IsSelected then

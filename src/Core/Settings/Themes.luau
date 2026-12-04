@@ -196,32 +196,12 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	image.ScaleType = Enum.ScaleType.Crop
 	image.Parent = visual
 
-	-- Card art is a small thumbnail and only resolves near the viewport. Full
-	-- 4K wallpapers stay reserved for previews and the live shell.
-	local wallpaperToken = 0
+	-- Card art is a small decoded thumbnail and only resolves near the viewport.
+	-- Full 4K wallpapers stay reserved for previews and the live shell.
 	local wallpaperVisible = false
 	local function resolveWallpaper()
-		wallpaperToken += 1
-		local token = wallpaperToken
-		local explicit = theme.Wallpaper
-		local function accept(resolved)
-			if token == wallpaperToken and wallpaperVisible and image.Parent then
-				image.Image = resolved
-			end
-		end
-		if explicit ~= nil and explicit ~= "" then
-			image.Image = WallpaperManager.GetAsset(explicit, accept)
-		else
-			local thumbName = name
-			local baseName = theme.BaseTheme
-			if
-				type(baseName) == "string"
-				and baseName ~= name
-				and ThemeDefinitions.IsTheme(ThemeDefinitions[baseName])
-			then
-				thumbName = baseName
-			end
-			image.Image = WallpaperManager.GetThumbnail(thumbName, accept)
+		if wallpaperVisible then
+			image.Image = WallpaperManager.GetCardImage(theme, name)
 		end
 	end
 
@@ -233,7 +213,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		if visible then
 			resolveWallpaper()
 		else
-			wallpaperToken += 1
 			image.Image = ""
 		end
 	end
@@ -536,7 +515,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		refresh = refresh,
 		setWallpaperVisible = setWallpaperVisible,
 		destroy = function()
-			wallpaperToken += 1
 			wallpaperVisible = false
 			image.Image = ""
 			Tween.CancelAllUnder(card)

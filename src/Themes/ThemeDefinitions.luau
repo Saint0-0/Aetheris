@@ -113,7 +113,6 @@ ThemeDefinitions.Base = {
 	NotificationAlertAurora = Color3.fromRGB(249, 115, 22),
 	NotificationErrorAurora = Color3.fromRGB(226, 42, 42),
 
-	Wallpaper = nil,
 	WallpaperEnabled = true,
 }
 
@@ -197,7 +196,6 @@ local function makeTheme(spec)
 		-- Opt out of the global accent tint so the surfaces stay true neutral.
 		neutralSurfaces = spec.neutralSurfaces == true,
 
-		Wallpaper = nil,
 		WallpaperEnabled = true,
 	}
 end
@@ -1069,6 +1067,58 @@ for _, def in pairs(ThemeDefinitions) do
 		local wash = dark and surface or WHITE
 		def.ComponentBackgroundColor = blendColor(wash, accent, dark and COMPONENT_TINT_DARK or COMPONENT_TINT_LIGHT)
 		def.ComponentBackgroundTransparency = dark and 0.86 or 0.1
+	end
+end
+
+-- One uploaded 4K wallpaper per theme. Base has no dedicated art, so it keeps
+-- the neutral slate used by the gallery fallback.
+local THEME_WALLPAPERS = {
+	Base = "rbxassetid://126475867393987",
+	Basalt = "rbxassetid://105983713878141",
+	Pewter = "rbxassetid://104038027468319",
+	Tungsten = "rbxassetid://108311271487849",
+	Flint = "rbxassetid://74800541426276",
+	Obsidian = "rbxassetid://97862601821306",
+	Marl = "rbxassetid://89273531152681",
+	Onyx = "rbxassetid://129285684257756",
+	Graphite = "rbxassetid://78571206882561",
+	Sable = "rbxassetid://115522235143965",
+	Verdant = "rbxassetid://93896185301345",
+	Abyss = "rbxassetid://109231090161705",
+	Riptide = "rbxassetid://85954609663151",
+	Lazuli = "rbxassetid://70539523986472",
+	Murex = "rbxassetid://129973808383370",
+	Dahlia = "rbxassetid://123426667538728",
+	Carmine = "rbxassetid://72605119770564",
+	Kiln = "rbxassetid://84352063471135",
+	Saffron = "rbxassetid://137553642692779",
+	Malachite = "rbxassetid://130064103528870",
+	Lagoon = "rbxassetid://96626512037843",
+	Chartreuse = "rbxassetid://109093696948360",
+	Umbra = "rbxassetid://117181831707416",
+	Solstice = "rbxassetid://72814952517598",
+	Belladonna = "rbxassetid://109681117549974",
+	Bordeaux = "rbxassetid://138449744592264",
+	Cognac = "rbxassetid://84120523395389",
+	Sienna = "rbxassetid://84153724606558",
+	Rosewood = "rbxassetid://95194735879224",
+	Cinder = "rbxassetid://107226085836022",
+	Mist = "rbxassetid://90468997607581",
+	Haze = "rbxassetid://87985588097713",
+	Lucent = "rbxassetid://82884396359872",
+	Plinth = "rbxassetid://112885850375603",
+	Alabaster = "rbxassetid://122068744051506",
+	Wheat = "rbxassetid://79919740896238",
+	Glacier = "rbxassetid://139815794627784",
+	Blossom = "rbxassetid://86604477366669",
+	Apricot = "rbxassetid://103323953441583",
+	Mica = "rbxassetid://84410083508795",
+}
+
+for name, wallpaper in pairs(THEME_WALLPAPERS) do
+	local def = ThemeDefinitions[name]
+	if def then
+		def.Wallpaper = wallpaper
 	end
 end
 

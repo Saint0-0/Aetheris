@@ -245,7 +245,7 @@ function SettingsTabGroup:Tab(Settings)
 	BackImage.ImageTransparency = 1
 	BackImage.AnchorPoint = Vector2.new(0.5, 0.5)
 	-- Native themes key their art by name, so resolve it through the manager.
-	WallpaperManager.ApplyTo(BackImage, theme, "Base")
+	WallpaperManager.ApplyThumb(BackImage, theme, "Base")
 	BackImage.Size = UDim2.fromScale(1, 1)
 	BackImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	BackImage.BackgroundTransparency = 1
@@ -552,7 +552,7 @@ function SettingsTabGroup:ApplyTheme(newTheme)
 			t._iconTransHandle:SetState(state)
 		end
 		-- Wallpaper image and visibility stay imperative.
-		WallpaperManager.ApplyTo(t.BackImage, theme, "Base")
+		WallpaperManager.ApplyThumb(t.BackImage, theme, "Base")
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end
 end

@@ -8,8 +8,6 @@
 
 local Constants = {}
 
-Constants.FallbackImage = "rbxassetid://11094025229"
-
 -- Optional aurora glow texture; nil falls back to the procedural bloom.
 Constants.AuroraGlow = "rbxassetid://8992230677"
 

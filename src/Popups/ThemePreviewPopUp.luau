@@ -427,15 +427,8 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	el.content.BackgroundColor3 = contentBg
 	el.content.BackgroundTransparency = math.clamp(t.ContentBackgroundTransparency or 0, 0, 0.9)
 
-	-- Async GitHub resolutions must not overwrite a newer theme's wallpaper.
-	self._wallpaperToken = (self._wallpaperToken or 0) + 1
-	local wallpaperToken = self._wallpaperToken
 	local wp = t.Wallpaper or t.Name
-	el.miniWallpaper.Image = WallpaperManager.GetAsset(wp, function(resolved)
-		if wallpaperToken == self._wallpaperToken and el.miniWallpaper and el.miniWallpaper.Parent then
-			el.miniWallpaper.Image = resolved
-		end
-	end)
+	el.miniWallpaper.Image = WallpaperManager.GetAsset(wp)
 	el.miniWallpaper.ImageTransparency = math.clamp(t.WallpaperTransparency or 0.82, 0, 1)
 
 	local chipColors = {

@@ -62,8 +62,8 @@ Without a file API the record can't be stored, so the key is asked for every lau
 
 The loading phase does real work and reports it on the progress bar:
 
-1. **Preparing wallpapers** — resolves each theme's art (local file, GitHub JPG, then fallback) and warms it before the gallery opens.
-2. **Loading assets** — preloads the icons, images and fallback wallpapers the UI paints with, so opening the Themes tab later doesn't hitch.
+1. **Preparing wallpapers** — preloads every gallery thumbnail plus the active theme's full Roblox wallpaper, so the Themes tab and shell open without a cold decode.
+2. **Loading assets** — preloads the icons and images the UI paints with.
 3. **Loading sounds** — preloads every UI sound.
 4. **Starting key services** — initialises each entry in `API`.
 5. **Checking saved key** — re-validates a stored key, if any.

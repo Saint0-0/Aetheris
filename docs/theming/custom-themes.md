@@ -30,7 +30,7 @@ Tables work anywhere a name does: `CreateWindow({ Theme = ... })`, `window:SetTh
 | `StrokeColor` / `StrokeTransparency` | Borders around the frame and inputs. |
 | `PrimaryTextColor` / `SecondaryTextColor` | Main text and dimmer text. |
 | `PopupBackgroundColor`, `PopupTextColor` | Popups, dialogs and tooltips. |
-| `Wallpaper` | An image id, file name or URL. Leave it `nil` to resolve by theme name. |
+| `Wallpaper` | An asset id, a file name in `Aetheris/Wallpapers/`, or another theme's name. Leave it `nil` to inherit the base preset's art. |
 | `WallpaperEnabled` | Set `false` to hide the wallpaper without changing the palette. |
 
 The full list lives in `ThemeDefinitions.Base` — every key there is a key you can set. Notification surfaces and section cards are derived from the colours you provide, so most themes need only a dozen or so keys.

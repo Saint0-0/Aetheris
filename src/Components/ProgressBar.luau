@@ -71,7 +71,7 @@ function ProgressBar.new(parent, Settings, theme)
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	backImage.ImageTransparency = 0.5
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	WallpaperManager.ApplyTo(backImage, theme, "Base")
+	WallpaperManager.ApplyThumb(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
 	backImage.Size = UDim2.fromScale(1, 1)
 	backImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -162,7 +162,7 @@ function ProgressBar.new(parent, Settings, theme)
 	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
 	-- Native themes resolve their art by name, so the sheen rides the callback.
 	ThemeManager.OnThemeApplied(function(applied)
-		WallpaperManager.ApplyTo(backImage, applied, "Base")
+		WallpaperManager.ApplyThumb(backImage, applied, "Base")
 	end, row)
 	ThemeManager.Bind(backImage, "Visible", "WallpaperEnabled")
 	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
@@ -217,7 +217,7 @@ function ProgressBar.new(parent, Settings, theme)
 			ApplyTheme = function(me, newTheme)
 				theme = ThemeManager.GetTheme(newTheme)
 				me._theme = theme
-				WallpaperManager.ApplyTo(backImage, theme, "Base")
+				WallpaperManager.ApplyThumb(backImage, theme, "Base")
 				-- Restore state-owned alphas after a theme fade was cancelled.
 				holder.BackgroundTransparency = 0
 				visual.BackgroundTransparency = 0
