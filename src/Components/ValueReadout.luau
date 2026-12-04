@@ -176,6 +176,13 @@ function ValueReadout.new(parent, opts)
 		sync(instant ~= true)
 	end
 
+	self.ResetInteraction = function()
+		hovered = false
+		Tween.CancelAll(box)
+		Tween.CancelAll(stroke)
+		sync(false)
+	end
+
 	self.Destroy = function()
 		Tween.CancelAllUnder(box)
 		ThemeManager.UnbindInstance(box)

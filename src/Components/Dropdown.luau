@@ -148,6 +148,10 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 	interact.MouseLeave:Connect(function()
 		Tween.Play(dropdownImage, ICON_OUT, { ImageTransparency = 0.5 })
 	end)
+	local function resetInteraction()
+		Tween.CancelProperty(dropdownImage, "ImageTransparency")
+		dropdownImage.ImageTransparency = 0.5
+	end
 	ThemeManager.BindColor(row, "BackgroundColor3", "ComponentBackgroundColor")
 	ThemeManager.BindTransparency(row, "BackgroundTransparency", "ComponentBackgroundTransparency")
 	-- ComponentRow creates and binds the row stroke (Stroke = true).
@@ -177,6 +181,7 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 		Label = label,
 		Name = name,
 		Flag = Settings.Flag,
+		Reset = resetInteraction,
 		Methods = {
 			GetSelected = function()
 				return selectedItems

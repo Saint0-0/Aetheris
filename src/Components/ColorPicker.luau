@@ -135,6 +135,12 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	display.MouseLeave:Connect(function()
 		Tween.Play(displayScale, "PressOut", { Scale = 1 })
 	end)
+	local function resetInteraction()
+		Tween.CancelAll(chevron)
+		Tween.CancelAll(displayScale)
+		chevron.ImageTransparency = 0.5
+		displayScale.Scale = 1
+	end
 	self.Destroy = function(me)
 		if me._isOpen and me._popup and me._popup.Close then
 			me._popup:Close()
@@ -157,6 +163,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		Label = label,
 		Name = name,
 		Flag = Settings.Flag,
+		Reset = resetInteraction,
 		OnName = function(me, newName)
 			Locale.set(label, "Text", newName)
 			me._popupId = newName .. "ColorPicker"

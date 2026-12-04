@@ -14,6 +14,7 @@ local WallpaperManager = require("../../Utils/WallpaperManager")
 local PageAwareness = require("../../Utils/PageAwareness")
 local ScrollFade = require("../../Utils/ScrollFade")
 local Tween = require("../../Utils/Tween")
+local Interaction = require("../../Utils/Interaction")
 local Constants = require("../../Constants")
 local UUID = require("../../Utils/UUID")
 
@@ -495,6 +496,25 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		end
 		Tween.Play(visual, "PressOut", { Position = hovered and HOVER_POS or REST_POS })
 		paint(false)
+	end)
+
+	-- A fade must not capture a lifted or pressed card as the resting look.
+	Interaction.Register(card, function()
+		if primed or not card.Parent then
+			return
+		end
+		hovered = false
+		Tween.CancelProperty(visual, "Position")
+		Tween.CancelProperty(lift, "BackgroundTransparency")
+		Tween.CancelProperty(shadow, "Transparency")
+		Tween.CancelProperty(title, "TextTransparency")
+		Tween.CancelProperty(desc, "TextTransparency")
+		Tween.CancelProperty(image, "ImageTransparency")
+		for _, dot in ipairs(dots) do
+			Tween.CancelProperty(dot, "BackgroundTransparency")
+		end
+		visual.Position = REST_POS
+		paint(true)
 	end)
 
 	-- Restamp the resting state after a theme switch; primed cards stay hidden.

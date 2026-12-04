@@ -207,6 +207,14 @@ function Keybind.new(parent, Settings, theme)
 			setStrokeBright(false)
 		end
 	end
+	local function resetInteraction()
+		local liveTheme = ActiveTheme.theme or theme
+		local restTrans = (liveTheme and liveTheme.StrokeTransparency) or 0.95
+		Tween.CancelProperty(stroke, "Transparency")
+		Tween.CancelProperty(stroke, "Color")
+		stroke.Transparency = restTrans
+		stroke.Color = (liveTheme and liveTheme.StrokeColor) or stroke.Color
+	end
 	row.MouseEnter:Connect(onHoverEnter)
 	row.MouseLeave:Connect(onHoverLeave)
 	inputBox.MouseEnter:Connect(onHoverEnter)
@@ -285,6 +293,7 @@ function Keybind.new(parent, Settings, theme)
 		Label = label,
 		Name = name,
 		Flag = Settings.Flag,
+		Reset = resetInteraction,
 		Methods = {
 			GetBind = function()
 				return currentKey

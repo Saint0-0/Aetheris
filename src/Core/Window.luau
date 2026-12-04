@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 
 local Tween = require("../Utils/Tween")
 local PageFade = require("../Utils/PageFade")
+local Interaction = require("../Utils/Interaction")
 local Sound = require("../Utils/Sound")
 local Aurora = require("../Utils/Aurora")
 local Security = require("../Utils/Security")
@@ -386,6 +387,12 @@ function Window.new(Settings)
 		end)
 		btn.MouseButton1Up:Connect(function()
 			Tween.Play(scale, "HoverIn", { Scale = 1.25 })
+		end)
+		Interaction.Register(btn, function()
+			Tween.CancelAll(btn)
+			Tween.CancelAll(scale)
+			btn.ImageTransparency = 0.5
+			scale.Scale = 1
 		end)
 		return btn
 	end
@@ -1175,6 +1182,10 @@ function Window.new(Settings)
 	ResizeButton.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	ResizeButton.Position = UDim2.fromScale(0.99, 0.99)
 	ResizeButton.Parent = MainFrame
+	Interaction.Register(ResizeButton, function()
+		Tween.CancelProperty(ResizeButton, "ImageTransparency")
+		ResizeButton.ImageTransparency = 1
+	end)
 
 	if Settings.Title then
 		ScriptName.Text = Settings.Title
@@ -2113,16 +2124,6 @@ function Window.new(Settings)
 			Tween.Play(TabList, "Fast", { ScrollBarImageTransparency = 1 })
 		end
 		buildPill()
-		-- Snap the controls to their idle look before the fade capture.
-		for _, ctrl in ipairs({ MinimizeButton, MaximizeButton, CloseButton }) do
-			if ctrl then
-				ctrl.ImageTransparency = 0.5
-				local s = ctrl:FindFirstChildOfClass("UIScale")
-				if s then
-					s.Scale = 1
-				end
-			end
-		end
 		-- Page layers are skipped by the shell fade so their own state stays
 		-- intact; fade the visible one alongside the chrome.
 		table.clear(minimizedPageLayers)
@@ -2157,7 +2158,6 @@ function Window.new(Settings)
 		end
 		minimizeState = "restoring"
 		self._minimized = false
-		PageAwareness.Refresh()
 		Sound.Play("UIOpen")
 		tooltip:Hide()
 		-- Reveal the window in parallel with the pill fading out.
@@ -2178,6 +2178,10 @@ function Window.new(Settings)
 		PageFade.Show(MainFrame, false, function()
 			self._windowFaded = false
 			minimizeState = "shown"
+			-- Restore component state only after the fade lands: the show tweens
+			-- replay the dim look captured on hide, so running OnActive earlier
+			-- lets those tweens overwrite the restored values.
+			PageAwareness.Refresh()
 		end, PageFade.WINDOW_PRESET)
 		pillHovered = false
 		applyPillShadow()

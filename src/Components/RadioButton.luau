@@ -208,6 +208,21 @@ function RadioButton.new(parent, group, Settings, theme)
 	local function pressUp()
 		Tween.Play(bounceScale, "HoverIn", { Scale = 1.02 })
 	end
+	local function resetInteraction()
+		Tween.CancelAll(bounceScale)
+		Tween.CancelAll(button)
+		Tween.CancelAll(activatedImage)
+		Tween.CancelAll(backImage)
+		bounceScale.Scale = 1
+		local isOn = self.IsSelected
+		button.BackgroundTransparency = isOn and 0 or 1
+		activatedImage.ImageTransparency = isOn and 0 or 1
+		activatedImage.Size = baseSize
+		activatedImage.ImageColor3 = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
+		backImage.ImageTransparency = isOn and 0 or 1
+		Tween.CancelProperty(holderStroke, "Transparency")
+		holderStroke.Transparency = isOn and 1 or (ThemeManager.Get("StrokeTransparency") or 0.4)
+	end
 	local function handleClick()
 		if self.Group then
 			self.Group:Select(self)
@@ -253,6 +268,7 @@ function RadioButton.new(parent, group, Settings, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Reset = resetInteraction,
 		Methods = {
 			SetSelected = function(me, selected)
 				me.IsSelected = selected

@@ -11,6 +11,7 @@
 local ComponentAPI = {}
 local Locale = require("./Locale")
 local UUID = require("./UUID")
+local Interaction = require("./Interaction")
 
 local function resolve(me, value)
 	if type(value) == "function" then
@@ -41,6 +42,14 @@ function ComponentAPI.Apply(component, opts)
 	local resolvedRoot = resolve(component, root)
 	if typeof(resolvedRoot) == "Instance" then
 		resolvedRoot:SetAttribute(UUID.Static("IsComponentContainer"), true)
+	end
+
+	-- Optional transient-state reset; TreeFade runs it before capturing a
+	-- hidden subtree so hover/press styling is never restored as the base.
+	if opts.Reset and typeof(resolvedRoot) == "Instance" then
+		Interaction.Register(resolvedRoot, function()
+			opts.Reset(component)
+		end)
 	end
 
 	local setName = function(me, newName)

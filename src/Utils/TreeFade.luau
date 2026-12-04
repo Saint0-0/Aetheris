@@ -16,6 +16,7 @@
 local Tween = require("./Tween")
 local UUID = require("./UUID")
 local VideoFade = require("./VideoFade")
+local Interaction = require("./Interaction")
 
 local TreeFade = {}
 
@@ -210,6 +211,9 @@ local function shapeFor(root, skipRoots)
 end
 
 local function capture(root, skipRoots)
+	-- Settle hover/press visuals first: this snapshot becomes the resting look
+	-- restored on show, so a mid-flash opacity or held scale must not survive.
+	Interaction.ResetUnder(root)
 	local shape = shapeFor(root, skipRoots)
 	local entries = {}
 	for index = 1, #shape, 4 do

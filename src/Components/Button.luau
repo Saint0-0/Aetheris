@@ -141,6 +141,16 @@ function Button.new(parent, Settings, theme)
 	end
 	local unregisterTheme = ThemeManager.OnThemeApplied(restampInteractionBases, row)
 
+	local function resetInteraction()
+		isHovered = false
+		Tween.CancelAll(scale)
+		Tween.CancelAll(fingerprint)
+		Tween.CancelAll(buttonColor)
+		scale.Scale = 1
+		fingerprint.ImageTransparency = FINGERPRINT_BASE
+		buttonColor.BackgroundTransparency = BUTTONCOLOR_BASE
+	end
+
 	self.Destroy = function(_self)
 		if unregisterTheme then
 			unregisterTheme()
@@ -162,6 +172,7 @@ function Button.new(parent, Settings, theme)
 		Root = row,
 		Label = label,
 		Name = name,
+		Reset = resetInteraction,
 		Methods = {
 			Click = function()
 				performClick()

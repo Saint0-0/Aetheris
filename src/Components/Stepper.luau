@@ -63,6 +63,7 @@ function Stepper.new(parent, Settings, theme)
 	controlsLayout.Parent = controls
 
 	local dimmed = false
+	local stepResets = {}
 	local function makeStepButton(icon, order)
 		local btn = Instance.new("ImageButton")
 		btn.Name = UUID.Generate("StepButton")
@@ -97,6 +98,13 @@ function Stepper.new(parent, Settings, theme)
 		end)
 		btn.MouseButton1Up:Connect(function()
 			Tween.Play(scale, "HoverIn", { Scale = hovered and 1.08 or 1 })
+		end)
+		table.insert(stepResets, function()
+			hovered = false
+			Tween.CancelAll(btn)
+			Tween.CancelAll(scale)
+			btn.ImageTransparency = dimmed and 1 or 0.15
+			scale.Scale = 1
 		end)
 		return btn
 	end
@@ -137,11 +145,21 @@ function Stepper.new(parent, Settings, theme)
 	end
 	updateDisplay(self._currentValue)
 
+	local function resetInteraction()
+		for _, reset in ipairs(stepResets) do
+			reset()
+		end
+		if readout.ResetInteraction then
+			readout:ResetInteraction()
+		end
+	end
+
 	ComponentAPI.Apply(self, {
 		Root = row,
 		Label = label,
 		Name = name,
 		Flag = Settings.Flag,
+		Reset = resetInteraction,
 		Methods = {
 			SetValue = function(me, value, noCallback)
 				local oldValue = me._currentValue

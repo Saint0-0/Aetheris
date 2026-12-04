@@ -514,6 +514,12 @@ function DataTable.new(parent, Settings, theme, window)
 		Tween.Play(root, "Fast", { BackgroundTransparency = restingTransparency() })
 		Tween.Play(chevron, "Fast", { ImageTransparency = 0.35 })
 	end)
+	local function resetInteraction()
+		Tween.CancelProperty(root, "BackgroundTransparency")
+		Tween.CancelProperty(chevron, "ImageTransparency")
+		root.BackgroundTransparency = restingTransparency()
+		chevron.ImageTransparency = 0.35
+	end
 
 	ComponentAPI.Apply(self, {
 		Root = function(me)
@@ -521,6 +527,7 @@ function DataTable.new(parent, Settings, theme, window)
 		end,
 		Label = title,
 		Name = name,
+		Reset = resetInteraction,
 		Methods = {
 			SetRows = function(me, rows)
 				local incoming = rows or {}

@@ -254,11 +254,21 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		end,
 	})
 
+	local function resetInteraction()
+		if dimmed then
+			setDimmed(true, true)
+		else
+			-- Snap an in-flight on/off tween to its final state.
+			applyState(state, false, false)
+		end
+	end
+
 	ComponentAPI.Apply(self, {
 		Root = row,
 		Label = label,
 		Name = name,
 		Flag = Settings.Flag,
+		Reset = resetInteraction,
 		Methods = {
 			UpdateState = function(_self, newState)
 				if typeof(newState) ~= "boolean" then

@@ -287,6 +287,20 @@ function TextInput.new(parent, Settings, theme)
 			brightStroke(false)
 		end
 	end)
+	local function resetInteraction()
+		hovered = false
+		local t = activeTheme()
+		local rest = (t and t.StrokeTransparency) or 0.95
+		Tween.CancelProperty(stroke, "Transparency")
+		Tween.CancelProperty(stroke, "Color")
+		Tween.CancelProperty(glow, "Transparency")
+		Tween.CancelProperty(field, "TextTransparency")
+		stroke.Color = (t and t.StrokeColor) or Color3.fromRGB(80, 80, 80)
+		stroke.Transparency = rest
+		glow.Transparency = 1
+		field.TextTransparency = REST_TEXT_TRANSPARENCY
+		stroke:SetAttribute(UUID.Static("PageFadeBase"), rest)
+	end
 
 	-- Recompute the cap when the row or label resizes.
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -331,6 +345,7 @@ function TextInput.new(parent, Settings, theme)
 		Label = label,
 		Name = name,
 		Flag = Settings.Flag,
+		Reset = resetInteraction,
 		OnName = function(_, newName)
 			Locale.set(label, "Text", newName)
 			sizeBox(false)

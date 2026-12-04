@@ -113,11 +113,27 @@ function CodeView.new(parent, Settings, theme)
 	self:_build()
 	self:_buildRows()
 
+	local function resetInteraction()
+		if self._destroyed then
+			return
+		end
+		self._hoveringCopy = false
+		Tween.CancelAll(self._copyScale)
+		Tween.CancelAll(self._copyIcon)
+		Tween.CancelAll(self._copyFlash)
+		self._copyScale.Scale = 1
+		self._copyIcon.ImageTransparency = 0.35
+		self._copyFlash.BackgroundTransparency = 1
+		self._copyIcon.Image = Icons["clipboard"] or self._copyIcon.Image
+		self._copyVersion += 1
+	end
+
 	ComponentAPI.Apply(self, {
 		Root = function(me)
 			return me._main
 		end,
 		Name = Settings.Name,
+		Reset = resetInteraction,
 		OnName = function(me, newName)
 			Locale.set(me._title, "Text", tostring(newName or ""))
 			me._title.Visible = newName ~= nil and newName ~= ""
@@ -231,6 +247,7 @@ function CodeView:_build()
 	copyScale.Parent = copyBtn
 
 	self._copyBtn = copyBtn
+	self._copyScale = copyScale
 	self._copyIcon = copyIcon
 	self._copyFlash = copyFlash
 	self._copyVersion = 0

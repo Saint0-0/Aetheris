@@ -263,19 +263,37 @@ function Slider.new(parent, Settings, theme)
 		end
 	end
 
-	local function setHeld(held)
+	local function setHeld(held, instant)
 		local target = held and HANDLE_HELD or HANDLE_REST
-		TweenService:Create(thumb, HELD_INFO, {
+		local transparency = held and 0.7 or 0
+		local strokeTransparency = held and 0.6 or 1
+		if instant then
+			Tween.CancelAll(thumb)
+			Tween.CancelAll(thumbStroke)
+			thumb.Size = UDim2.fromOffset(target.X, target.Y)
+			thumb.BackgroundTransparency = transparency
+			thumbStroke.Transparency = strokeTransparency
+			renderProgress(nil)
+			return
+		end
+		Tween.Play(thumb, HELD_INFO, {
 			Size = UDim2.fromOffset(target.X, target.Y),
-			BackgroundTransparency = held and 0.7 or 0,
-		}):Play()
-		TweenService:Create(thumbStroke, HELD_INFO, { Transparency = held and 0.6 or 1 }):Play()
+			BackgroundTransparency = transparency,
+		})
+		Tween.Play(thumbStroke, HELD_INFO, { Transparency = strokeTransparency })
 		renderProgress(HELD_INFO)
 	end
 
-	local function updateVisibility()
+	local function updateVisibility(instant)
 		local active = isHovered or isDragging
 		local target = active and 0 or 0.5
+		if instant then
+			Tween.CancelProperty(percentLabel, "TextTransparency")
+			Tween.CancelProperty(backImage, "ImageTransparency")
+			percentLabel.TextTransparency = target
+			backImage.ImageTransparency = target
+			return
+		end
 		Tween.Play(percentLabel, "Fast", { TextTransparency = target })
 		Tween.Play(backImage, "Fast", { ImageTransparency = target })
 	end
@@ -486,11 +504,30 @@ function Slider.new(parent, Settings, theme)
 	})
 
 	ThemeManager.Register(row, self)
+
+	local function resetInteraction()
+		isHovered = false
+		isDragging = false
+		if dragConnection then
+			dragConnection:Disconnect()
+			dragConnection = nil
+		end
+		setHeld(false, true)
+		updateVisibility(true)
+		Tween.CancelAll(resetBtn)
+		resetBtn.ImageColor3 = (ActiveTheme.theme or theme).AccentColor
+		resetBtn.ImageTransparency = 0
+		if readout.ResetInteraction then
+			readout:ResetInteraction()
+		end
+	end
+
 	ComponentAPI.Apply(self, {
 		Root = row,
 		Label = label,
 		Name = name,
 		Flag = Settings.Flag,
+		Reset = resetInteraction,
 		Methods = {
 			UpdateValue = function(_, newValue)
 				updateSlider(newValue, true)

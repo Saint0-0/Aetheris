@@ -15,6 +15,7 @@ local PageFade = require("../../Utils/PageFade")
 local PageAwareness = require("../../Utils/PageAwareness")
 local ScrollFade = require("../../Utils/ScrollFade")
 local SearchFilter = require("../SearchFilter")
+local Interaction = require("../../Utils/Interaction")
 local Constants = require("../../Constants")
 local Locale = require("../../Utils/Locale")
 local UUID = require("../../Utils/UUID")
@@ -385,6 +386,14 @@ function SettingsTabGroup:Tab(Settings)
 	end)
 	Button.MouseButton1Up:Connect(function()
 		Tween.Play(buttonScale, "PressOut", { Scale = heldScale(1) })
+	end)
+
+	Interaction.Register(Button, function()
+		tab._hovered = false
+		Tween.CancelAll(buttonScale)
+		Tween.CancelAll(Lift)
+		buttonScale.Scale = 1
+		Lift.BackgroundTransparency = 1
 	end)
 
 	table.insert(self.Tabs, tab)
