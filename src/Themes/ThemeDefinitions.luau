@@ -23,6 +23,16 @@ local function toColor(value)
 	return rgb(value[1], value[2], value[3])
 end
 
+-- A small HSV saturation lift wakes up muted palettes without shifting their
+-- hue or value. Low-saturation colors take the larger share of the boost so
+-- already-vivid accents stay away from neon.
+local DEFAULT_VIBRANCE = 0.16
+local function applyVibrance(color, amount)
+	local hue, saturation, value = Color3.toHSV(color)
+	local lift = amount * (1 - saturation)
+	return Color3.fromHSV(hue, math.clamp(saturation + lift, 0, 1), value)
+end
+
 -- A second hue, 150 degrees from the accent, keeps wallpapers and previews distinct.
 local function deriveContrastColor(color)
 	local hue, saturation, value = Color3.toHSV(color)
@@ -119,9 +129,10 @@ ThemeDefinitions.Base = {
 -- Compact palette specs are expanded into full themes by the passes below.
 local function makeTheme(spec)
 	local window = toColor(spec.window)
-	local accent = toColor(spec.accent)
-	local primary = spec.primary and toColor(spec.primary) or accent
-	local secondary = spec.secondary and toColor(spec.secondary) or primary
+	local vibrance = spec.vibrance or DEFAULT_VIBRANCE
+	local accent = applyVibrance(toColor(spec.accent), vibrance)
+	local primary = spec.primary and applyVibrance(toColor(spec.primary), vibrance) or accent
+	local secondary = spec.secondary and applyVibrance(toColor(spec.secondary), vibrance) or primary
 	local text = toColor(spec.text)
 	local dark = luminance(window) < 0.4
 	local muted = spec.muted and toColor(spec.muted) or text:Lerp(window, 0.3)
@@ -192,7 +203,7 @@ local function makeTheme(spec)
 		SectionBackgroundTransparency = spec.sectionOpacity or (dark and 0.85 or 0.52),
 
 		-- Optional second hue; derived from the accent when omitted.
-		ContrastColor = spec.contrast and toColor(spec.contrast) or nil,
+		ContrastColor = spec.contrast and applyVibrance(toColor(spec.contrast), vibrance) or nil,
 		-- Opt out of the global accent tint so the surfaces stay true neutral.
 		neutralSurfaces = spec.neutralSurfaces == true,
 
@@ -230,6 +241,8 @@ ThemeDefinitions.Pewter = makeTheme({
 	text = { 240, 239, 244 },
 	muted = { 172, 170, 180 },
 	control = { 238, 236, 244 },
+	-- Pewter is the neutral reference; keep its grey cast from turning blue.
+	vibrance = 0.06,
 	windowTransparency = 0.2,
 	sidebarTransparency = 0.68,
 	contentTransparency = 0.06,

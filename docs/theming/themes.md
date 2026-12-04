@@ -38,6 +38,7 @@ Colours for every surface (window, sidebar, inputs, sections, popups, notificati
 
 * A subtle accent tint blended into its surfaces, so everything feels like one palette.
 * Tinted component cards instead of a flat white wash.
+* A small saturation lift on primary, secondary, accent and contrast colours, so muted palettes read richer without changing their hue or value. Pewter uses a gentler lift to stay neutral.
 * Notification accents — alert and error toasts keep their warning and danger read but shift toward the theme's accent.
 
 Transparency varies per theme too: some ship a see-through sidebar over an opaque content area, some the other way round, and a few are fully opaque. The same code can look like a solid app or a frosted overlay depending on the theme.
