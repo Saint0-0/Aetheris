@@ -14,6 +14,7 @@ local ThemeManager = require("../../Themes/ThemeManager")
 local PageFade = require("../../Utils/PageFade")
 local PageAwareness = require("../../Utils/PageAwareness")
 local ScrollFade = require("../../Utils/ScrollFade")
+local ScrollBar = require("../../Utils/ScrollBar")
 local SearchFilter = require("../SearchFilter")
 local Interaction = require("../../Utils/Interaction")
 local Constants = require("../../Constants")
@@ -64,7 +65,6 @@ function SettingsTabHandle:Scroller()
 	scroller.Name = UUID.Static("SettingsScroller")
 	scroller.Active = true
 	scroller.BorderSizePixel = 0
-	scroller.ScrollBarImageTransparency = 1
 	scroller.BackgroundTransparency = 1
 	scroller.AnchorPoint = Vector2.new(0.5, 0)
 	scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -72,8 +72,6 @@ function SettingsTabHandle:Scroller()
 	scroller.Position = UDim2.fromScale(0.5, 0)
 	scroller.Size = UDim2.new(1, 0, 1, -Constants.SettingsBottomReserve)
 	scroller.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	scroller.ScrollBarThickness = 1
-	scroller.ScrollBarImageColor3 = theme.TertiaryColor or Color3.fromRGB(160, 160, 160)
 	scroller.LayoutOrder = 1
 	scroller.Parent = self.Page
 
@@ -88,19 +86,8 @@ function SettingsTabHandle:Scroller()
 	padding.PaddingRight = UDim.new(0, 15)
 	padding.Parent = scroller
 
-	local scrollTimer
-	scroller:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		Tween.Play(scroller, "Fast", { ScrollBarImageTransparency = 0.5 })
-		if scrollTimer then
-			task.cancel(scrollTimer)
-		end
-		scrollTimer = task.delay(1.5, function()
-			Tween.Play(scroller, "Fast", { ScrollBarImageTransparency = 1 })
-			scrollTimer = nil
-		end)
-	end)
-
 	ScrollFade.AttachOverlay(scroller, "ContentBackgroundColor")
+	ScrollBar.Attach(scroller, theme)
 
 	self._scroller = scroller
 	self._contentParent = scroller
@@ -275,7 +262,8 @@ function SettingsTabGroup:Tab(Settings)
 	TabImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	TabImage.ImageTransparency = theme.InactiveTabIconTransparency
 	TabImage.AnchorPoint = Vector2.new(0.5, 0.5)
-	TabImage.Image = Settings.Icon or "rbxassetid://8445470392"
+	local iconValue = Settings.Icon
+	TabImage.Image = (type(iconValue) == "string" and iconValue ~= "") and iconValue or "rbxassetid://8445470392"
 	TabImage.ImageColor3 = theme.InactiveTabIconColor
 	TabImage.Size = UDim2.fromOffset(18, 18)
 	TabImage.BorderColor3 = Color3.fromRGB(0, 0, 0)

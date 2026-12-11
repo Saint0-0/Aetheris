@@ -24,7 +24,9 @@ local customAssetFn = (typeof(getcustomasset) == "function" and getcustomasset)
 	or (typeof(getsynasset) == "function" and getsynasset)
 	or nil
 
-local hasFileAPI = (typeof(writefile) == "function" and typeof(readfile) == "function")
+-- getcustomasset only needs the file to exist; writefile/readfile are not required.
+local hasFileAPI = typeof(isfile) == "function"
+local MISS_TTL = 3
 
 local function ensureFolder(path)
 	if typeof(makefolder) ~= "function" then
@@ -143,9 +145,11 @@ local function findLocalFile(query)
 end
 
 local localCache = {}
+local localMisses = {}
 
 function WallpaperManager.ClearCache()
 	localCache = {}
+	localMisses = {}
 end
 
 local function resolveLocal(name)
@@ -153,19 +157,29 @@ local function resolveLocal(name)
 	if cached ~= nil then
 		return cached or nil
 	end
+	-- A miss is retried soon after, so a file added while the UI is open shows up.
+	local missedAt = localMisses[name]
+	if missedAt and os.clock() - missedAt < MISS_TTL then
+		return nil
+	end
 	if not customAssetFn or not hasFileAPI then
-		localCache[name] = false
+		localMisses[name] = os.clock()
 		return nil
 	end
 	local path = findLocalFile(name)
 	if not path then
-		localCache[name] = false
+		localMisses[name] = os.clock()
 		return nil
 	end
 	local ok, asset = pcall(customAssetFn, path)
 	local resolved = ok and type(asset) == "string" and asset ~= "" and asset or false
-	localCache[name] = resolved
-	return resolved or nil
+	if resolved then
+		localCache[name] = resolved
+		localMisses[name] = nil
+		return resolved
+	end
+	localMisses[name] = os.clock()
+	return nil
 end
 
 local CONTENT_PREFIXES = {
@@ -249,7 +263,14 @@ end
 
 local function fallbackAsset()
 	local base = ThemeDefinitions.Base
-	return (base and base.Wallpaper) or ""
+	local wallpaper = base and base.Wallpaper
+	if type(wallpaper) == "number" then
+		return string.format("rbxassetid://%d", math.floor(wallpaper))
+	end
+	if type(wallpaper) == "string" then
+		return wallpaper
+	end
+	return ""
 end
 
 function WallpaperManager.GetAsset(value)
@@ -280,7 +301,7 @@ function WallpaperManager.GetCardImage(value, fallback)
 	end
 
 	local id = assetIdOf(asset)
-	if id then
+	if id and id > 0 then
 		return string.format("rbxthumb://type=Asset&id=%d&w=%d&h=%d", id, CARD_WIDTH, CARD_HEIGHT)
 	end
 	return asset
@@ -289,7 +310,7 @@ end
 function WallpaperManager.GetSmallAsset(value)
 	local asset = WallpaperManager.GetAsset(value)
 	local id = assetIdOf(asset)
-	if id then
+	if id and id > 0 then
 		return string.format("rbxthumb://type=Asset&id=%d&w=%d&h=%d", id, CARD_WIDTH, CARD_HEIGHT)
 	end
 	return asset
@@ -316,7 +337,10 @@ function WallpaperManager.ApplyTo(image, theme, fallback)
 		return nil
 	end
 	local key = WallpaperManager.KeyFor(theme, fallback)
-	image.Image = WallpaperManager.GetAsset(key)
+	local asset = WallpaperManager.GetAsset(key)
+	if type(asset) == "string" and asset ~= "" then
+		image.Image = asset
+	end
 	return key
 end
 
@@ -325,7 +349,10 @@ function WallpaperManager.ApplyThumb(image, theme, fallback)
 		return nil
 	end
 	local key = WallpaperManager.KeyFor(theme, fallback)
-	image.Image = WallpaperManager.GetSmallAsset(key)
+	local asset = WallpaperManager.GetSmallAsset(key)
+	if type(asset) == "string" and asset ~= "" then
+		image.Image = asset
+	end
 	return key
 end
 

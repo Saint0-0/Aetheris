@@ -18,6 +18,7 @@ local Locale = require("../Utils/Locale")
 local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local UUID = require("../Utils/UUID")
+local ScrollBar = require("../Utils/ScrollBar")
 
 local TextService = game:GetService("TextService")
 
@@ -340,13 +341,10 @@ function CodeView:_build()
 	scroll.BorderSizePixel = 0
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.fromScale(0, 0)
-	scroll.ScrollBarThickness = 4
-	scroll.ScrollBarImageColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
-	scroll.ScrollBarImageTransparency = 0.4
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.Parent = panel
 	self._scroll = scroll
-	ThemeManager.BindColor(scroll, "ScrollBarImageColor3", "SecondaryTextColor")
+	ScrollBar.Attach(scroll, theme)
 
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Vertical

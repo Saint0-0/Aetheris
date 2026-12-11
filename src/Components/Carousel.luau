@@ -8,6 +8,9 @@
 	Copyright (c) 2026 Saint0-0
 ]]
 
+-- getcustomasset/getsynasset are executor globals, not part of Roblox's std.
+--# selene: allow(undefined_variable)
+
 local RunService = game:GetService("RunService")
 
 local ThemeManager = require("../Themes/ThemeManager")
@@ -31,15 +34,47 @@ local INDICATOR_INSET = 10
 local FADE_PRESET = "Smooth"
 local HIDE_DELAY = 0.34
 
--- Accepts an rbxassetid:// URL, a bare id string or a number.
+-- Local files require the executor's custom-asset API; both spellings exist.
+local customAssetFn = (typeof(getcustomasset) == "function" and getcustomasset)
+	or (typeof(getsynasset) == "function" and getsynasset)
+
+local function resolveLocalFile(path)
+	if type(customAssetFn) ~= "function" then
+		return nil
+	end
+	local ok, asset = pcall(customAssetFn, path)
+	if ok and type(asset) == "string" and asset ~= "" then
+		return asset
+	end
+	return nil
+end
+
+-- Accepts an rbxassetid:// URL, any other content scheme, a bare id string, a
+-- number, or a local path resolved through getcustomasset/getsynasset.
 local function assetId(value)
-	if type(value) == "number" then
-		return "rbxassetid://" .. tostring(value)
+	local kind = type(value)
+	if kind == "number" then
+		return "rbxassetid://" .. tostring(math.floor(value))
 	end
-	if type(value) == "string" and value ~= "" and not value:find("rbxassetid://", 1, true) then
-		return "rbxassetid://" .. value
+	if kind ~= "string" then
+		return value
 	end
-	return value
+	local trimmed = string.match(value, "^%s*(.-)%s*$") or value
+	if trimmed == "" then
+		return value
+	end
+	if string.find(trimmed, "://", 1, true) or string.sub(string.lower(trimmed), 1, 5) == "data:" then
+		return trimmed
+	end
+	if string.match(trimmed, "^%d+$") then
+		return "rbxassetid://" .. trimmed
+	end
+	local localAsset = resolveLocalFile(trimmed)
+	if localAsset then
+		return localAsset
+	end
+	-- Legacy behaviour: a bare string that is not a local file is an asset id.
+	return "rbxassetid://" .. trimmed
 end
 
 -- Pages are { assetId, kind } entries; Height and Volume are top-level settings.

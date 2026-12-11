@@ -62,7 +62,6 @@ end
 local indexByPage = setmetatable({}, { __mode = "k" })
 local dirtyByPage = setmetatable({}, { __mode = "k" })
 local connectedByPage = setmetatable({}, { __mode = "k" })
-local tokenByPage = setmetatable({}, { __mode = "k" })
 local queryByPage = setmetatable({}, { __mode = "k" })
 
 local function nearestAncestor(instance, attribute)
@@ -232,7 +231,8 @@ local function showComponent(record)
 		return
 	end
 	if not record.hidden then
-		if not root.Visible then
+		-- Do not force visibility on a component the app hid for its own reasons.
+		if record.hiddenWasVisible ~= false and not root.Visible then
 			root.Visible = true
 		end
 		return
@@ -244,7 +244,7 @@ local function showComponent(record)
 	end
 end
 
-local function hideComponent(record, token, page)
+local function hideComponent(record)
 	local root = record.root
 	if not root.Parent then
 		return
@@ -258,7 +258,11 @@ local function hideComponent(record, token, page)
 		return
 	end
 	PageFade.Hide(root, false, function()
-		if tokenByPage[page] ~= token or not root.Parent or not record.hidden then
+		-- record.hidden is the source of truth. A newer query can bump the page
+		-- token before this fade lands; bailing out on the stale token left the
+		-- component visible and the record hidden, so the next query skipped it
+		-- and the section never shrank.
+		if not root.Parent or not record.hidden then
 			return
 		end
 		root.Visible = false
@@ -282,7 +286,7 @@ local function showSection(record, animate)
 	record.hidden = false
 end
 
-local function hideSection(record, token, page)
+local function hideSection(record)
 	local section = record.instance
 	if not section.Parent then
 		return
@@ -292,17 +296,14 @@ local function hideSection(record, token, page)
 	end
 	record.hidden = true
 	PageFade.Hide(section, false, function()
-		if tokenByPage[page] ~= token or not section.Parent or not record.hidden then
+		-- Same rule as components: the record is the source of truth. A newer
+		-- query can supersede this fade, and the page token bounce used to
+		-- leave the section visible while the record said hidden.
+		if not section.Parent or not record.hidden then
 			return
 		end
 		section.Visible = false
 	end, PageFade.WINDOW_PRESET)
-end
-
-local function bumpToken(page)
-	local token = (tokenByPage[page] or 0) + 1
-	tokenByPage[page] = token
-	return token
 end
 
 function SearchFilter.Apply(page, query, theme)
@@ -314,7 +315,6 @@ function SearchFilter.Apply(page, query, theme)
 		SearchFilter.Clear(page)
 		return
 	end
-	local token = bumpToken(page)
 	queryByPage[page] = query
 	local accent = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
 	local hex = colorToHex(accent)
@@ -352,11 +352,11 @@ function SearchFilter.Apply(page, query, theme)
 				if titleMatch or component.matched then
 					showComponent(component)
 				else
-					hideComponent(component, token, page)
+					hideComponent(component)
 				end
 			end
 		else
-			hideSection(section, token, page)
+			hideSection(section)
 		end
 	end
 
@@ -365,7 +365,7 @@ function SearchFilter.Apply(page, query, theme)
 			if component.matched then
 				showComponent(component)
 			else
-				hideComponent(component, token, page)
+				hideComponent(component)
 			end
 		end
 	end
@@ -379,7 +379,6 @@ function SearchFilter.Clear(page)
 		return
 	end
 	queryByPage[page] = nil
-	bumpToken(page)
 	local idx = getIndex(page)
 	for _, section in ipairs(idx.sections) do
 		showSection(section, true)
@@ -394,6 +393,14 @@ function SearchFilter.Clear(page)
 		for _, label in ipairs(component.labels) do
 			restore(label)
 		end
+	end
+end
+
+-- Clearing the box has to unfilter every page that was searched, not only the
+-- one on screen, or a later tab switch shows a page with hidden content.
+function SearchFilter.ClearAll()
+	for page in pairs(queryByPage) do
+		SearchFilter.Clear(page)
 	end
 end
 

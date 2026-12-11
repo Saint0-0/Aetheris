@@ -14,6 +14,7 @@ local ComponentAPI = require("../Utils/ComponentAPI")
 local Locale = require("../Utils/Locale")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+local ScrollBar = require("../Utils/ScrollBar")
 
 local Console = {}
 Console.__index = Console
@@ -173,10 +174,10 @@ function Console:_build()
 	scroll.BorderSizePixel = 0
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.fromScale(0, 0)
-	scroll.ScrollBarThickness = 0
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.Parent = panel
 	self._scroll = scroll
+	ScrollBar.Attach(scroll, theme)
 
 	local scrollLayout = Instance.new("UIListLayout")
 	scrollLayout.FillDirection = Enum.FillDirection.Vertical

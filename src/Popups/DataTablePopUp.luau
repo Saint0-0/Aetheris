@@ -14,6 +14,7 @@ local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+local ScrollBar = require("../Utils/ScrollBar")
 
 local UserInputService = game:GetService("UserInputService")
 
@@ -25,6 +26,9 @@ local CORNER_CARD = 8
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 local FALLBACK_ROW = Color3.fromRGB(46, 46, 46)
 local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
+
+-- The custom scrollbar overlays the right edge; rows stop short of it.
+local SCROLL_GUTTER = ScrollBar.THICKNESS + 4
 
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -521,6 +525,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	columnBar.Size = UDim2.new(1, -SIDE_PAD * 2, 0, HEADER_H)
 	columnBar.CanvasSize = UDim2.fromOffset(POPUP_WIDTH - SIDE_PAD * 2, HEADER_H)
 	columnBar.ScrollingDirection = Enum.ScrollingDirection.X
+	-- Header strip tracks the body's horizontal offset; no bar of its own.
 	columnBar.ScrollBarThickness = 0
 	columnBar.Active = false
 	columnBar.Parent = popup
@@ -538,13 +543,10 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	body.CanvasSize = UDim2.fromOffset(POPUP_WIDTH - SIDE_PAD * 2, 0)
 	body.AutomaticCanvasSize = Enum.AutomaticSize.None
 	body.ScrollingDirection = Enum.ScrollingDirection.XY
-	body.ScrollBarThickness = 1
-	body.ScrollBarImageTransparency = 1
-	body.ScrollBarImageColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(150, 150, 150)
 	body.Position = UDim2.fromOffset(SIDE_PAD, BODY_TOP)
 	body.Size = UDim2.new(1, -SIDE_PAD * 2, 0, bodyHeight)
 	body.Parent = popup
-	ThemeManager.BindColor(body, "ScrollBarImageColor3", "TertiaryColor")
+	ScrollBar.Attach(body, theme)
 	self._body = body
 	self._bodyHeight = bodyHeight
 
@@ -556,12 +558,8 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	overlay.Active = false
 	overlay.ClipsDescendants = true
 	overlay.Position = body.Position
-	overlay.Size = UDim2.new(
-		body.Size.X.Scale,
-		body.Size.X.Offset - body.ScrollBarThickness,
-		body.Size.Y.Scale,
-		body.Size.Y.Offset
-	)
+	overlay.Size =
+		UDim2.new(body.Size.X.Scale, body.Size.X.Offset - SCROLL_GUTTER, body.Size.Y.Scale, body.Size.Y.Offset)
 	overlay.ZIndex = 2
 	overlay.Parent = popup
 	self._bodyOverlay = overlay
@@ -594,14 +592,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		columnBar.CanvasPosition = Vector2.new(position.X, 0)
 		self._syncingScroll = false
 		syncBodyCanvas()
-		Tween.Play(body, "Fast", { ScrollBarImageTransparency = 0.5 })
-		if self._scrollbarTimer then
-			task.cancel(self._scrollbarTimer)
-		end
-		self._scrollbarTimer = task.delay(1.5, function()
-			Tween.Play(body, "Fast", { ScrollBarImageTransparency = 1 })
-			self._scrollbarTimer = nil
-		end)
 		self:_updateVisibleRows(false)
 	end)
 
@@ -1510,7 +1500,7 @@ function DataTablePopUp:SetContent(content)
 	end
 	if me._bodyHeight ~= cardBodyHeight then
 		me._body.Size = UDim2.new(1, -SIDE_PAD * 2, 0, cardBodyHeight)
-		me._bodyOverlay.Size = UDim2.new(1, -SIDE_PAD * 2 - me._body.ScrollBarThickness, 0, cardBodyHeight)
+		me._bodyOverlay.Size = UDim2.new(1, -SIDE_PAD * 2 - SCROLL_GUTTER, 0, cardBodyHeight)
 		me._bodyHeight = cardBodyHeight
 		me._emptyLabel.Position = UDim2.fromOffset(SIDE_PAD, BODY_TOP + cardBodyHeight / 2 - 10)
 	end

@@ -10,6 +10,7 @@
 local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local ScrollFade = require("../Utils/ScrollFade")
+local ScrollBar = require("../Utils/ScrollBar")
 local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
 local SearchFilter = require("../Core/SearchFilter")
@@ -227,17 +228,15 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	list.Name = UUID.Static("DropdownList")
 	list.Active = true
 	list.BorderSizePixel = 0
-	list.ScrollBarImageTransparency = 0.5
 	list.BackgroundTransparency = 1
 	list.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left
 	list.AnchorPoint = Vector2.new(0.5, 0.5)
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.Size = UDim2.fromScale(0.938, 0.43668)
 	list.Position = UDim2.fromScale(0.5, 0.48976)
-	list.ScrollBarThickness = 1
-	list.ScrollBarImageColor3 = (theme and theme.TertiaryColor)
 	list.Parent = popup
 	ScrollFade.Attach(list)
+	ScrollBar.Attach(list, theme, { Side = "Left" })
 	local listLayout = Instance.new("UIListLayout")
 	listLayout.Padding = UDim.new(0, 15)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -501,7 +500,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		me.SelectAllBtn.BackgroundColor3 = t.AccentColor or me.SelectAllBtn.BackgroundColor3
 		me.SelectAllShadow.Color = t.AccentColor or me.SelectAllShadow.Color
 		me.SelectAllIcon.ImageColor3 = t.PopupTextColor or me.SelectAllIcon.ImageColor3
-		me.List.ScrollBarImageColor3 = t.TertiaryColor or me.List.ScrollBarImageColor3
 		me:_retintItems(t)
 	end
 
@@ -1098,8 +1096,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			Tween.Play(self.SearchDivider, "Fast", { BackgroundTransparency = 0.9 })
 		end
 		if self.List then
-			Tween.Play(self.List, "Fast", { ScrollBarImageTransparency = 1 })
-			self.List.ScrollBarImageTransparency = 1
 			if not self._scrollConnection then
 				self._scrollConnection = self.List:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
 					self:_showScrollbar()
@@ -1198,9 +1194,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		if self.SearchDivider then
 			Tween.Play(self.SearchDivider, "Fast", { BackgroundTransparency = 1 })
-		end
-		if self.List then
-			Tween.Play(self.List, "Fast", { ScrollBarImageTransparency = 1 })
 		end
 		if self.Shadow then
 			Tween.Play(self.Shadow, "Fast", { Transparency = 1 })
@@ -1309,19 +1302,8 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 	end
 	self._showScrollbar = function(_self)
-		if self.List then
-			Tween.Play(self.List, "Fast", { ScrollBarImageTransparency = 0.5 })
-			if self._scrollbarTimer then
-				task.cancel(self._scrollbarTimer)
-				self._scrollbarTimer = nil
-			end
-			self._scrollbarTimer = task.delay(1.5, function()
-				if self.List then
-					Tween.Play(self.List, "Fast", { ScrollBarImageTransparency = 1 })
-				end
-				self._scrollbarTimer = nil
-			end)
-		end
+		-- The custom scrollbar listens to CanvasPosition itself, so there is
+		-- nothing to flash here; the function stays for existing call sites.
 	end
 	return self
 end

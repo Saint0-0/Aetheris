@@ -12,6 +12,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local Sound = require("../Utils/Sound")
 local ScrollFade = require("../Utils/ScrollFade")
+local ScrollBar = require("../Utils/ScrollBar")
 local Constants = require("../Constants")
 local Locale = require("../Utils/Locale")
 local Icons = require("../Assets/Icons")
@@ -278,11 +279,10 @@ function Changelog.new(parent, Settings)
 	scroll.ZIndex = 13
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.fromOffset(0, 0)
-	scroll.ScrollBarThickness = 1
-	scroll.ScrollBarImageTransparency = 1
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.Parent = popup
 	ScrollFade.Attach(scroll)
+	ScrollBar.Attach(scroll, theme)
 
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder

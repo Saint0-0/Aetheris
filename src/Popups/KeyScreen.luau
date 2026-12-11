@@ -1308,6 +1308,7 @@ local function buildKeyPhase(self)
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.X,
 		ScrollingDirection = Enum.ScrollingDirection.X,
+		-- No bar here on purpose: the chips are 24 px tall and would cover it.
 		ScrollBarThickness = 0,
 		ScrollBarImageTransparency = 1,
 		ClipsDescendants = true,
@@ -2454,7 +2455,8 @@ function KeyScreen.Run(keyConfig, opts)
 	self._secure = opts.SecureMode == true
 	self._dragStyle = opts.DragStyle or "Instant"
 	self._config = keyConfig
-	self._record = KeyServices.LoadRecord() or {}
+	self._loadingOnly = opts.LoadingOnly == true
+	self._record = if self._loadingOnly then {} else (KeyServices.LoadRecord() or {})
 	self._checking = nil
 	self._discordLink = nil
 
@@ -2551,7 +2553,9 @@ function KeyScreen.Run(keyConfig, opts)
 				end, report)
 			end,
 		},
-		{
+	}
+	if not self._loadingOnly then
+		self._steps[#self._steps + 1] = {
 			Label = "Starting key services",
 			Icon = "shield-check",
 			Weight = 2,
@@ -2560,15 +2564,22 @@ function KeyScreen.Run(keyConfig, opts)
 					report(fraction)
 				end)
 			end,
-		},
-		{ Label = "Checking saved key", Icon = "key-round", Weight = 3, Run = savedKeyStep },
-	}
+		}
+		self._steps[#self._steps + 1] =
+			{ Label = "Checking saved key", Icon = "key-round", Weight = 3, Run = savedKeyStep }
+	end
 
 	buildCard(self)
+	if self._loadingOnly and self._closeButton then
+		-- A loader has nothing to decline; closing it would strand CreateWindow.
+		self._closeButton.Visible = false
+	end
 	buildIntro(self)
 	buildLoading(self)
-	buildKeyPhase(self)
-	buildSuccess(self)
+	if not self._loadingOnly then
+		buildKeyPhase(self)
+		buildSuccess(self)
+	end
 	self._fadeTargets = captureFade(self._card)
 
 	self._themeUnbind = ThemeManager.OnThemeApplied(function(theme)
@@ -2657,6 +2668,28 @@ function KeyScreen.Run(keyConfig, opts)
 	self:_enterLoading()
 
 	self:_runSteps()
+
+	if self._loadingOnly then
+		-- Loading-only path: no key UI and no success card, just fade the
+		-- loader out once the assets are warm and let CreateWindow continue.
+		if self._subtitle then
+			self._subtitle.Text = Locale.resolve("Ready")
+		end
+		self:_phaseOut(self._loadingBody)
+		task.wait(0.3)
+		if not self._gui then
+			return true, nil
+		end
+		Sound.Play("KeySystemClose")
+		self:_fadeCard(1, FADE_OUT)
+		task.wait(FADE_OUT + 0.05)
+		self:_destroy()
+		if self._resolve then
+			self._resolve(true)
+		end
+		signal:Destroy()
+		return true, nil
+	end
 
 	if self._savedValid == true then
 		self:_finish("All set")

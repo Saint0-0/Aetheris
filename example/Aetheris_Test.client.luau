@@ -1171,6 +1171,30 @@ local function benchReport(line)
 	print("[Benchmark] " .. line)
 end
 
+-- A deliberate spread of the shapes that used to snap instead of fading:
+-- a slider fill, a selected radio tile, an icon and a chevron, next to the
+-- data table popup and the console. The fade test audits every opacity
+-- target under the window, so these make the reported components covered.
+local fadeProbe = benchResults:Section({ Name = "Fade probe" })
+fadeProbe:Slider({
+	Name = "Opacity probe",
+	Min = 0,
+	Max = 100,
+	Default = 65,
+	Precision = 0,
+	Callback = function() end,
+})
+local fadeRadio = fadeProbe:RadioButtonGroup()
+fadeRadio:RadioButton({ Name = "Selected probe", Default = true, Callback = function() end })
+fadeRadio:RadioButton({ Name = "Idle probe", Callback = function() end })
+fadeProbe:Dropdown({
+	Name = "Chevron probe",
+	Items = { { name = "One" }, { name = "Two" } },
+	Default = { "One" },
+	MaxItemsChoosable = 1,
+	Callback = function() end,
+})
+
 local BENCH_ROW_COUNT = 200
 local benchStatusNames = { "Farming", "Idle", "Trade", "Questing" }
 local benchStatusColors = {
@@ -2152,6 +2176,145 @@ local function runPageSwitchTest()
 	benchRunning = false
 end
 
+local FADE_TOLERANCE = 0.02
+
+local function runFadeTest()
+	if benchRunning then
+		return
+	end
+	benchRunning = true
+	benchConsole:Clear()
+	benchReport("Component fade test: minimize, audit every opacity, restore, audit again")
+
+	local TreeFade = Aetheris.TreeFade
+	if not TreeFade or not TreeFade.Targets then
+		benchReport("Fade test SKIP | this Aetheris build does not expose TreeFade.Targets")
+		benchRunning = false
+		return
+	end
+
+	if not window.MainFrame.Visible then
+		window:ToggleMinimize()
+		task.wait(0.5)
+	end
+
+	local function collectTargets()
+		local out = {}
+		for _, entry in ipairs(TreeFade.Targets(window.MainFrame, true, false)) do
+			out[#out + 1] = entry
+		end
+		local page = window:GetActivePage()
+		local layer = page and page.Parent
+		if layer then
+			for _, entry in ipairs(TreeFade.Targets(layer, false, false)) do
+				out[#out + 1] = entry
+			end
+		end
+		return out
+	end
+
+	local function readNumber(entry)
+		local value = entry.Instance[entry.Property]
+		if type(value) == "number" then
+			return value
+		end
+		return nil
+	end
+
+	-- MODE_VEIL backgrounds go to 0; everything else goes to 1.
+	local function hiddenValue(entry)
+		return entry.Mode == 2 and 0 or 1
+	end
+
+	local function auditTargets(list, expectedFor)
+		local total, checked, bad = #list, 0, 0
+		local offenders = {}
+		for _, entry in ipairs(list) do
+			local value = readNumber(entry)
+			local expected = expectedFor(entry)
+			if value ~= nil and expected ~= nil then
+				checked += 1
+				if math.abs(value - expected) > FADE_TOLERANCE then
+					bad += 1
+					if #offenders < 6 then
+						offenders[#offenders + 1] = string.format(
+							"%s.%s %.2f (want %.2f)",
+							entry.Instance:GetFullName(),
+							entry.Property,
+							value,
+							expected
+						)
+					end
+				end
+			end
+		end
+		return total, checked, bad, offenders
+	end
+
+	local ok, err = pcall(function()
+		benchTable:Open()
+		task.wait(0.25)
+
+		window:ToggleMinimize()
+		task.wait(0.08)
+		local moving = 0
+		for _, entry in ipairs(collectTargets()) do
+			local value = readNumber(entry)
+			if value ~= nil and value > 0.03 and value < 0.97 then
+				moving += 1
+			end
+		end
+
+		task.wait(0.5)
+		local hiddenList = collectTargets()
+		local outTotal, outChecked, outBad, outOffenders = auditTargets(hiddenList, hiddenValue)
+		benchReport(
+			string.format(
+				"Fade out           %s | %d/%d targets at hidden | %d moving mid-fade | %d off",
+				if outBad == 0 then "PASS" else "FAIL",
+				outChecked,
+				outTotal,
+				moving,
+				outBad
+			)
+		)
+
+		window:ToggleMinimize()
+		task.wait(0.5)
+		local inTotal, inChecked, inBad, inOffenders = auditTargets(hiddenList, function(entry)
+			return entry.Rest
+		end)
+		benchReport(
+			string.format(
+				"Fade in            %s | %d/%d targets back at rest | %d off",
+				if inBad == 0 then "PASS" else "FAIL",
+				inChecked,
+				inTotal,
+				inBad
+			)
+		)
+
+		for _, line in ipairs(outOffenders) do
+			benchReport("  out " .. line)
+		end
+		for _, line in ipairs(inOffenders) do
+			benchReport("  in  " .. line)
+		end
+	end)
+
+	pcall(function()
+		benchTable:Close()
+	end)
+	if not window.MainFrame.Visible then
+		window:ToggleMinimize()
+		task.wait(0.5)
+	end
+	benchRunning = false
+	if not ok then
+		benchReport("Fade test FAILED | " .. tostring(err))
+	end
+end
+
 benchResults:Paragraph({
 	Title = "Memory test",
 	Description = "Uses ThemeManager.GetDebugStats to assert the binding array stays bounded and Interaction.GetDebugStats to assert registered reset roots return to baseline after destroy (both exact in Studio), and reports live window instances plus Luau heap (gcinfo). Studio cannot force a GC, so heap there is informational. Targets the bind/unbind, interaction and popup paths; GPU and C++ Instance memory are out of scope.",
@@ -2170,6 +2333,16 @@ benchResults:Paragraph({
 benchResults:Button({
 	Name = "Run page switch test",
 	Callback = runPageSwitchTest,
+})
+
+benchResults:Paragraph({
+	Title = "Fade test",
+	Description = "Minimizes the window with the data table popup open, then reads every opacity property Aetheris fades (backgrounds, text, images, strokes, group transparency, scrollbars) and asserts each one reached fully hidden. Restores the window and asserts every target returned to the value captured before the fade. Offenders are named, not counted only.",
+})
+
+benchResults:Button({
+	Name = "Run fade test",
+	Callback = runFadeTest,
 })
 
 benchControls:Paragraph({

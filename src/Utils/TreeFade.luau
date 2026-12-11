@@ -175,26 +175,40 @@ local function shapeFor(root, skipRoots)
 	return list
 end
 
+local function readValue(inst, prop, mode)
+	if mode == MODE_VIDEO then
+		return VideoFade.get(inst)
+	end
+	return inst[prop]
+end
+
 local function capture(root, skipRoots)
-	Interaction.ResetUnder(root)
 	local shape = shapeFor(root, skipRoots)
 	local entries = {}
 	for index = 1, #shape, 4 do
 		local inst, prop, mode = shape[index], shape[index + 1], shape[index + 3]
 		if inst.Parent then
-			local value
-			if mode == MODE_VIDEO then
-				value = VideoFade.get(inst)
-			else
-				value = inst[prop]
-			end
+			local value = readValue(inst, prop, mode)
 			if type(value) == "number" then
 				local out = #entries
 				entries[out + 1] = inst
 				entries[out + 2] = prop
 				entries[out + 3] = value
 				entries[out + 4] = mode
+				entries[out + 5] = value
 			end
+		end
+	end
+	-- Interaction.ResetUnder settles hover and press visuals to their resting
+	-- look. Read the live values first so the fade starts where the eye is, and
+	-- keep the settled values as the restore target: resetting before capture
+	-- made those instances jump to rest and then fade from there, which read as
+	-- "it vanished instead of fading".
+	Interaction.ResetUnder(root)
+	for index = 1, #entries, 5 do
+		local value = readValue(entries[index], entries[index + 1], entries[index + 3])
+		if type(value) == "number" then
+			entries[index + 4] = value
 		end
 	end
 	return { entries = entries }
@@ -214,14 +228,15 @@ end
 local function apply(state, hidden, instant, preset)
 	local handles = {}
 	local entries = state.entries
-	for index = 1, #entries, 4 do
-		local inst, prop, base, mode = entries[index], entries[index + 1], entries[index + 2], entries[index + 3]
+	for index = 1, #entries, 5 do
+		local inst, prop, base, mode, rest =
+			entries[index], entries[index + 1], entries[index + 2], entries[index + 3], entries[index + 4]
 		if inst.Parent then
 			local target
 			if hidden then
 				target = mode == MODE_VEIL and 0 or 1
 			else
-				target = base
+				target = rest or base
 				if mode == MODE_VALUE then
 					-- A theme change while hidden updates ThemeLive_, so show reads the current value.
 					local live = inst:GetAttribute(liveAttr(prop))
@@ -241,12 +256,24 @@ local function apply(state, hidden, instant, preset)
 						table.insert(handles, handle)
 					end
 				end
-			elseif instant or math.abs(inst[prop] - target) < 0.001 then
-				inst[prop] = target
 			else
-				local handle = Tween.Play(inst, preset or TreeFade.PRESET, { [prop] = target })
-				if handle then
-					table.insert(handles, handle)
+				local current = inst[prop]
+				-- A settled hover state changed the value before the tween was
+				-- built. Put the live value back first so the fade starts where
+				-- the eye is instead of jumping to rest and fading from there.
+				if hidden and not instant and type(base) == "number" and type(current) == "number" then
+					if math.abs(current - base) > 0.001 then
+						inst[prop] = base
+						current = base
+					end
+				end
+				if instant or type(current) ~= "number" or math.abs(current - target) < 0.001 then
+					inst[prop] = target
+				else
+					local handle = Tween.Play(inst, preset or TreeFade.PRESET, { [prop] = target })
+					if handle then
+						table.insert(handles, handle)
+					end
 				end
 			end
 		end
@@ -350,6 +377,33 @@ function TreeFade.Snap(root, hidden, skipRoots)
 	if not hidden and states[root] == state then
 		states[root] = nil
 	end
+end
+
+-- Enumerates everything TreeFade would change under a root, so a test can read
+-- each instance's transparency before and after a fade instead of guessing.
+function TreeFade.Targets(root, skipRoots, hidden)
+	if not root then
+		return {}
+	end
+	local state = if hidden then stateForHide(root, skipRoots) else states[root]
+	if not state then
+		return {}
+	end
+	local out = {}
+	local entries = state.entries
+	for index = 1, #entries, 5 do
+		local inst = entries[index]
+		if inst.Parent then
+			out[#out + 1] = {
+				Instance = inst,
+				Property = entries[index + 1],
+				Mode = entries[index + 3],
+				Live = entries[index + 2],
+				Rest = entries[index + 4],
+			}
+		end
+	end
+	return out
 end
 
 function TreeFade.IsHidden(inst)

@@ -38,6 +38,7 @@ local SettingsStore = require("./Settings/SettingsStore")
 local ConfigManager = require("./Settings/ConfigManager")
 local PageAwareness = require("../Utils/PageAwareness")
 local ScrollFade = require("../Utils/ScrollFade")
+local ScrollBar = require("../Utils/ScrollBar")
 local Hyperlinks = require("../Utils/Hyperlinks")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
@@ -61,8 +62,66 @@ local function stampWash(gradient, base)
 	})
 end
 
+local function offsetPair(a, b, fallback)
+	if type(a) ~= "number" and type(b) ~= "number" then
+		return fallback
+	end
+	return UDim2.fromOffset(a or 0, b or 0)
+end
+
+-- Accepts a UDim2, a Vector2, { width, height } in pixels, or the two-UDim form
+-- { { 0, 700 }, { 0, 360 } } so a caller can write the size the way it reads.
+local function resolveSize(value, fallback)
+	if value == nil then
+		return fallback
+	end
+	local kind = typeof(value)
+	if kind == "UDim2" then
+		return value
+	end
+	if kind == "Vector2" then
+		return UDim2.fromOffset(value.X, value.Y)
+	end
+	if type(value) ~= "table" then
+		return fallback
+	end
+	local x = value[1] or value.X or value.x or value.Width or value.width
+	local y = value[2] or value.Y or value.y or value.Height or value.height
+	if type(x) == "table" or type(y) == "table" then
+		local ux = type(x) == "table" and x or { 0, x or 0 }
+		local uy = type(y) == "table" and y or { 0, y or 0 }
+		return UDim2.new(ux[1] or 0, ux[2] or 0, uy[1] or 0, uy[2] or 0)
+	end
+	return offsetPair(x, y, fallback)
+end
+
+-- A pixel size written for a desktop (700x360) can be wider than a phone's
+-- viewport. Only a size that does not fit is rewritten, so a scale size keeps
+-- following the screen and every fitting size is left exactly as asked.
+local VIEWPORT_MARGIN = 16
+
+local function clampToViewport(size)
+	local camera = workspace.CurrentCamera
+	local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+	if viewport.X <= 0 or viewport.Y <= 0 then
+		return size
+	end
+	local width = size.X.Scale * viewport.X + size.X.Offset
+	local height = size.Y.Scale * viewport.Y + size.Y.Offset
+	local maxWidth = math.max(320, viewport.X - VIEWPORT_MARGIN)
+	local maxHeight = math.max(320, viewport.Y - VIEWPORT_MARGIN)
+	if width <= maxWidth and height <= maxHeight then
+		return size
+	end
+	return UDim2.fromOffset(math.floor(math.min(width, maxWidth)), math.floor(math.min(height, maxHeight)))
+end
+
 function Window.new(Settings)
 	Settings = Settings or {}
+
+	-- Start geometry. Scale remains the default so existing callers are unchanged.
+	local startSize = clampToViewport(resolveSize(Settings.Size, UDim2.fromScale(0.72026, 0.96995)))
+	local startPosition = resolveSize(Settings.Position, UDim2.fromScale(0.013, 0.015))
 
 	SettingsStore.Load()
 	-- The locale must be active before pages or popups resolve their strings.
@@ -98,6 +157,8 @@ function Window.new(Settings)
 	local minimizeKeyConnection
 	local inputEndedConnection
 	local clockStopped = false
+	-- Assigned once the shadow exists; the drag and resize handlers run later.
+	local setWindowMotion
 
 	local ScreenGui = Instance.new("ScreenGui")
 	ScreenGui.Name = Settings.ScreenGuiName or UUID.Static("Aetheris")
@@ -125,8 +186,8 @@ function Window.new(Settings)
 	MainFrame.BackgroundColor3 = theme.WindowColor or Color3.fromRGB(15, 15, 15)
 	MainFrame.BackgroundTransparency = theme.WindowTransparency or 0.1
 	MainFrame.AnchorPoint = Vector2.new(0, 0)
-	MainFrame.Size = UDim2.fromScale(0.72026, 0.96995)
-	MainFrame.Position = UDim2.fromScale(0.013, 0.015)
+	MainFrame.Size = startSize
+	MainFrame.Position = startPosition
 	MainFrame.BorderColor3 = theme.StrokeColor or Color3.fromRGB(41, 41, 41)
 	MainFrame:SetAttribute(UUID.Static("SkipFadeRoots"), true)
 	MainFrame.Parent = ScreenGui
@@ -142,7 +203,41 @@ function Window.new(Settings)
 	do
 		local dragging = false
 		local dragStart
-		local startPosition
+		local dragStartPosition
+		local dragTarget
+		local dragCurrent
+		local dragStep
+
+		-- InputChanged can fire several times between frames. Keep only the
+		-- newest target and write it once per RenderStepped, so a moving window
+		-- never rewrites its Position more than the screen can show.
+		local function flushDrag()
+			local target = dragTarget
+			if not target then
+				if dragStep then
+					dragStep:Disconnect()
+					dragStep = nil
+				end
+				return
+			end
+			if dragStyle == "Smooth" then
+				local current = dragCurrent or target
+				local blend = 0.45
+				local x = current.X + (target.X - current.X) * blend
+				local y = current.Y + (target.Y - current.Y) * blend
+				if math.abs(target.X - x) < 0.5 and math.abs(target.Y - y) < 0.5 then
+					x, y = target.X, target.Y
+					dragCurrent = nil
+					dragTarget = nil
+				else
+					dragCurrent = Vector2.new(x, y)
+				end
+				MainFrame.Position = UDim2.fromOffset(x, y)
+			else
+				dragTarget = nil
+				MainFrame.Position = UDim2.fromOffset(target.X, target.Y)
+			end
+		end
 
 		DragFrame.InputBegan:Connect(function(input)
 			if
@@ -151,7 +246,12 @@ function Window.new(Settings)
 			then
 				dragging = true
 				dragStart = input.Position
-				startPosition = MainFrame.AbsolutePosition
+				dragStartPosition = MainFrame.AbsolutePosition
+				dragCurrent = nil
+				dragTarget = nil
+				if setWindowMotion then
+					setWindowMotion(true)
+				end
 
 				if inputEndedConnection then
 					inputEndedConnection:Disconnect()
@@ -162,6 +262,11 @@ function Window.new(Settings)
 						or endInput.UserInputType == Enum.UserInputType.Touch
 					then
 						dragging = false
+						dragCurrent = nil
+						dragTarget = nil
+						if setWindowMotion then
+							setWindowMotion(false)
+						end
 						if inputEndedConnection then
 							inputEndedConnection:Disconnect()
 							inputEndedConnection = nil
@@ -180,13 +285,9 @@ function Window.new(Settings)
 				)
 			then
 				local delta = input.Position - dragStart
-				local newPosition = startPosition + Vector2.new(delta.X, delta.Y)
-				local target = UDim2.fromOffset(newPosition.X, newPosition.Y)
-
-				if dragStyle == "Smooth" then
-					Tween.Play(MainFrame, "Fast", { Position = target })
-				else
-					MainFrame.Position = target
+				dragTarget = dragStartPosition + Vector2.new(delta.X, delta.Y)
+				if not dragStep then
+					dragStep = RunService.RenderStepped:Connect(flushDrag)
 				end
 			end
 		end)
@@ -216,6 +317,18 @@ function Window.new(Settings)
 	MainFrameShadow.BlurRadius = UDim.new(0, 26)
 	MainFrameShadow.Offset = UDim2.fromOffset(0, 10)
 	MainFrameShadow.Parent = MainFrame
+
+	-- The shadow is a full-window blur. Recomputing it every frame while the
+	-- window is dragged or resized is the most expensive part of moving the
+	-- shell on an integrated GPU, so it is switched off until the input ends.
+	setWindowMotion = function(moving)
+		local wanted = moving ~= true
+		if MainFrameShadow.Enabled ~= wanted then
+			pcall(function()
+				MainFrameShadow.Enabled = wanted
+			end)
+		end
+	end
 
 	local MainFrameSizeConstraint = Instance.new("UISizeConstraint")
 	MainFrameSizeConstraint.MinSize = Vector2.new(425, 360)
@@ -521,33 +634,15 @@ function Window.new(Settings)
 	TabList.Active = true
 	TabList.ScrollingDirection = Enum.ScrollingDirection.Y
 	TabList.BorderSizePixel = 0
-	TabList.ScrollBarImageTransparency = 1
 	TabList.BackgroundTransparency = 1
 	TabList.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left
 	TabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	TabList.Size = UDim2.new(1, 0, 1, -145)
 	TabList.Position = UDim2.fromOffset(0, 94)
 	TabList.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	TabList.ScrollBarThickness = 1
-	TabList.ScrollBarImageColor3 = theme.TertiaryColor
 	TabList.Parent = Sidebar
 	ScrollFade.Attach(TabList)
-
-	local tabListScrollbarTimer
-	TabList:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		if TabList:GetAttribute(UUID.Static("CompactNoScrollbar")) then
-			TabList.ScrollBarImageTransparency = 1
-			return
-		end
-		Tween.Play(TabList, "Fast", { ScrollBarImageTransparency = 0.5 })
-		if tabListScrollbarTimer then
-			task.cancel(tabListScrollbarTimer)
-		end
-		tabListScrollbarTimer = task.delay(1.5, function()
-			Tween.Play(TabList, "Fast", { ScrollBarImageTransparency = 1 })
-			tabListScrollbarTimer = nil
-		end)
-	end)
+	local tabListScrollBar = ScrollBar.Attach(TabList, theme, { Side = "Left" })
 
 	local TabListLayout = Instance.new("UIListLayout")
 	TabListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -1151,6 +1246,8 @@ function Window.new(Settings)
 	self.Base = ScreenGui
 	self.MainFrame = MainFrame
 	self.MainFrameScale = MainFrameScale
+	self.StartSize = startSize
+	self.StartPosition = startPosition
 	self.Notifications = Notifications
 	self.ContentBackground = ContentBackground
 	self.Content = Content
@@ -1169,7 +1266,8 @@ function Window.new(Settings)
 		local resizing = false
 		local resizeHovered = false
 		local resizeStart
-		local startSize
+		local resizeStartSize
+		local resizeScale = 1
 		local pendingResize
 
 		local function flushResize()
@@ -1214,7 +1312,17 @@ function Window.new(Settings)
 				resizing = true
 				updateResizeVisual()
 				resizeStart = input.Position
-				startSize = MainFrame.AbsoluteSize
+				-- AbsoluteSize is post-UIScale, so divide it back out before it is
+				-- added to the offset size; otherwise a scaled window grows by
+				-- the scale factor on every resize.
+				resizeScale = MainFrameScale.Scale
+				if resizeScale <= 0 then
+					resizeScale = 1
+				end
+				resizeStartSize = MainFrame.AbsoluteSize / resizeScale
+				if setWindowMotion then
+					setWindowMotion(true)
+				end
 
 				if inputEndedConnection then
 					inputEndedConnection:Disconnect()
@@ -1227,6 +1335,9 @@ function Window.new(Settings)
 						resizing = false
 						updateResizeVisual()
 						stopResizeSteps()
+						if setWindowMotion then
+							setWindowMotion(false)
+						end
 						if inputEndedConnection then
 							inputEndedConnection:Disconnect()
 							inputEndedConnection = nil
@@ -1246,8 +1357,8 @@ function Window.new(Settings)
 			then
 				local delta = input.Position - resizeStart
 				local minSize = MainFrameSizeConstraint.MinSize
-				local newWidth = math.max(minSize.X, startSize.X + delta.X)
-				local newHeight = math.max(minSize.Y, startSize.Y + delta.Y)
+				local newWidth = math.max(minSize.X, resizeStartSize.X + delta.X / resizeScale)
+				local newHeight = math.max(minSize.Y, resizeStartSize.Y + delta.Y / resizeScale)
 				pendingResize = Vector2.new(newWidth, newHeight)
 				if not resizeStepConnection then
 					resizeStepConnection = RunService.RenderStepped:Connect(flushResize)
@@ -1313,9 +1424,7 @@ function Window.new(Settings)
 		end
 		pillScroll.AutomaticCanvasSize = Enum.AutomaticSize.None
 		pillScroll.ScrollingEnabled = scrollable
-		pillScroll.ScrollBarThickness = scrollable and 1 or 0
 		if not scrollable then
-			pillScroll.ScrollBarImageTransparency = 1
 			pillScroll.CanvasPosition = Vector2.new(0, 0)
 		end
 	end
@@ -1452,7 +1561,7 @@ function Window.new(Settings)
 				Sidebar.Visible = false
 				TabList.ScrollingDirection = Enum.ScrollingDirection.X
 				TabList:SetAttribute(UUID.Static("CompactNoScrollbar"), true)
-				TabList.ScrollBarImageTransparency = 1
+				ScrollBar.SetEnabled(tabListScrollBar, false)
 				TabList.AutomaticCanvasSize = Enum.AutomaticSize.X
 				TabList.CanvasSize = UDim2.fromScale(0, 1)
 				TabList.CanvasPosition = Vector2.new(0, 0)
@@ -1533,6 +1642,7 @@ function Window.new(Settings)
 				end
 				TabList.ScrollingDirection = saved.tabListScrollDir
 				TabList:SetAttribute(UUID.Static("CompactNoScrollbar"), false)
+				ScrollBar.SetEnabled(tabListScrollBar, true)
 				TabList.AutomaticCanvasSize = saved.tabListAutoSize
 				TabList.VerticalScrollBarPosition = saved.tabListVBarPos
 				TabListLayout.FillDirection = saved.tabListFill
@@ -1711,9 +1821,6 @@ function Window.new(Settings)
 	pillScroll.BackgroundTransparency = 1
 	pillScroll.BorderSizePixel = 0
 	pillScroll.ClipsDescendants = true
-	pillScroll.ScrollBarThickness = 1
-	pillScroll.ScrollBarImageColor3 = theme.TertiaryColor or Color3.fromRGB(120, 132, 150)
-	pillScroll.ScrollBarImageTransparency = 1
 	pillScroll.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Right
 	pillScroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	pillScroll.AutomaticCanvasSize = Enum.AutomaticSize.None
@@ -1721,22 +1828,7 @@ function Window.new(Settings)
 	pillScroll.Size = UDim2.new(1, -8, 1, -8)
 	pillScroll.Position = UDim2.fromOffset(4, 4)
 	pillScroll.Parent = pill
-
-	local pillScrollbarTimer
-	pillScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		if not pill.Visible or not pillScroll.ScrollingEnabled then
-			pillScroll.ScrollBarImageTransparency = 1
-			return
-		end
-		Tween.Play(pillScroll, "Fast", { ScrollBarImageTransparency = 0.5 })
-		if pillScrollbarTimer then
-			task.cancel(pillScrollbarTimer)
-		end
-		pillScrollbarTimer = task.delay(1.5, function()
-			Tween.Play(pillScroll, "Fast", { ScrollBarImageTransparency = 1 })
-			pillScrollbarTimer = nil
-		end)
-	end)
+	ScrollBar.Attach(pillScroll, theme, { Inset = 3 })
 
 	pillPad = Instance.new("UIPadding")
 	pillPad.PaddingTop = UDim.new(0, 4)
@@ -1766,9 +1858,15 @@ function Window.new(Settings)
 		applyPillStroke()
 		pillShadow.Color = t.PopupShadowColor or Color3.fromRGB(0, 0, 0)
 		applyPillShadow()
-		if pillScroll then
-			pillScroll.ScrollBarImageColor3 = t.TertiaryColor or Color3.fromRGB(120, 132, 150)
+	end
+
+	local DEFAULT_TAB_ICON = "rbxassetid://8445470392"
+	local function tabIconImage(tab)
+		local image = tab.TabImage and tab.TabImage.Image
+		if type(image) == "string" and image ~= "" then
+			return image
 		end
+		return DEFAULT_TAB_ICON
 	end
 
 	local function stylePillButton(btn, tab, t, isActive)
@@ -1793,7 +1891,7 @@ function Window.new(Settings)
 		end
 		local icon = btn:FindFirstChild(UUID.Static("PillIcon"))
 		if icon then
-			icon.Image = (tab.TabImage and tab.TabImage.Image) or "rbxassetid://8445470392"
+			icon.Image = tabIconImage(tab)
 			icon.ImageColor3 = isActive and (t.ActiveTabIconColor or Color3.fromRGB(255, 255, 255))
 				or (t.InactiveTabIconColor or Color3.fromRGB(200, 200, 200))
 			icon.ImageTransparency = isActive and (t.ActiveTabIconTransparency or 0.2)
@@ -1859,7 +1957,7 @@ function Window.new(Settings)
 		icon.Name = UUID.Static("PillIcon")
 		icon.BorderSizePixel = 0
 		icon.BackgroundTransparency = 1
-		icon.Image = (tab.TabImage and tab.TabImage.Image) or "rbxassetid://8445470392"
+		icon.Image = tabIconImage(tab)
 		icon.ImageColor3 = isActive and (t.ActiveTabIconColor or Color3.fromRGB(255, 255, 255))
 			or (t.InactiveTabIconColor or Color3.fromRGB(200, 200, 200))
 		icon.ImageTransparency = isActive and (t.ActiveTabIconTransparency or 0.2)
@@ -1962,16 +2060,11 @@ function Window.new(Settings)
 		if self._popover then
 			self._popover:Hide()
 		end
+		-- Components retract first so their tweens are already running when the
+		-- shell fade captures; the fade then owns every opacity property.
 		PageAwareness.Refresh()
 		Sound.Play("UIClose")
 		self._windowFaded = true
-		if tabListScrollbarTimer then
-			task.cancel(tabListScrollbarTimer)
-			tabListScrollbarTimer = nil
-		end
-		if TabList then
-			Tween.Play(TabList, "Fast", { ScrollBarImageTransparency = 1 })
-		end
 		buildPill()
 		table.clear(minimizedPageLayers)
 		local activeLayer = visiblePageLayer()
@@ -2005,6 +2098,10 @@ function Window.new(Settings)
 		Sound.Play("UIOpen")
 		tooltip:Hide()
 		MainFrame.Visible = true
+		-- Components expand before the fade-in starts, so a slider fill or a
+		-- stepper reads as part of the opening animation. Refreshing in the
+		-- completion callback made them pop after the window was already solid.
+		PageAwareness.Refresh()
 		for _, layer in ipairs(minimizedPageLayers) do
 			if layer.Parent then
 				PageFade.Show(layer, false, nil, PageFade.WINDOW_PRESET)
@@ -2019,7 +2116,6 @@ function Window.new(Settings)
 		PageFade.Show(MainFrame, false, function()
 			self._windowFaded = false
 			minimizeState = "shown"
-			PageAwareness.Refresh()
 		end, PageFade.WINDOW_PRESET)
 		pillHovered = false
 		applyPillShadow()
@@ -2065,8 +2161,8 @@ function Window.new(Settings)
 
 	self.ResetLayout = function()
 		Tween.Play(MainFrame, minimizePreset(), {
-			Size = UDim2.fromScale(0.72026, 0.96995),
-			Position = UDim2.fromScale(0.013, 0.015),
+			Size = startSize,
+			Position = startPosition,
 		})
 	end
 
@@ -2122,15 +2218,6 @@ function Window.new(Settings)
 		SettingsStore.Flush()
 		if self.ConfigManager then
 			self.ConfigManager:Flush()
-		end
-
-		if tabListScrollbarTimer then
-			task.cancel(tabListScrollbarTimer)
-			tabListScrollbarTimer = nil
-		end
-		if pillScrollbarTimer then
-			task.cancel(pillScrollbarTimer)
-			pillScrollbarTimer = nil
 		end
 
 		Tween.StopSpinsUnder(ScreenGui)
@@ -2230,11 +2317,19 @@ function Window.new(Settings)
 	end
 
 	self.ApplySearch = function(me)
+		local text = me.SearchBox and me.SearchBox.Text or ""
+		if text == "" then
+			-- Every page keeps its own filter state, so an emptied box has to
+			-- release all of them. Clearing only the visible page left hidden
+			-- components behind on the others.
+			SearchFilter.ClearAll()
+			return
+		end
 		local page = me:GetActivePage()
 		if not page then
 			return
 		end
-		SearchFilter.Apply(page, me.SearchBox.Text, me._theme)
+		SearchFilter.Apply(page, text, me._theme)
 	end
 
 	ThemeManager.BindColor(MainFrame, "BackgroundColor3", "WindowColor")
@@ -2266,7 +2361,6 @@ function Window.new(Settings)
 	ThemeManager.BindColor(Username, "TextColor3", "TitleTextColor")
 	ThemeManager.BindColor(DisplayName, "TextColor3", "TitleTextColor")
 	ThemeManager.BindColor(TimeLabel, "TextColor3", "TitleTextColor")
-	ThemeManager.BindColor(TabList, "ScrollBarImageColor3", "TertiaryColor")
 	ThemeManager.BindColor(pill, "BackgroundColor3", "PopupBackgroundColor")
 	ThemeManager.BindColor(pillStroke, "Color", "StrokeColor")
 	ThemeManager.BindColor(pillShadow, "Color", "PopupShadowColor")

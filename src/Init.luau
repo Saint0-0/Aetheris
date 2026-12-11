@@ -16,6 +16,8 @@ local Aurora = require("./Utils/Aurora")
 local ThemeManager = require("./Themes/ThemeManager")
 local ThemeDefinitions = require("./Themes/ThemeDefinitions")
 local Interaction = require("./Utils/Interaction")
+local TreeFade = require("./Utils/TreeFade")
+local PageFade = require("./Utils/PageFade")
 
 local Aetheris = {}
 
@@ -24,6 +26,8 @@ Aetheris.Window = Window
 Aetheris.ThemeManager = ThemeManager
 Aetheris.ThemeDefinitions = ThemeDefinitions
 Aetheris.Interaction = Interaction
+Aetheris.TreeFade = TreeFade
+Aetheris.PageFade = PageFade
 
 function Aetheris.SetAuroraTexture(id)
 	Aurora.SetTexture(id)
@@ -37,10 +41,13 @@ function Aetheris:CreateWindow(Settings)
 	if keyConfig == true then
 		keyConfig = {}
 	end
+
+	-- The key screen and the loader both read the saved theme and locale before
+	-- the window exists, so the store loads on every path.
+	SettingsStore.Load()
+	Locale.setActive(SettingsStore.Get("Locale"))
+
 	if type(keyConfig) == "table" then
-		-- The key screen opens before Window.new, so the saved locale must load first.
-		SettingsStore.Load()
-		Locale.setActive(SettingsStore.Get("Locale"))
 		local passed = KeyScreen.Run(keyConfig, {
 			Theme = options.Theme,
 			Title = options.Title,
@@ -50,6 +57,17 @@ function Aetheris:CreateWindow(Settings)
 		if not passed then
 			return nil, "key system closed before a key was accepted."
 		end
+	elseif keyConfig ~= false and options.LoadingScreen ~= false then
+		-- No key system: still show the branded loader so the wallpapers,
+		-- icons and sounds are warm before the window builds. KeySystem=false
+		-- or LoadingScreen=false skips it for callers that want the window now.
+		KeyScreen.Run({}, {
+			Theme = options.Theme,
+			Title = options.Title,
+			SecureMode = options.AETHERIS_SECUREMODE,
+			DragStyle = Window.DragStyle,
+			LoadingOnly = true,
+		})
 	end
 
 	return Window.new(options)

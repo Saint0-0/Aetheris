@@ -14,6 +14,7 @@ local Icons = require("../Assets/Icons")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 local Sound = require("../Utils/Sound")
+local ScrollBar = require("../Utils/ScrollBar")
 
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -254,13 +255,10 @@ function Popover.new(parent, Settings, cleanupCallback)
 	body.CanvasSize = UDim2.fromOffset(0, 0)
 	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	body.ScrollingDirection = Enum.ScrollingDirection.Y
-	body.ScrollBarThickness = 2
-	body.ScrollBarImageTransparency = 0.55
-	body.ScrollBarImageColor3 = (theme and theme.TertiaryColor) or FALLBACK_SECONDARY
 	body.Position = UDim2.fromOffset(0, SIDE_PAD + (if hasTitle then HEADER_H else 0))
 	body.Size = UDim2.new(1, 0, 0, bodyHeight)
 	body.Parent = popup
-	ThemeManager.BindColor(body, "ScrollBarImageColor3", "TertiaryColor")
+	ScrollBar.Attach(body, theme)
 	self._body = body
 
 	local layout = Instance.new("UIListLayout")

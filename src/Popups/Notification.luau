@@ -208,12 +208,16 @@ function Notification.new(container, Settings, theme)
 	})
 
 	if Settings.ShowBackground then
+		local backgroundImage = Settings.BackgroundImage
+		if type(backgroundImage) ~= "string" or backgroundImage == "" then
+			backgroundImage = nil
+		end
 		local bg = new("ImageLabel", {
 			Name = UUID.Static("Background"),
 			BorderSizePixel = 0,
 			BackgroundTransparency = 1,
 			ImageTransparency = 0.5,
-			Image = Settings.BackgroundImage,
+			Image = backgroundImage or "",
 			ImageColor3 = Color3.fromRGB(255, 255, 255),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
@@ -221,13 +225,13 @@ function Notification.new(container, Settings, theme)
 			ZIndex = 0,
 			Parent = root,
 		})
-		if Settings.BackgroundImage == nil then
+		if backgroundImage == nil then
 			WallpaperManager.ApplyThumb(bg, theme, "Base")
 		end
 		local bgCorner = new("UICorner", { Parent = bg, CornerRadius = UDim.new(0, CARD_CORNER) })
 		table.insert(self._corners, bgCorner)
 		self._background = bg
-		self._backgroundOverride = Settings.BackgroundImage
+		self._backgroundOverride = backgroundImage
 		new("UIGradient", {
 			Parent = bg,
 			Rotation = 180,
@@ -295,6 +299,10 @@ function Notification.new(container, Settings, theme)
 		Thickness = 1,
 	})
 
+	local glyphIcon = Settings.Icon
+	if type(glyphIcon) ~= "string" or glyphIcon == "" then
+		glyphIcon = DEFAULT_ICON[ntype] or DEFAULT_ICON.Alert
+	end
 	local glyph = new("ImageLabel", {
 		Name = UUID.Static("Glyph"),
 		BorderSizePixel = 0,
@@ -304,7 +312,7 @@ function Notification.new(container, Settings, theme)
 		Size = UDim2.fromOffset(18, 18),
 		ScaleType = Enum.ScaleType.Fit,
 		ImageColor3 = iconColor,
-		Image = Settings.Icon or DEFAULT_ICON[ntype] or DEFAULT_ICON.Alert,
+		Image = glyphIcon,
 		ZIndex = 3,
 		Parent = tile,
 	})

@@ -15,6 +15,7 @@ local SearchFilter = require("./SearchFilter")
 local PageFade = require("../Utils/PageFade")
 local PageAwareness = require("../Utils/PageAwareness")
 local ScrollFade = require("../Utils/ScrollFade")
+local ScrollBar = require("../Utils/ScrollBar")
 local Constants = require("../Constants")
 local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
@@ -135,7 +136,8 @@ function TabGroup:Tab(Settings)
 	TabImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	TabImage.ImageTransparency = theme.InactiveTabIconTransparency
 	TabImage.AnchorPoint = Vector2.new(0, 0.5)
-	TabImage.Image = Settings.Icon or "rbxassetid://8445470392"
+	local iconValue = Settings.Icon
+	TabImage.Image = (type(iconValue) == "string" and iconValue ~= "") and iconValue or "rbxassetid://8445470392"
 	TabImage.ImageColor3 = theme.InactiveTabIconColor
 	TabImage.Size = UDim2.fromOffset(15, 15)
 	TabImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -158,30 +160,17 @@ function TabGroup:Tab(Settings)
 	ContentScroller.CanvasSize = UDim2.fromScale(0, 0)
 	ContentScroller.TopImage = ""
 	ContentScroller.BottomImage = ""
-	ContentScroller.ScrollBarImageTransparency = 1
 	ContentScroller.BackgroundTransparency = 1
 	ContentScroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	ContentScroller.ClipsDescendants = false
 	ContentScroller.Size = UDim2.fromScale(1, 1)
 	ContentScroller.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	ContentScroller.ScrollBarThickness = 1
-	ContentScroller.ScrollBarImageColor3 = theme.TertiaryColor
 	ContentScroller.Visible = true
 	local FadeLayer = PageFade.Layer(self.Window.TabContent, UUID.Generate("TabFade"))
 	FadeLayer.Visible = false
 	ContentScroller.Parent = FadeLayer
 	ScrollFade.AttachOverlay(ContentScroller, "ContentBackgroundColor")
-	local scrollerScrollbarTimer
-	ContentScroller:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		Tween.Play(ContentScroller, "Fast", { ScrollBarImageTransparency = 0.5 })
-		if scrollerScrollbarTimer then
-			task.cancel(scrollerScrollbarTimer)
-		end
-		scrollerScrollbarTimer = task.delay(1.5, function()
-			Tween.Play(ContentScroller, "Fast", { ScrollBarImageTransparency = 1 })
-			scrollerScrollbarTimer = nil
-		end)
-	end)
+	ScrollBar.Attach(ContentScroller, theme)
 	local ContentScrollerPadding = Instance.new("UIPadding")
 	ContentScrollerPadding.PaddingTop = UDim.new(0, 5)
 	ContentScrollerPadding.PaddingRight = UDim.new(0, 3)
@@ -273,7 +262,6 @@ function TabGroup:Tab(Settings)
 		{ state = "Inactive", duration = 0.2 }
 	)
 	ThemeManager.BindColor(SelectionStatus, "BackgroundColor3", "SecondaryColor")
-	ThemeManager.BindColor(ContentScroller, "ScrollBarImageColor3", "TertiaryColor")
 	Button.MouseButton1Click:Connect(function()
 		local wasSettings = self.Window.SettingsPages.Visible
 		local previous = self.ActiveTab

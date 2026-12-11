@@ -416,7 +416,10 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	el.content.BackgroundTransparency = math.clamp(t.ContentBackgroundTransparency or 0, 0, 0.9)
 
 	local wp = t.Wallpaper or t.Name
-	el.miniWallpaper.Image = WallpaperManager.GetAsset(wp)
+	local wpAsset = WallpaperManager.GetAsset(wp)
+	if type(wpAsset) == "string" and wpAsset ~= "" then
+		el.miniWallpaper.Image = wpAsset
+	end
 	el.miniWallpaper.ImageTransparency = math.clamp(t.WallpaperTransparency or 0.82, 0, 1)
 
 	local chipColors = {

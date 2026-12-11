@@ -13,6 +13,7 @@ local CustomThemeManager = require("../../Themes/CustomThemeManager")
 local WallpaperManager = require("../../Utils/WallpaperManager")
 local PageAwareness = require("../../Utils/PageAwareness")
 local ScrollFade = require("../../Utils/ScrollFade")
+local ScrollBar = require("../../Utils/ScrollBar")
 local Tween = require("../../Utils/Tween")
 local Interaction = require("../../Utils/Interaction")
 local Constants = require("../../Constants")
@@ -643,23 +644,9 @@ function Themes.Build(window, tab)
 	pageHolder.CanvasSize = UDim2.fromScale(0, 0)
 	pageHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	pageHolder.ScrollingDirection = Enum.ScrollingDirection.Y
-	pageHolder.ScrollBarThickness = 1
-	pageHolder.ScrollBarImageColor3 = pageTheme.TertiaryColor
-	pageHolder.ScrollBarImageTransparency = 1
 	pageHolder.Parent = page
 	ScrollFade.Attach(pageHolder)
-
-	local holderScrollbarTimer
-	pageHolder:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		Tween.Play(pageHolder, "Fast", { ScrollBarImageTransparency = 0.5 })
-		if holderScrollbarTimer then
-			task.cancel(holderScrollbarTimer)
-		end
-		holderScrollbarTimer = task.delay(1.5, function()
-			Tween.Play(pageHolder, "Fast", { ScrollBarImageTransparency = 1 })
-			holderScrollbarTimer = nil
-		end)
-	end)
+	ScrollBar.Attach(pageHolder, pageTheme)
 
 	local holderPadding = Instance.new("UIPadding")
 	holderPadding.PaddingTop = UDim.new(0, 10)
@@ -792,7 +779,6 @@ function Themes.Build(window, tab)
 		pageTitle.TextColor3 = t.TitleTextColor or pageTitle.TextColor3
 		chipStroke.Color = t.TitleTextColor or chipStroke.Color
 		chipName.TextColor3 = t.TitleTextColor or chipName.TextColor3
-		pageHolder.ScrollBarImageColor3 = t.TertiaryColor or pageHolder.ScrollBarImageColor3
 		if createBtn then
 			createBtn.BackgroundColor3 = t.AccentColor or Color3.fromRGB(120, 156, 210)
 			createBtn.TextColor3 = t.AccentColor or Color3.fromRGB(120, 156, 210)
