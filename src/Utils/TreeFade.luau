@@ -42,6 +42,10 @@ end
 
 local HIDDEN_ATTRIBUTE = UUID.Static("FadeHidden")
 local VEIL_ATTRIBUTE = UUID.Static("IsFadeVeil")
+-- A custom scrollbar fades its own thumb in and out. Capturing it here would
+-- freeze whatever it looked like when the window was minimized (a bar lit by a
+-- scroll) and restore that lit value on the way back, so its holder is skipped.
+local BAR_ATTRIBUTE = "AetherisScrollBar"
 
 local liveAttrCache = {}
 local function liveAttr(prop)
@@ -154,6 +158,9 @@ local function shapeFor(root, skipRoots)
 			if skipRoots and roots[child] then
 				continue
 			end
+			if child:GetAttribute(BAR_ATTRIBUTE) == true then
+				continue
+			end
 			visit(child)
 			stack[#stack + 1] = child
 		end
@@ -206,7 +213,11 @@ local function capture(root, skipRoots)
 	-- "it vanished instead of fading".
 	Interaction.ResetUnder(root)
 	for index = 1, #entries, 5 do
-		local value = readValue(entries[index], entries[index + 1], entries[index + 3])
+		local inst, prop, mode = entries[index], entries[index + 1], entries[index + 3]
+		local value = if mode == MODE_VALUE then inst:GetAttribute(liveAttr(prop)) else nil
+		if type(value) ~= "number" then
+			value = readValue(inst, prop, mode)
+		end
 		if type(value) == "number" then
 			entries[index + 4] = value
 		end
@@ -351,6 +362,20 @@ function TreeFade.Set(root, hidden, instant, preset, onComplete, skipRoots)
 		end
 		if onComplete then
 			onComplete()
+		end
+		-- Hiding a GuiObject makes Roblox fire MouseLeave on whatever the
+		-- pointer sat over, so hover handlers write their rested visuals back
+		-- after the fade already finished and a restore then reads like the
+		-- component never faded. Re-assert the hidden targets once the shell
+		-- has actually gone invisible.
+		if hidden and states[root] == state then
+			apply(state, true, true)
+			local still = generation
+			task.delay(0.05, function()
+				if generations[root] == still and states[root] == state then
+					apply(state, true, true)
+				end
+			end)
 		end
 	end, durationOf(preset))
 end

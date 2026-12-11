@@ -14,7 +14,7 @@ UIChangelog.Version = "1.12.0"
 UIChangelog.Entries = {
 	{
 		Title = "One scrollbar everywhere",
-		Description = "Every scrolling frame now draws the same thin custom bar. Its thumb is clamped so it can never fill the track or run past the frame, it can be dragged, clicking the track pages towards the click, and it fades out when idle. The squeezed native bars are gone, including the collapsed pill list and the settings pages.",
+		Description = "Every scrolling frame now draws the same 1 px custom bar. Its thumb is clamped so it can never fill the track or run past the frame, the strip beside it scrubs while you drag, and the bar fades out when idle. The squeezed native bars are gone, including the collapsed pill list and the settings pages.",
 		Icon = "move-vertical",
 		Tint = "blue",
 	},

@@ -1175,7 +1175,7 @@ end
 -- a slider fill, a selected radio tile, an icon and a chevron, next to the
 -- data table popup and the console. The fade test audits every opacity
 -- target under the window, so these make the reported components covered.
-local fadeProbe = benchResults:Section({ Name = "Fade probe" })
+local fadeProbe = benchTab:Section({ Name = "Fade probe", Side = "Right" })
 fadeProbe:Slider({
 	Name = "Opacity probe",
 	Min = 0,
@@ -2337,7 +2337,7 @@ benchResults:Button({
 
 benchResults:Paragraph({
 	Title = "Fade test",
-	Description = "Minimizes the window with the data table popup open, then reads every opacity property Aetheris fades (backgrounds, text, images, strokes, group transparency, scrollbars) and asserts each one reached fully hidden. Restores the window and asserts every target returned to the value captured before the fade. Offenders are named, not counted only.",
+	Description = "Minimizes the window with the data table popup open, then reads every opacity property Aetheris fades (backgrounds, text, images, strokes, group transparency) and asserts each one reached fully hidden. Scrollbars fade themselves, so they are checked separately. Restores the window and asserts every target returned to the value captured before the fade. Offenders are named, not counted only.",
 })
 
 benchResults:Button({

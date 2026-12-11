@@ -19,10 +19,14 @@ local ThemeManager = require("../Themes/ThemeManager")
 
 local ScrollBar = {}
 
-ScrollBar.THICKNESS = 3
+ScrollBar.THICKNESS = 1
+ScrollBar.HIT_WIDTH = 8
 ScrollBar.MIN_THUMB = 18
 ScrollBar.MAX_THUMB_RATIO = 0.82
-ScrollBar.IDLE_TRANSPARENCY = 0.72
+ScrollBar.IDLE_TRANSPARENCY = 1
+-- TreeFade skips this subtree: the bar owns its own fade, so a window fade
+-- must not freeze or restore the thumb mid-scroll.
+ScrollBar.FADE_IGNORE = "AetherisScrollBar"
 ScrollBar.ACTIVE_TRANSPARENCY = 0.3
 ScrollBar.DRAG_TRANSPARENCY = 0.1
 ScrollBar.Z_INDEX = 20
@@ -36,7 +40,7 @@ local function fadeThumb(handle)
 	elseif handle.hovering or handle.active then
 		target = ScrollBar.ACTIVE_TRANSPARENCY
 	end
-	Tween.Play(handle.thumb, "Fast", { BackgroundTransparency = target })
+	Tween.Play(handle.Thumb, "Fast", { BackgroundTransparency = target })
 end
 
 function ScrollBar.Attach(scroller, theme, options)
@@ -50,12 +54,16 @@ function ScrollBar.Attach(scroller, theme, options)
 	options = options or {}
 
 	local thickness = options.Thickness or ScrollBar.THICKNESS
+	-- The bar is a 1 px line to look at, but a 1 px grab target is unusable.
+	-- The transparent track is wider, so a press or drag near the edge scrubs.
+	local hit = math.max(thickness, options.HitWidth or ScrollBar.HIT_WIDTH)
 	local inset = options.Inset or 2
 	local side = options.Side == "Left" and "Left" or "Right"
 	local userInputService = game:GetService("UserInputService")
 
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Generate("ScrollBar")
+	holder:SetAttribute(ScrollBar.FADE_IGNORE, true)
 	holder.BackgroundTransparency = 1
 	holder.BorderSizePixel = 0
 	holder.Active = false
@@ -147,15 +155,15 @@ function ScrollBar.Attach(scroller, theme, options)
 			if horizontal then
 				track.AnchorPoint = Vector2.new(0, 1)
 				track.Position = UDim2.new(0, inset, 1, -inset)
-				track.Size = UDim2.new(1, -inset * 2, 0, thickness)
+				track.Size = UDim2.new(1, -inset * 2, 0, hit)
 			elseif side == "Left" then
 				track.AnchorPoint = Vector2.new(0, 0)
 				track.Position = UDim2.fromOffset(inset, inset)
-				track.Size = UDim2.new(0, thickness, 1, -inset * 2)
+				track.Size = UDim2.new(0, hit, 1, -inset * 2)
 			else
 				track.AnchorPoint = Vector2.new(1, 0)
 				track.Position = UDim2.new(1, -inset, 0, inset)
-				track.Size = UDim2.new(0, thickness, 1, -inset * 2)
+				track.Size = UDim2.new(0, hit, 1, -inset * 2)
 			end
 		end
 
@@ -174,11 +182,13 @@ function ScrollBar.Attach(scroller, theme, options)
 		handle.usable = usable
 		handle.thumbLength = thumbLength
 		if horizontal then
-			thumb.Size = UDim2.new(0, thumbLength, 1, 0)
-			thumb.Position = UDim2.fromOffset(math.floor(travel * progress), 0)
+			thumb.AnchorPoint = Vector2.new(0, 1)
+			thumb.Size = UDim2.fromOffset(thumbLength, thickness)
+			thumb.Position = UDim2.new(0, math.floor(travel * progress), 1, 0)
 		else
-			thumb.Size = UDim2.new(1, 0, 0, thumbLength)
-			thumb.Position = UDim2.fromOffset(0, math.floor(travel * progress))
+			thumb.AnchorPoint = Vector2.new(side == "Left" and 0 or 1, 0)
+			thumb.Size = UDim2.fromOffset(thickness, thumbLength)
+			thumb.Position = UDim2.new(side == "Left" and 0 or 1, 0, 0, math.floor(travel * progress))
 		end
 	end
 
@@ -271,26 +281,67 @@ function ScrollBar.Attach(scroller, theme, options)
 		then
 			return
 		end
-		-- The thumb handles its own drag; a click on the bare track jumps.
+		-- The thumb drags itself; a press anywhere else on the strip scrubs to
+		-- the pointer and keeps following it, so the 1 px bar stays easy to use.
 		if handle.dragging then
 			return
 		end
+
 		local horizontal = handle.horizontal
-		local origin = horizontal and track.AbsolutePosition.X or track.AbsolutePosition.Y
-		local pointer = horizontal and input.Position.X or input.Position.Y
-		local relative = pointer - origin - handle.thumbLength / 2
-		local travel = math.max(handle.usable - handle.thumbLength, 1)
 		local view = scroller.AbsoluteSize
 		local canvas = scroller.AbsoluteCanvasSize
 		local span = horizontal and view.X or view.Y
 		local content = horizontal and canvas.X or canvas.Y
 		local maxScroll = math.max(content - span, 1)
-		local value = math.clamp(relative / travel, 0, 1) * maxScroll
-		if horizontal then
-			scroller.CanvasPosition = Vector2.new(value, scroller.CanvasPosition.Y)
-		else
-			scroller.CanvasPosition = Vector2.new(scroller.CanvasPosition.X, value)
+
+		local function seek(position)
+			local origin = horizontal and track.AbsolutePosition.X or track.AbsolutePosition.Y
+			local pointer = horizontal and position.X or position.Y
+			local travel = math.max(handle.usable - handle.thumbLength, 1)
+			local relative = pointer - origin - handle.thumbLength / 2
+			local value = math.clamp(relative / travel, 0, 1) * maxScroll
+			if horizontal then
+				scroller.CanvasPosition = Vector2.new(value, scroller.CanvasPosition.Y)
+			else
+				scroller.CanvasPosition = Vector2.new(scroller.CanvasPosition.X, value)
+			end
 		end
+
+		handle.dragging = true
+		fadeThumb(handle)
+		seek(input.Position)
+
+		local moved
+		moved = userInputService.InputChanged:Connect(function(move)
+			if
+				move.UserInputType ~= Enum.UserInputType.MouseMovement
+				and move.UserInputType ~= Enum.UserInputType.Touch
+			then
+				return
+			end
+			seek(move.Position)
+		end)
+
+		local ended
+		ended = userInputService.InputEnded:Connect(function(endInput)
+			if
+				endInput.UserInputType ~= Enum.UserInputType.MouseButton1
+				and endInput.UserInputType ~= Enum.UserInputType.Touch
+			then
+				return
+			end
+			handle.dragging = false
+			fadeThumb(handle)
+			if moved then
+				moved:Disconnect()
+				moved = nil
+			end
+			if ended then
+				ended:Disconnect()
+				ended = nil
+			end
+		end)
+
 		markActive()
 	end)
 
