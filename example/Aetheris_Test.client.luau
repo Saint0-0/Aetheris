@@ -80,6 +80,12 @@ local window, windowError = Aetheris:CreateWindow({
 			{ Type = "stub", Keys = { "TEST" }, Link = "https://example.com/getkey" },
 		},
 		SaveKey = true,
+		Discord = { Link = "https://discord.gg/yfvrXXaMSk", Id = "1183125389338476564" },
+		Premium = {
+			Link = "https://example.com/premium",
+			Title = "Purchase premium",
+			Description = "Longer sessions and priority support",
+		},
 	},
 	SettingsPages = {
 		{

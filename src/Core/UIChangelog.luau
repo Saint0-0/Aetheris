@@ -9,9 +9,21 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.13.0"
+UIChangelog.Version = "1.14.0"
 
 UIChangelog.Entries = {
+	{
+		Title = "A landscape key screen",
+		Description = "The key screen is a wide card now: artwork and the brand on the left, the key controls on the right. Three differently sized cards sit over the artwork, the executor, the Discord server and the premium link, and they lift in one after another. A configured background image fades from the left edge towards the key column, and the card keeps one size from prompt to success so nothing jumps.",
+		Icon = "key-round",
+		Tint = "blue",
+	},
+	{
+		Title = "The Discord card shows real numbers",
+		Description = "The Discord card reads the invite first and the widget second, so a server that hides its widget still reports its member count. When neither answers it says the stats are unavailable instead of showing a broken card, and a link-only Discord config no longer asks the API for an id it does not have.",
+		Icon = "layout-panel-left",
+		Tint = "purple",
+	},
 	{
 		Title = "A hairline on every panel",
 		Description = "Every popup now shares one shell: the same top-to-bottom wash and a 1 px rim in the popup text colour, so a panel still reads as a panel on a dark wallpaper. The changelog, colour picker, data table, dropdown, popover and confirm prompt all match, and the loading screen's brand mark is a square accent chip with the same rim instead of a stretched icon.",
