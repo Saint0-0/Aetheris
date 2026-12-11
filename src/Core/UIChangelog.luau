@@ -9,9 +9,15 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.14.0"
+UIChangelog.Version = "1.14.1"
 
 UIChangelog.Entries = {
+	{
+		Title = "A loading screen with a face",
+		Description = "The loader used to leave the left half of the landscape card empty. It now carries the brand lockup there, the mark, the product name and the version, and hands that space over to the card stack when the key screen takes over.",
+		Icon = "loader",
+		Tint = "teal",
+	},
 	{
 		Title = "A landscape key screen",
 		Description = "The key screen is a wide card now: artwork and the brand on the left, the key controls on the right. Three differently sized cards sit over the artwork, the executor, the Discord server and the premium link, and they lift in one after another. A configured background image fades from the left edge towards the key column, and the card keeps one size from prompt to success so nothing jumps.",

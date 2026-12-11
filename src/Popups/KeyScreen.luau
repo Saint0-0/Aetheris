@@ -866,6 +866,110 @@ local function buildIntro(self)
 	self._introFadeTargets = captureFade(body)
 end
 
+-- The left half only carries cards once a key is needed, so the loader and the
+-- intro would leave it empty. A lockup there gives the wait a face and hands
+-- the space over to the card stack when the key phase starts.
+local function buildSplash(self)
+	local theme = self._theme
+	local base = cardBase(theme)
+	local accent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+	local heroY = 0.44
+
+	local splash = new("CanvasGroup", {
+		Name = UUID.Static("Splash"),
+		Size = UDim2.new(0, SPLIT_X, 1, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Parent = self._card,
+	})
+	self._splash = splash
+
+	local tile = new("Frame", {
+		Name = UUID.Static("SplashTile"),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, heroY),
+		Size = UDim2.fromOffset(64, 64),
+		BackgroundColor3 = tileFill(accent, base),
+		BorderSizePixel = 0,
+		ZIndex = 3,
+		Parent = splash,
+	})
+	new("UICorner", { CornerRadius = UDim.new(0, 16), Parent = tile })
+	local tileRim = new("UIStroke", {
+		Color = accent,
+		Transparency = 0.75,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = tile,
+	})
+	local glyph = new("ImageLabel", {
+		Name = UUID.Static("SplashGlyph"),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = "rbxassetid://92458734285074",
+		ImageColor3 = Color3.new(1, 1, 1),
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = 3,
+		Parent = tile,
+	})
+	new("UICorner", { CornerRadius = UDim.new(0, 16), Parent = glyph })
+	rememberTile(self, tile, glyph, tileRim, nil, true)
+
+	local title = new("TextLabel", {
+		Name = UUID.Static("SplashTitle"),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, heroY, 44),
+		Size = UDim2.new(1, -40, 0, 22),
+		BackgroundTransparency = 1,
+		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
+		Text = self._opts.Title or "Aetheris",
+		TextSize = 17,
+		TextColor3 = theme.TitleTextColor or Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 3,
+		Parent = splash,
+	})
+	self._splashTitle = title
+
+	local version = self._opts.Version
+	local chip = new("Frame", {
+		Name = UUID.Static("SplashChip"),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, heroY, 70),
+		Size = UDim2.fromOffset(64, 20),
+		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.03, 1),
+		BorderSizePixel = 0,
+		Visible = version ~= nil,
+		ZIndex = 3,
+		Parent = splash,
+	})
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = chip })
+	local chipStroke = new("UIStroke", {
+		Color = theme.StrokeColor or Color3.new(1, 1, 1),
+		Transparency = 0.9,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = chip,
+	})
+	local chipText = new("TextLabel", {
+		Name = UUID.Static("SplashVersion"),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		FontFace = Constants.Font(Enum.FontWeight.Medium),
+		Text = if version ~= nil then "v" .. tostring(version) else "",
+		TextSize = 10,
+		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 3,
+		Parent = chip,
+	})
+	self._splashChip = chip
+	self._splashChipStroke = chipStroke
+	self._splashChipText = chipText
+end
+
 local function buildLoading(self)
 	local theme = self._theme
 	local base = cardBase(theme)
@@ -2547,6 +2651,7 @@ function KeyScreen:_showKeyPhase()
 	end
 	self._subtitle.Text = Locale.resolve("Enter your key to continue")
 	Tween.Play(self._card, "Smooth", { Size = UDim2.fromOffset(CARD_WIDTH, KEY_HEIGHT) })
+	self:_phaseOut(self._splash)
 	self:_phaseOut(self._loadingBody)
 	self:_phaseIn(self._keyBody, self._keyFadeTargets)
 	self:_revealLeftStack()
@@ -3181,6 +3286,7 @@ function KeyScreen.Run(keyConfig, opts)
 		self._closeButton.Visible = false
 	end
 	buildIntro(self)
+	buildSplash(self)
 	buildLoading(self)
 	if not self._loadingOnly then
 		buildKeyPhase(self)
@@ -3216,6 +3322,18 @@ function KeyScreen.Run(keyConfig, opts)
 		if self._statusTitle then
 			self._statusTitle.TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1)
 			self._statusSub.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+		end
+		if self._splashTitle then
+			self._splashTitle.TextColor3 = theme.TitleTextColor or Color3.new(1, 1, 1)
+		end
+		if self._splashChip then
+			self._splashChip.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		end
+		if self._splashChipStroke then
+			self._splashChipStroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
+		end
+		if self._splashChipText then
+			self._splashChipText.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
 		end
 		if self._statusTile and self._statusGlyph then
 			local base = cardBase(theme)

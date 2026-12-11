@@ -51,6 +51,7 @@ function Aetheris:CreateWindow(Settings)
 		local passed = KeyScreen.Run(keyConfig, {
 			Theme = options.Theme,
 			Title = options.Title,
+			Version = options.Version,
 			SecureMode = options.AETHERIS_SECUREMODE,
 			DragStyle = Window.DragStyle,
 		})
@@ -64,6 +65,7 @@ function Aetheris:CreateWindow(Settings)
 		KeyScreen.Run({}, {
 			Theme = options.Theme,
 			Title = options.Title,
+			Version = options.Version,
 			SecureMode = options.AETHERIS_SECUREMODE,
 			DragStyle = Window.DragStyle,
 			LoadingOnly = true,
