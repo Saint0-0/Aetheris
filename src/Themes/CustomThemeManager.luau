@@ -115,6 +115,12 @@ local function deserializeTheme(raw, baseName)
 			out[k] = v
 		end
 	end
+	-- The wash multipliers are derived from the accent, so a custom theme that
+	-- changes its accent must re-derive them instead of keeping the base
+	-- theme's tint.
+	if ThemeDefinitions.DeriveWash then
+		ThemeDefinitions.DeriveWash(out)
+	end
 	return out
 end
 

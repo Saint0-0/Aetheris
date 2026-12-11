@@ -32,11 +32,20 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
-local function stampWash(gradient, base)
-	local top = if isDark(base) then 0.9 else 0.96
+local function stampWash(gradient, base, t)
 	gradient.Rotation = 90
+	local top = t and t.WindowWashTop
+	local bottom = t and t.WindowWashBottom
+	if typeof(top) == "Color3" and typeof(bottom) == "Color3" then
+		gradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, top),
+			ColorSequenceKeypoint.new(1, bottom),
+		})
+		return
+	end
+	local level = if isDark(base) then 0.9 else 0.96
 	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
+		ColorSequenceKeypoint.new(0, Color3.new(level, level, level)),
 		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
 	})
 end
@@ -118,7 +127,7 @@ function SettingsTabGroup.new(window, theme)
 	self.Bar.Parent = window.SettingsPages
 
 	local barWash = Instance.new("UIGradient")
-	stampWash(barWash, self.Bar.BackgroundColor3)
+	stampWash(barWash, self.Bar.BackgroundColor3, theme)
 	barWash.Parent = self.Bar
 	self._barWash = barWash
 
@@ -493,7 +502,7 @@ function SettingsTabGroup:ApplyTheme(newTheme)
 	local theme = ThemeManager.GetTheme(newTheme)
 	self._theme = theme
 	if self._barWash then
-		stampWash(self._barWash, theme.PopupBackgroundColor or Color3.fromRGB(15, 15, 16))
+		stampWash(self._barWash, theme.PopupBackgroundColor or Color3.fromRGB(15, 15, 16), theme)
 	end
 	for _, t in ipairs(self.Tabs) do
 		t._theme = theme

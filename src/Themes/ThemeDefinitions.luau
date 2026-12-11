@@ -1028,7 +1028,11 @@ local function blendColor(a, b, t)
 	return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
 end
 
-local SECTION_TINT = 0.12
+-- Round 29.2 (gradient palettes). Sections carry the page, so they get the
+-- accent sheen: a tinted body, a tinted 1 px rim, and 5% more body so a panel
+-- reads as a panel instead of only a wallpaper blur.
+local SECTION_TINT = 0.14
+local SECTION_PRESENCE = 0.05
 for _, def in pairs(ThemeDefinitions) do
 	if not isTheme(def) then
 		continue
@@ -1041,15 +1045,48 @@ for _, def in pairs(ThemeDefinitions) do
 		def.SectionStrokeColor = def.StrokeColor or base
 	else
 		def.SectionBackgroundColor = blendColor(base, accent, SECTION_TINT)
-		def.SectionStrokeColor = blendColor(base, accent, SECTION_TINT * 1.8)
+		def.SectionStrokeColor = blendColor(base, accent, SECTION_TINT * 2.2)
 	end
-	def.SectionBackgroundTransparency = opacity
+	def.SectionBackgroundTransparency = math.clamp(opacity - SECTION_PRESENCE, 0.35, 0.98)
 	if def.SectionStrokeTransparency == nil then
-		def.SectionStrokeTransparency = 0.9
+		def.SectionStrokeTransparency = 0.85
 	end
 end
 
-local COMPONENT_TINT_DARK = 0.2
+-- The shells keep a multiply UIGradient over a solid background colour, so
+-- these keys are multipliers, not colours: a neutral value tinted towards the
+-- accent. Multiplying a near-black window by 1.0 and by 0.9 differs by a few
+-- RGB units and reads flat, which is why the dark end is deeper now. Depth,
+-- not a new colour source, is what turns the wash into a palette.
+local WASH_TOP_DARK = 0.58
+local WASH_TOP_LIGHT = 0.9
+local WASH_TINT = 0.2
+local SECTION_CORNER_TINT = 0.32
+local SECTION_SHADE_DARK = 0.6
+local SECTION_SHADE_LIGHT = 0.86
+
+function ThemeDefinitions.DeriveWash(def)
+	local accent = def.AccentColor or def.PrimaryColor or Color3.fromRGB(108, 140, 255)
+	local base = def.WindowColor or Color3.fromRGB(20, 20, 22)
+	local dark = luminance(base) < 0.4
+	local tint = if def.neutralSurfaces then 0 else WASH_TINT
+	local cornerTint = if def.neutralSurfaces then 0 else SECTION_CORNER_TINT
+	local top = dark and WASH_TOP_DARK or WASH_TOP_LIGHT
+	local shade = dark and SECTION_SHADE_DARK or SECTION_SHADE_LIGHT
+	def.WindowWashTop = Color3.new(top, top, top):Lerp(accent, tint)
+	def.WindowWashBottom = Color3.new(1, 1, 1):Lerp(accent, tint * 0.3)
+	def.SectionWashCorner = Color3.new(1, 1, 1):Lerp(accent, cornerTint)
+	def.SectionWashShade = Color3.new(shade, shade, shade):Lerp(accent, tint * 0.45)
+	return def
+end
+
+for _, def in pairs(ThemeDefinitions) do
+	if isTheme(def) then
+		ThemeDefinitions.DeriveWash(def)
+	end
+end
+
+local COMPONENT_TINT_DARK = 0.24
 local COMPONENT_TINT_LIGHT = 0.14
 local WHITE = Color3.fromRGB(255, 255, 255)
 for _, def in pairs(ThemeDefinitions) do
@@ -1065,7 +1102,9 @@ for _, def in pairs(ThemeDefinitions) do
 	else
 		local wash = dark and surface or WHITE
 		def.ComponentBackgroundColor = blendColor(wash, accent, dark and COMPONENT_TINT_DARK or COMPONENT_TINT_LIGHT)
-		def.ComponentBackgroundTransparency = dark and 0.86 or 0.1
+		-- 0.78, not 0.86: components read as tinted surfaces with body, not as
+		-- a slightly coloured hole in the section. Neutral themes keep 0.88.
+		def.ComponentBackgroundTransparency = dark and 0.78 or 0.1
 	end
 end
 

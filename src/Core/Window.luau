@@ -53,11 +53,21 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
-local function stampWash(gradient, base)
-	local top = if isDark(base) then 0.9 else 0.96
+local function stampWash(gradient, base, t)
 	gradient.Rotation = 90
+	local top = t and t.WindowWashTop
+	local bottom = t and t.WindowWashBottom
+	if typeof(top) == "Color3" and typeof(bottom) == "Color3" then
+		gradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, top),
+			ColorSequenceKeypoint.new(1, bottom),
+		})
+		return
+	end
+	-- Fallback for a theme table that predates the derived wash keys.
+	local level = if isDark(base) then 0.9 else 0.96
 	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
+		ColorSequenceKeypoint.new(0, Color3.new(level, level, level)),
 		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
 	})
 end
@@ -299,11 +309,7 @@ function Window.new(Settings)
 
 	local shellWash = Instance.new("UIGradient")
 	shellWash.Name = UUID.Static("WindowWash")
-	shellWash.Rotation = 90
-	shellWash.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(0.9, 0.9, 0.9)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-	})
+	stampWash(shellWash, theme.WindowColor, theme)
 	shellWash.Parent = MainFrame
 
 	local MainFrameScale = Instance.new("UIScale")
@@ -1056,6 +1062,7 @@ function Window.new(Settings)
 	local function restampThemeGradients(t)
 		local accent = t.AccentColor or Color3.fromRGB(108, 140, 255)
 		local base = t.PopupBackgroundColor or t.WindowColor or Color3.fromRGB(20, 20, 22)
+		stampWash(shellWash, t.WindowColor, t)
 		for _, g in ipairs(tagGradients) do
 			local pill = g and g.Parent
 			if pill then
@@ -1781,7 +1788,7 @@ function Window.new(Settings)
 	pillWashCorner.CornerRadius = UDim.new(1, 0)
 	pillWashCorner.Parent = pillWash
 	local pillWashGradient = Instance.new("UIGradient")
-	stampWash(pillWashGradient, pillWash.BackgroundColor3)
+	stampWash(pillWashGradient, pillWash.BackgroundColor3, theme)
 	pillWashGradient.Parent = pillWash
 
 	local PILL_REST_GROUP = 0.55
@@ -1853,7 +1860,7 @@ function Window.new(Settings)
 		pill.BackgroundTransparency = 0.05
 		pill.GroupTransparency = PILL_REST_GROUP
 		pillWash.BackgroundColor3 = t.PopupBackgroundColor or Color3.fromRGB(15, 15, 16)
-		stampWash(pillWashGradient, pillWash.BackgroundColor3)
+		stampWash(pillWashGradient, pillWash.BackgroundColor3, t)
 		pillStroke.Color = t.StrokeColor or Color3.fromRGB(255, 255, 255)
 		applyPillStroke()
 		pillShadow.Color = t.PopupShadowColor or Color3.fromRGB(0, 0, 0)

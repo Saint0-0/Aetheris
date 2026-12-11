@@ -13,6 +13,12 @@ UIChangelog.Version = "1.13.0"
 
 UIChangelog.Entries = {
 	{
+		Title = "Gradient themes",
+		Description = "Every theme now paints its accent into the window wash, section panels and component surfaces instead of layering one flat tint. Sections gain a 1 px accent rim and a touch more body, so a panel reads as a panel on a dark wallpaper.",
+		Icon = "paintbrush",
+		Tint = "purple",
+	},
+	{
 		Title = "A smaller colour picker",
 		Description = "The colour picker opened at roughly the size of the window it floated over. It now scales to the same density as the other popups, so the square, hue bar and presets sit in a panel instead of a second window.",
 		Icon = "palette",

@@ -38,7 +38,6 @@ local Section = {}
 Section.__index = Section
 
 local CORNER_SECTION = 6
-local AURORA_TINT = 0.14
 
 local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
@@ -46,16 +45,20 @@ end
 
 local function stampFillGradient(gradient, t)
 	local base = (t and t.SectionBackgroundColor) or Color3.fromRGB(30, 30, 34)
-	local bottom = if isDark(base) then 0.72 else 0.9
-	local corner = Color3.new(1, 1, 1)
-	if t and t.AccentColor and not t.neutralSurfaces then
-		corner = corner:Lerp(t.AccentColor, AURORA_TINT)
+	local corner = t and t.SectionWashCorner
+	local shade = t and t.SectionWashShade
+	if typeof(corner) ~= "Color3" then
+		corner = Color3.new(1, 1, 1)
+	end
+	if typeof(shade) ~= "Color3" then
+		local bottom = if isDark(base) then 0.72 else 0.9
+		shade = Color3.new(bottom, bottom, bottom)
 	end
 	gradient.Rotation = 35
 	gradient.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, corner),
 		ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(1, Color3.new(bottom, bottom, bottom)),
+		ColorSequenceKeypoint.new(1, shade),
 	})
 end
 
@@ -100,6 +103,15 @@ function Section.new(parent, Settings, theme, window, noSave)
 	fillGradient.Name = UUID.Static("SectionFill")
 	stampFillGradient(fillGradient, theme)
 	fillGradient.Parent = frame
+	-- A 1 px accent rim: without it a section on a dark wallpaper has no edge,
+	-- which is why the theme carried SectionStrokeColor but nothing drew it.
+	local rim = Instance.new("UIStroke")
+	rim.Name = UUID.Static("SectionStroke")
+	rim.Thickness = 1
+	rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	rim.Color = theme.SectionStrokeColor or theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	rim.Transparency = theme.SectionStrokeTransparency or 0.85
+	rim.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.Name = UUID.Static("SectionUIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -138,6 +150,8 @@ function Section.new(parent, Settings, theme, window, noSave)
 	end
 	ThemeManager.BindColor(frame, "BackgroundColor3", "SectionBackgroundColor")
 	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "SectionBackgroundTransparency")
+	ThemeManager.BindColor(rim, "Color", "SectionStrokeColor")
+	ThemeManager.BindTransparency(rim, "Transparency", "SectionStrokeTransparency")
 	if self.Title then
 		ThemeManager.BindColor(self.Title, "TextColor3", "TitleTextColor")
 	end
