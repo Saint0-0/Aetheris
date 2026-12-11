@@ -13,6 +13,12 @@ UIChangelog.Version = "1.13.0"
 
 UIChangelog.Entries = {
 	{
+		Title = "A Rayfield-shaped switch",
+		Description = "Toggles are now a 50 px pill with a rounded knob instead of a thin line and a dot. The knob fills with the accent when on and carries a soft bloom, the track keeps a faint rim and a depth wash, and light themes get a pale track with a near-white knob so the switch reads at a glance. A confirm prompt hidden by a tab switch also no longer leaves the switch stuck.",
+		Icon = "toggle-left",
+		Tint = "green",
+	},
+	{
 		Title = "Gradient themes",
 		Description = "Every theme now paints its accent into the window wash, section panels and component surfaces instead of layering one flat tint. Sections gain a 1 px accent rim and a touch more body, so a panel reads as a panel on a dark wallpaper.",
 		Icon = "paintbrush",
