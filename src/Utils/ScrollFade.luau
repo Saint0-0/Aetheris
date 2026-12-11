@@ -14,7 +14,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 
 local ScrollFade = {}
 
-local EDGE_FADE_PX = 18
+local EDGE_FADE_PX = 14
 
 local attached = {}
 local edgeFadeEnabled = nil
@@ -97,18 +97,24 @@ function ScrollFade.Attach(scroll)
 		end
 		local top = scroll.CanvasPosition.Y
 		local bottom = math.max(content - view - top, 0)
-		local above = math.clamp(top / EDGE_FADE_PX, 0, 1)
-		local below = math.clamp(bottom / EDGE_FADE_PX, 0, 1)
-		local keys = {
-			NumberSequenceKeypoint.new(0, if above > 0.5 then 1 else 0),
-		}
-		if above > 0.002 then
-			keys[#keys + 1] = NumberSequenceKeypoint.new(math.min(above, 0.45), 0)
+		-- Bands are a pixel height, not a fraction of the whole group. The old
+		-- form could spread the fade across 45% of the list, which read as a
+		-- haze over the content instead of a short edge.
+		local bandTop = math.clamp(math.clamp(top, 0, EDGE_FADE_PX) / view, 0, 0.45)
+		local bandBottom = math.clamp(math.clamp(bottom, 0, EDGE_FADE_PX) / view, 0, 0.45)
+		local keys = {}
+		if top > 0.5 then
+			keys[#keys + 1] = NumberSequenceKeypoint.new(0, 1)
+			keys[#keys + 1] = NumberSequenceKeypoint.new(math.max(bandTop, 0.001), 0)
+		else
+			keys[#keys + 1] = NumberSequenceKeypoint.new(0, 0)
 		end
-		if below > 0.002 then
-			keys[#keys + 1] = NumberSequenceKeypoint.new(math.max(1 - below, 0.55), 0)
+		if bottom > 0.5 then
+			keys[#keys + 1] = NumberSequenceKeypoint.new(math.max(1 - bandBottom, 0.55), 0)
+			keys[#keys + 1] = NumberSequenceKeypoint.new(1, 1)
+		else
+			keys[#keys + 1] = NumberSequenceKeypoint.new(1, 0)
 		end
-		keys[#keys + 1] = NumberSequenceKeypoint.new(1, if below > 0.5 then 1 else 0)
 		gradient.Transparency = NumberSequence.new(keys)
 	end
 	scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(sync)

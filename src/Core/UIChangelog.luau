@@ -13,6 +13,12 @@ UIChangelog.Version = "1.13.0"
 
 UIChangelog.Entries = {
 	{
+		Title = "A tighter scroll edge",
+		Description = "The edge fade was drawn as a gradient over as much as 45% of a list, so a scrolled panel read as hazy instead of faded. It is now a fixed 14 px band at the top and bottom, painted the same way on the sidebar, dropdowns, changelog and page scrollers, so content softens only where it meets the edge.",
+		Icon = "move-vertical",
+		Tint = "teal",
+	},
+	{
 		Title = "A Rayfield-shaped switch",
 		Description = "Toggles are now a 50 px pill with a rounded knob instead of a thin line and a dot. The knob fills with the accent when on and carries a soft bloom, the track keeps a faint rim and a depth wash, and light themes get a pale track with a near-white knob so the switch reads at a glance. A confirm prompt hidden by a tab switch also no longer leaves the switch stuck.",
 		Icon = "toggle-left",
