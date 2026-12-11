@@ -23,8 +23,12 @@ If the card is closed without a valid key, `CreateWindow` returns `nil` and your
 | `Key` | string, table or function | One key, a list of keys, or `function(key) return valid, reason end`. |
 | `API` | table | Key services to validate against. See below. |
 | `URL` | string | Link the "Get a key" button copies when no service provides one. |
-| `Discord` | string or table | Invite the Discord card copies. A table can add `Id` for live member counts. |
+| `Discord` | string or table | Invite the Discord card copies. A table can add `Id` for live member counts and `Image` for a logo shown in the card's tile. |
 | `SaveKey` | boolean | Remember an accepted key and skip the prompt next launch. |
+| `Background` | string or number | Artwork that fades from the left edge across the card, cropped to the full height. Without it the left half keeps the brand mark. |
+| `Premium` | string or table | Purchase card under the key column. A string is the link; a table can add `Title` and `Description`. |
+
+`Background`, `Discord.Image` and `Premium` accept a numeric asset id or a full `rbxassetid://` string.
 
 The card itself takes the window's `Title` and `Theme`, is draggable, and has an X in the top-right corner to bail out.
 

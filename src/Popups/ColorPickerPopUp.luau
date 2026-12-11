@@ -46,8 +46,7 @@ local CHECKER_TONE = 0.22
 local RECENT_LIMIT = 8
 local ALPHA_MAX = 255
 local GLIDE_TWEEN = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
--- 1.14, not 1.3: at 1.3 the picker opened at roughly 451x410 over an 803x476
--- window and read as a second window. Sibling popups sit near 1.15.
+-- Just under the sibling popups' 1.15 so it never reads as a second window.
 local BASE_SCALE = 1.14
 
 local PRESETS = {
@@ -105,7 +104,6 @@ local function formatHex(color)
 	return string.format("#%02X%02X%02X", r, g, b)
 end
 
--- Accepts 3, 4, 6 or 8 hex digits and returns the colour plus an optional alpha.
 local function parseHex(text)
 	if type(text) ~= "string" then
 		return nil
@@ -202,7 +200,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	shadow.Transparency = 1
 	shadow.Parent = popup
 	addCorner(popup, UDim.new(0, CORNER_SHELL))
-	PopupSurface.Rim(popup, theme)
 	local scale = Instance.new("UIScale")
 	scale.Scale = 1
 	scale.Parent = popup
@@ -756,7 +753,6 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		local token = me._glideToken
 		local h0, s0, v0 = me._hue, me._sat, me._val
 		local h1, s1, v1 = color:ToHSV()
-		-- Take the short way round the wheel so the hue never sweeps the long arc.
 		local dh = h1 - h0
 		if dh > 0.5 then
 			dh -= 1

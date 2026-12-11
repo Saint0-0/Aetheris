@@ -213,7 +213,7 @@ function Console:_followBottom()
 	end)
 end
 
--- Pin to content size; the canvas settles a frame after rows change.
+-- The canvas settles a frame after rows change.
 function Console:_watchCanvas()
 	self._canvasConn = self._scrollLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 		if self._follow then

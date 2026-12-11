@@ -1,14 +1,10 @@
 --[[
 	Aetheris/Utils/ScrollBar.luau
 
-	One thin custom scrollbar for every Aetheris ScrollingFrame. The native bar
-	is switched off and this draws a rounded thumb whose length is clamped, so
-	it can never fill the track or run past the frame. Dragging the thumb and
-	clicking the track both scroll; the bar fades in while in use.
-
-	The bar is a sibling that mirrors the scroller's Position/Size/AnchorPoint,
-	so it follows layouts, page fades and CanvasGroup wrappers without reading
-	absolute coordinates every frame.
+	One thin custom scrollbar for every Aetheris ScrollingFrame, with the native
+	bar switched off. The bar is a sibling that mirrors its scroller's
+	Position/Size/AnchorPoint, so it follows layouts and page fades without
+	reading absolute coordinates.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -24,8 +20,7 @@ ScrollBar.HIT_WIDTH = 8
 ScrollBar.MIN_THUMB = 18
 ScrollBar.MAX_THUMB_RATIO = 0.82
 ScrollBar.IDLE_TRANSPARENCY = 1
--- TreeFade skips this subtree: the bar owns its own fade, so a window fade
--- must not freeze or restore the thumb mid-scroll.
+-- TreeFade skips this subtree because the bar owns its own fade.
 ScrollBar.FADE_IGNORE = "AetherisScrollBar"
 ScrollBar.ACTIVE_TRANSPARENCY = 0.3
 ScrollBar.DRAG_TRANSPARENCY = 0.1
@@ -54,8 +49,7 @@ function ScrollBar.Attach(scroller, theme, options)
 	options = options or {}
 
 	local thickness = options.Thickness or ScrollBar.THICKNESS
-	-- The bar is a 1 px line to look at, but a 1 px grab target is unusable.
-	-- The transparent track is wider, so a press or drag near the edge scrubs.
+	-- A 1 px grab target is unusable, so the transparent track is wider than the line.
 	local hit = math.max(thickness, options.HitWidth or ScrollBar.HIT_WIDTH)
 	local inset = options.Inset or 2
 	local side = options.Side == "Left" and "Left" or "Right"
@@ -108,7 +102,6 @@ function ScrollBar.Attach(scroller, theme, options)
 		linger = nil,
 	}
 
-	-- The native bar is what grew too long; the custom thumb replaces it.
 	scroller.ScrollBarThickness = 0
 	scroller.ScrollBarImageTransparency = 1
 
@@ -281,8 +274,7 @@ function ScrollBar.Attach(scroller, theme, options)
 		then
 			return
 		end
-		-- The thumb drags itself; a press anywhere else on the strip scrubs to
-		-- the pointer and keeps following it, so the 1 px bar stays easy to use.
+		-- The thumb drags itself; a press elsewhere on the strip scrubs to the pointer.
 		if handle.dragging then
 			return
 		end

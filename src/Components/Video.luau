@@ -66,7 +66,6 @@ function Video.new(parent, Settings, theme)
 	local videoCorner = Instance.new("UICorner")
 	videoCorner.CornerRadius = UDim.new(0, 6)
 	videoCorner.Parent = videoFrame
-	-- The tagged gradient stays for callers that drive FadeGradient directly.
 	local fadeGradient = VideoFade.attach(videoFrame)
 	self.FadeGradient = fadeGradient
 	videoFrame.Video = videoId

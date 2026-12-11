@@ -200,7 +200,6 @@ function Popover.new(parent, Settings, cleanupCallback)
 	self._shadow = shadow
 
 	addCorner(popup, UDim.new(0, CORNER_SHELL))
-	PopupSurface.Rim(popup, theme)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = (theme and theme.StrokeColor) or FALLBACK_NEUTRAL

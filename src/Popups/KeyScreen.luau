@@ -53,8 +53,7 @@ local PANEL_W = SPLIT_X - CONTENT_PAD * 2
 local LEFT_TOP = HEADER_HEIGHT + 18
 local CARD_GAP = 10
 
--- The key screen is landscape now, so every phase shares one card height. A
--- loader with a different height would resize the window twice for no reason.
+-- One card height for every phase, so the window never resizes mid-load.
 local function loadingCardHeight(_stepCount)
 	return KEY_HEIGHT
 end
@@ -298,7 +297,11 @@ local function cardScaleFor(size, uiScale)
 end
 
 local function assetUrl(value)
-	if type(value) ~= "string" or value == "" then
+	local kind = type(value)
+	if kind == "number" then
+		return "rbxassetid://" .. tostring(math.floor(value))
+	end
+	if kind ~= "string" or value == "" then
 		return nil
 	end
 	if value:match("^%d+$") then
@@ -412,15 +415,10 @@ local function buildCard(self)
 		Size = UDim2.new(0, CARD_WIDTH - SPLIT_X, 1, 0),
 	})
 
-	-- Left half: the artwork sits behind the card stack. Without a configured
-	-- image the same space keeps a theme wash and an oversized brand mark, so
-	-- the layout never depends on an asset existing.
+	-- Without a backdrop image the artwork keeps a theme wash and a brand mark.
 	local artBase = cardBase(theme)
 	local artAccent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
-	-- A touch darker than the card so the two halves read as separate surfaces
-	-- even when no background image is configured.
-	-- A tinted surface rather than a darker one: on Obsidian the base is already
-	-- near black, so darkening cannot separate the halves.
+	-- Tinted rather than darkened: on Obsidian the base is already near black.
 	artBase = artBase:Lerp(artAccent, if isDark(artBase) then 0.1 else 0)
 	local artwork = new("Frame", {
 		Name = UUID.Static("Artwork"),
@@ -544,16 +542,12 @@ local function buildCard(self)
 	self._bottomScrim = bottomScrim
 	self._bottomScrimGradient = bottomScrimGradient
 
-	-- The scrims exist to keep text readable over a photo. Without one they just
-	-- flatten the tint, so they only show when a background is configured.
+	-- Scrims only earn their place over a photo; otherwise they flatten the tint.
 	local hasArt = self._background ~= nil
 	artScrim.Visible = hasArt
 	topScrim.Visible = hasArt
 	bottomScrim.Visible = hasArt
 	artMark.Visible = not hasArt
-
-	-- No divider: the artwork's tinted surface is the split. A 1 px line only
-	-- added noise at sub-pixel scales.
 
 	local dragFrame = new("Frame", {
 		Name = UUID.Static("DragArea"),
@@ -866,9 +860,7 @@ local function buildIntro(self)
 	self._introFadeTargets = captureFade(body)
 end
 
--- The left half only carries cards once a key is needed, so the loader and the
--- intro would leave it empty. A lockup there gives the wait a face and hands
--- the space over to the card stack when the key phase starts.
+-- Fills the left half during load, then hands it to the key card stack.
 local function buildSplash(self)
 	local theme = self._theme
 	local base = cardBase(theme)
@@ -1489,8 +1481,7 @@ local function buildKeyPhase(self)
 		leftY += height + CARD_GAP
 	end
 
-	-- CanvasGroup is not a button, so clicks get their own transparent layer on
-	-- top of the card. Hover stays on the card itself.
+	-- CanvasGroup takes no input, so clicks land on this layer above the card.
 	local function clickArea(card)
 		local button = new("TextButton", {
 			Name = UUID.Static("ClickArea"),
@@ -3394,8 +3385,6 @@ function KeyScreen.Run(keyConfig, opts)
 	self:_runSteps()
 
 	if self._loadingOnly then
-		-- Loading-only path: no key UI and no success card, just fade the
-		-- loader out once the assets are warm and let CreateWindow continue.
 		if self._subtitle then
 			self._subtitle.Text = Locale.resolve("Ready")
 		end

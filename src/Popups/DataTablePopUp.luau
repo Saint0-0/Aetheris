@@ -1,10 +1,8 @@
 --[[
 	Aetheris/Popups/DataTablePopUp.luau
 
-	Modal data table used by Components/DataTable, carrying the searchable,
-	sortable rows and optional per-row actions the compact field card omits.
-	Rows are virtualised into a small view pool so only the rows around the
-	viewport are built.
+	Modal data table used by Components/DataTable: searchable, sortable rows
+	and optional per-row actions. Rows are virtualised into a view pool.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -369,7 +367,6 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._shadow = shadow
 
 	addCorner(popup, UDim.new(0, CORNER_SHELL))
-	PopupSurface.Rim(popup, theme)
 	local scale = Instance.new("UIScale")
 	scale.Scale = 1
 	scale.Parent = popup

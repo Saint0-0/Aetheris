@@ -1,9 +1,8 @@
 --[[
 	Aetheris/Popups/ThemePreviewPopUp.luau
 
-	Live miniature window preview rendered as the popup itself, with a close
-	control in the chrome. All labels are bars so the mock reads as a theme
-	card rather than readable text.
+	Live miniature window preview rendered as the popup itself. All labels are
+	bars, so the mock reads as a card rather than readable text.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -506,7 +505,6 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	el.secureFieldStroke.Transparency = math.clamp(sectionStrokeTrans + 0.02, 0, 0.95)
 	el.secureDot.BackgroundColor3 = accent
 
-	-- All labels are bars, tinted from the live theme's text ramp.
 	local toneMap = {
 		title = { color = text, transparency = 0 },
 		text = { color = text, transparency = 0.1 },

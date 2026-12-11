@@ -1,9 +1,7 @@
 --[[
 	Aetheris/Popups/Notification.luau
 
-	Self-destroying toast notifications in three flavours: Alert, Error and
-	Variable, which also accepts actions. The shell grows in from a pill, the
-	body fades in behind it, and hovering pauses the countdown.
+	Self-destroying toasts in three flavours: Alert, Error and Variable, which also accepts actions.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -456,7 +454,6 @@ function Notification.new(container, Settings, theme)
 					end
 					Tween.Play(btnFlash, "Release", { BackgroundTransparency = 1 })
 				end)
-				-- The callback fires now; the toast exits after the flash lands.
 				if action.Callback then
 					action.Callback(self)
 				end
@@ -660,7 +657,6 @@ function Notification:ApplyTheme(themeInput)
 	end
 end
 
--- Countdown steps on RenderStepped, so tween sweeps cannot kill it.
 function Notification:_runTimer()
 	task.spawn(function()
 		local left = self.Duration

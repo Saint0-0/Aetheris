@@ -1,10 +1,9 @@
 --[[
 	Aetheris/Utils/TreeFade.luau
 
-	Fades a whole UI subtree without a CanvasGroup, tweening each instance's own
-	opacity so wide windows and tall pages never hit the 1024px group texture.
-	State is captured when a root hides and restored when it shows, so a page can
-	sit invisible for a while without losing its per-component values.
+	Fades a whole UI subtree by tweening every opacity property in it; a
+	CanvasGroup counts as one entry, so a section's contents are never touched.
+	State is captured on hide and restored on show.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -42,9 +41,7 @@ end
 
 local HIDDEN_ATTRIBUTE = UUID.Static("FadeHidden")
 local VEIL_ATTRIBUTE = UUID.Static("IsFadeVeil")
--- A custom scrollbar fades its own thumb in and out. Capturing it here would
--- freeze whatever it looked like when the window was minimized (a bar lit by a
--- scroll) and restore that lit value on the way back, so its holder is skipped.
+-- A custom scrollbar fades its own thumb, so capturing it here would freeze a lit value.
 local BAR_ATTRIBUTE = "AetherisScrollBar"
 
 local liveAttrCache = {}
@@ -206,11 +203,7 @@ local function capture(root, skipRoots)
 			end
 		end
 	end
-	-- Interaction.ResetUnder settles hover and press visuals to their resting
-	-- look. Read the live values first so the fade starts where the eye is, and
-	-- keep the settled values as the restore target: resetting before capture
-	-- made those instances jump to rest and then fade from there, which read as
-	-- "it vanished instead of fading".
+	-- Capture before Interaction.ResetUnder: live values start the fade, settled values restore it.
 	Interaction.ResetUnder(root)
 	for index = 1, #entries, 5 do
 		local inst, prop, mode = entries[index], entries[index + 1], entries[index + 3]
@@ -269,9 +262,7 @@ local function apply(state, hidden, instant, preset)
 				end
 			else
 				local current = inst[prop]
-				-- A settled hover state changed the value before the tween was
-				-- built. Put the live value back first so the fade starts where
-				-- the eye is instead of jumping to rest and fading from there.
+				-- A settled hover changed the value, so put the live value back before building the tween.
 				if hidden and not instant and type(base) == "number" and type(current) == "number" then
 					if math.abs(current - base) > 0.001 then
 						inst[prop] = base
@@ -363,11 +354,7 @@ function TreeFade.Set(root, hidden, instant, preset, onComplete, skipRoots)
 		if onComplete then
 			onComplete()
 		end
-		-- Hiding a GuiObject makes Roblox fire MouseLeave on whatever the
-		-- pointer sat over, so hover handlers write their rested visuals back
-		-- after the fade already finished and a restore then reads like the
-		-- component never faded. Re-assert the hidden targets once the shell
-		-- has actually gone invisible.
+		-- Hiding a GuiObject fires MouseLeave, so hover handlers repaint after the fade; re-assert the targets.
 		if hidden and states[root] == state then
 			apply(state, true, true)
 			local still = generation
@@ -404,8 +391,7 @@ function TreeFade.Snap(root, hidden, skipRoots)
 	end
 end
 
--- Enumerates everything TreeFade would change under a root, so a test can read
--- each instance's transparency before and after a fade instead of guessing.
+-- Public enumeration for tests that read each instance before and after a fade.
 function TreeFade.Targets(root, skipRoots, hidden)
 	if not root then
 		return {}

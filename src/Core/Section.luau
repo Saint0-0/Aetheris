@@ -84,7 +84,8 @@ function Section.new(parent, Settings, theme, window, noSave)
 			return window:ColorPickerPopUp(id, s)
 		end
 	end
-	local frame = Instance.new("Frame")
+	-- Fading the group leaves child values alone, which is what stops controls popping on restore.
+	local frame = Instance.new("CanvasGroup")
 	frame.Name = UUID.Generate("Section")
 	frame.BorderSizePixel = 0
 	frame.BackgroundColor3 = theme.SectionBackgroundColor
@@ -103,15 +104,6 @@ function Section.new(parent, Settings, theme, window, noSave)
 	fillGradient.Name = UUID.Static("SectionFill")
 	stampFillGradient(fillGradient, theme)
 	fillGradient.Parent = frame
-	-- A 1 px accent rim: without it a section on a dark wallpaper has no edge,
-	-- which is why the theme carried SectionStrokeColor but nothing drew it.
-	local rim = Instance.new("UIStroke")
-	rim.Name = UUID.Static("SectionStroke")
-	rim.Thickness = 1
-	rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	rim.Color = theme.SectionStrokeColor or theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	rim.Transparency = theme.SectionStrokeTransparency or 0.85
-	rim.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.Name = UUID.Static("SectionUIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -150,8 +142,6 @@ function Section.new(parent, Settings, theme, window, noSave)
 	end
 	ThemeManager.BindColor(frame, "BackgroundColor3", "SectionBackgroundColor")
 	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "SectionBackgroundTransparency")
-	ThemeManager.BindColor(rim, "Color", "SectionStrokeColor")
-	ThemeManager.BindTransparency(rim, "Transparency", "SectionStrokeTransparency")
 	if self.Title then
 		ThemeManager.BindColor(self.Title, "TextColor3", "TitleTextColor")
 	end

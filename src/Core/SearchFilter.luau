@@ -258,10 +258,7 @@ local function hideComponent(record)
 		return
 	end
 	PageFade.Hide(root, false, function()
-		-- record.hidden is the source of truth. A newer query can bump the page
-		-- token before this fade lands; bailing out on the stale token left the
-		-- component visible and the record hidden, so the next query skipped it
-		-- and the section never shrank.
+		-- The record is the source of truth; a stale fade token must not decide visibility.
 		if not root.Parent or not record.hidden then
 			return
 		end
@@ -296,9 +293,6 @@ local function hideSection(record)
 	end
 	record.hidden = true
 	PageFade.Hide(section, false, function()
-		-- Same rule as components: the record is the source of truth. A newer
-		-- query can supersede this fade, and the page token bounce used to
-		-- leave the section visible while the record said hidden.
 		if not section.Parent or not record.hidden then
 			return
 		end
@@ -396,8 +390,7 @@ function SearchFilter.Clear(page)
 	end
 end
 
--- Clearing the box has to unfilter every page that was searched, not only the
--- one on screen, or a later tab switch shows a page with hidden content.
+-- Every searched page has to be unfiltered, or a later tab switch shows hidden content.
 function SearchFilter.ClearAll()
 	for page in pairs(queryByPage) do
 		SearchFilter.Clear(page)

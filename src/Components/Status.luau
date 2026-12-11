@@ -1,9 +1,9 @@
 --[[
 	Aetheris/Components/Status.luau
 
-	A status readout with a header label and up to MAX_ENTRIES coloured lines.
-	Each entry is a { key, text, color } triplet whose color is a named string
-	("green" / "orange" / "red" / "info") or a Color3.
+	A status readout with a header label and up to MAX_ENTRIES entry lines. Each
+	entry is a { key, text, color } triplet whose color is a named string or a
+	Color3.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -221,7 +221,6 @@ function Status.new(parent, Settings, theme)
 				me.StatusLabels = statusLabels
 				return textLabel
 			end,
-			-- AppendEntry is append-only and returns nil at MAX_ENTRIES, unlike SetEntry.
 			AddEntry = function(me, key, text, color)
 				key = tostring(key or "")
 				if #me.Entries >= Status.MAX_ENTRIES then

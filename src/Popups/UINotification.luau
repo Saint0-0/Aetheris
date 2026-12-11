@@ -104,7 +104,6 @@ function UINotification.new(parent, Settings)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
 	corner.Parent = popup
-	PopupSurface.Rim(popup, theme)
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.MinSize = Vector2.new(320, 277)
 	sizeConstraint.MaxSize = Vector2.new(320, 336)

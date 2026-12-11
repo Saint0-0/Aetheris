@@ -9,7 +9,6 @@
 
 local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
-local ScrollFade = require("../Utils/ScrollFade")
 local ScrollBar = require("../Utils/ScrollBar")
 local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
@@ -106,7 +105,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
 	corner.Parent = popup
-	PopupSurface.Rim(popup, theme)
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.9
 	scale.Parent = popup
@@ -229,7 +227,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	list.Size = UDim2.fromScale(0.938, 0.43668)
 	list.Position = UDim2.fromScale(0.5, 0.48976)
 	list.Parent = popup
-	ScrollFade.Attach(list)
 	ScrollBar.Attach(list, theme, { Side = "Left" })
 	local listLayout = Instance.new("UIListLayout")
 	listLayout.Padding = UDim.new(0, 15)
@@ -434,8 +431,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		Tween.Play(searchIcon, "Fast", { ImageTransparency = 0.7 })
 	end)
 
-	-- The selected row is an opaque tint of the popup colour, so the pair has to
-	-- be rebuilt from the theme that is live now, not the one it was born under.
+	-- Rows are a tint of the popup colour, so a theme change has to rebuild them.
 	self._paintRow = function(_, obj, t)
 		local base = (t and t.PopupBackgroundColor) or Color3.fromRGB(20, 20, 22)
 		local accent = (t and t.AccentColor) or Color3.fromRGB(108, 140, 255)
@@ -1318,8 +1314,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 	end
 	self._showScrollbar = function(_self)
-		-- The custom scrollbar listens to CanvasPosition itself, so there is
-		-- nothing to flash here; the function stays for existing call sites.
+		-- Scrollbar.Attach owns the CanvasPosition hook; kept for existing call sites.
 	end
 	return self
 end

@@ -13,7 +13,6 @@ local WallpaperManager = require("../../Utils/WallpaperManager")
 local ThemeManager = require("../../Themes/ThemeManager")
 local PageFade = require("../../Utils/PageFade")
 local PageAwareness = require("../../Utils/PageAwareness")
-local ScrollFade = require("../../Utils/ScrollFade")
 local ScrollBar = require("../../Utils/ScrollBar")
 local SearchFilter = require("../SearchFilter")
 local Interaction = require("../../Utils/Interaction")
@@ -95,7 +94,6 @@ function SettingsTabHandle:Scroller()
 	padding.PaddingRight = UDim.new(0, 15)
 	padding.Parent = scroller
 
-	ScrollFade.AttachOverlay(scroller, "ContentBackgroundColor")
 	ScrollBar.Attach(scroller, theme)
 
 	self._scroller = scroller

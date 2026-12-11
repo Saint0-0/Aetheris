@@ -38,7 +38,7 @@ local SETTLE_INFO = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirec
 local REST_TEXT_TRANSPARENCY = 0.6
 local REST_FIELD_TRANSPARENCY = 0.9
 
--- Parses "5^3"; plain numbers and exponents fall back to tonumber.
+-- The field accepts "5^3" as well as plain numbers.
 local function parseExp(text)
 	local a, b = text:match("^([%d%.%-]+)%^([%d%.%-]+)$")
 	if a and b then

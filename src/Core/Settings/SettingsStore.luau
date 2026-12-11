@@ -53,7 +53,6 @@ SettingsStore.Defaults = {
 	WindowWallpaperEnabled = false,
 	ContentWallpaperEnabled = false,
 	WallpaperTransparency = 0.85,
-	EdgeFadeEnabled = false,
 }
 
 SettingsStore.Data = {}

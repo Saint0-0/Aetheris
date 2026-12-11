@@ -12,7 +12,6 @@ local ThemeManager = require("../../Themes/ThemeManager")
 local CustomThemeManager = require("../../Themes/CustomThemeManager")
 local WallpaperManager = require("../../Utils/WallpaperManager")
 local PageAwareness = require("../../Utils/PageAwareness")
-local ScrollFade = require("../../Utils/ScrollFade")
 local ScrollBar = require("../../Utils/ScrollBar")
 local Tween = require("../../Utils/Tween")
 local Interaction = require("../../Utils/Interaction")
@@ -645,7 +644,6 @@ function Themes.Build(window, tab)
 	pageHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	pageHolder.ScrollingDirection = Enum.ScrollingDirection.Y
 	pageHolder.Parent = page
-	ScrollFade.Attach(pageHolder)
 	ScrollBar.Attach(pageHolder, pageTheme)
 
 	local holderPadding = Instance.new("UIPadding")

@@ -44,7 +44,6 @@ function Divider.new(parent, Settings, theme)
 	ThemeManager.BindColor(frame, "BackgroundColor3", "SectionDividerColor")
 	local transparencyBinding =
 		ThemeManager.BindTransparency(frame, "BackgroundTransparency", "SectionDividerTransparency")
-	-- A caller Color or Transparency overrides the theme binding.
 	if hasCustomColor then
 		ThemeManager.SetColorOverride(frame, "BackgroundColor3", color)
 	end

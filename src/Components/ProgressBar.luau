@@ -171,7 +171,6 @@ function ProgressBar.new(parent, Settings, theme)
 		Name = name,
 		Methods = {
 			SetValue = function(me, value, noAnimate)
-				-- Growing the max lets the bar rescale instead of clamping at 100%.
 				if value > me.MaxValue then
 					me.MaxValue = value
 				end

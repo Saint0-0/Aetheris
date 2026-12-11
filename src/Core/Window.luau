@@ -37,7 +37,6 @@ local SettingsSystem = require("./Settings/PageBuilder")
 local SettingsStore = require("./Settings/SettingsStore")
 local ConfigManager = require("./Settings/ConfigManager")
 local PageAwareness = require("../Utils/PageAwareness")
-local ScrollFade = require("../Utils/ScrollFade")
 local ScrollBar = require("../Utils/ScrollBar")
 local Hyperlinks = require("../Utils/Hyperlinks")
 local Constants = require("../Constants")
@@ -79,8 +78,7 @@ local function offsetPair(a, b, fallback)
 	return UDim2.fromOffset(a or 0, b or 0)
 end
 
--- Accepts a UDim2, a Vector2, { width, height } in pixels, or the two-UDim form
--- { { 0, 700 }, { 0, 360 } } so a caller can write the size the way it reads.
+-- Accepts a UDim2, a Vector2, { width, height } or the two-UDim form { { 0, 700 }, { 0, 360 } }.
 local function resolveSize(value, fallback)
 	if value == nil then
 		return fallback
@@ -105,9 +103,7 @@ local function resolveSize(value, fallback)
 	return offsetPair(x, y, fallback)
 end
 
--- A pixel size written for a desktop (700x360) can be wider than a phone's
--- viewport. Only a size that does not fit is rewritten, so a scale size keeps
--- following the screen and every fitting size is left exactly as asked.
+-- Only a size that does not fit the viewport is rewritten, so a scale size keeps following the screen.
 local VIEWPORT_MARGIN = 16
 
 local function clampToViewport(size)
@@ -129,7 +125,6 @@ end
 function Window.new(Settings)
 	Settings = Settings or {}
 
-	-- Start geometry. Scale remains the default so existing callers are unchanged.
 	local startSize = clampToViewport(resolveSize(Settings.Size, UDim2.fromScale(0.72026, 0.96995)))
 	local startPosition = resolveSize(Settings.Position, UDim2.fromScale(0.013, 0.015))
 
@@ -218,9 +213,7 @@ function Window.new(Settings)
 		local dragCurrent
 		local dragStep
 
-		-- InputChanged can fire several times between frames. Keep only the
-		-- newest target and write it once per RenderStepped, so a moving window
-		-- never rewrites its Position more than the screen can show.
+		-- InputChanged can fire several times per frame, so the newest target is written once per RenderStepped.
 		local function flushDrag()
 			local target = dragTarget
 			if not target then
@@ -324,15 +317,10 @@ function Window.new(Settings)
 	MainFrameShadow.Offset = UDim2.fromOffset(0, 10)
 	MainFrameShadow.Parent = MainFrame
 
-	-- The shadow is a full-window blur. Recomputing it every frame while the
-	-- window is dragged or resized is the most expensive part of moving the
-	-- shell on an integrated GPU, so it is switched off until the input ends.
 	setWindowMotion = function(moving)
-		local wanted = moving ~= true
-		if MainFrameShadow.Enabled ~= wanted then
-			pcall(function()
-				MainFrameShadow.Enabled = wanted
-			end)
+		local radius = if moving then 18 else 26
+		if MainFrameShadow.BlurRadius.Offset ~= radius then
+			MainFrameShadow.BlurRadius = UDim.new(0, radius)
 		end
 	end
 
@@ -647,7 +635,6 @@ function Window.new(Settings)
 	TabList.Position = UDim2.fromOffset(0, 94)
 	TabList.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	TabList.Parent = Sidebar
-	ScrollFade.Attach(TabList)
 	local tabListScrollBar = ScrollBar.Attach(TabList, theme, { Side = "Left" })
 
 	local TabListLayout = Instance.new("UIListLayout")
@@ -1319,9 +1306,7 @@ function Window.new(Settings)
 				resizing = true
 				updateResizeVisual()
 				resizeStart = input.Position
-				-- AbsoluteSize is post-UIScale, so divide it back out before it is
-				-- added to the offset size; otherwise a scaled window grows by
-				-- the scale factor on every resize.
+				-- AbsoluteSize is post-UIScale, so dividing it back out stops a scaled window growing on every resize.
 				resizeScale = MainFrameScale.Scale
 				if resizeScale <= 0 then
 					resizeScale = 1
@@ -2067,9 +2052,6 @@ function Window.new(Settings)
 		if self._popover then
 			self._popover:Hide()
 		end
-		-- Components retract first so their tweens are already running when the
-		-- shell fade captures; the fade then owns every opacity property.
-		PageAwareness.Refresh()
 		Sound.Play("UIClose")
 		self._windowFaded = true
 		buildPill()
@@ -2081,6 +2063,8 @@ function Window.new(Settings)
 		end
 		PageFade.Hide(MainFrame, false, function()
 			MainFrame.Visible = false
+			-- Components retract after the window is invisible, so the collapse is never in plain sight.
+			PageAwareness.Refresh()
 			pillHovered = false
 			pill.Visible = true
 			pill.BackgroundTransparency = 0.05
@@ -2105,9 +2089,7 @@ function Window.new(Settings)
 		Sound.Play("UIOpen")
 		tooltip:Hide()
 		MainFrame.Visible = true
-		-- Components expand before the fade-in starts, so a slider fill or a
-		-- stepper reads as part of the opening animation. Refreshing in the
-		-- completion callback made them pop after the window was already solid.
+		-- Components expand before the fade starts so a slider fill moves with the opening animation.
 		PageAwareness.Refresh()
 		for _, layer in ipairs(minimizedPageLayers) do
 			if layer.Parent then
@@ -2326,9 +2308,6 @@ function Window.new(Settings)
 	self.ApplySearch = function(me)
 		local text = me.SearchBox and me.SearchBox.Text or ""
 		if text == "" then
-			-- Every page keeps its own filter state, so an emptied box has to
-			-- release all of them. Clearing only the visible page left hidden
-			-- components behind on the others.
 			SearchFilter.ClearAll()
 			return
 		end

@@ -1,9 +1,8 @@
 --[[
 	Aetheris/Popups/Changelog.luau
 
-	Startup changelog popup: a themed shell over a scrolling column of aurora
-	cards that cascade in on open. Version tracking lives in the window, and
-	entries take an optional Icon and Tint.
+	Startup changelog popup: a themed shell over a scrolling column of cards.
+	Entries take an optional Icon and Tint.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -11,7 +10,6 @@
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local Sound = require("../Utils/Sound")
-local ScrollFade = require("../Utils/ScrollFade")
 local ScrollBar = require("../Utils/ScrollBar")
 local Constants = require("../Constants")
 local Locale = require("../Utils/Locale")
@@ -161,8 +159,6 @@ function Changelog.new(parent, Settings)
 	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
 	corner.Parent = popup
 
-	PopupSurface.Rim(popup, theme)
-
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.MinSize = Vector2.new(340, 210)
 	sizeConstraint.MaxSize = Vector2.new(560, 500)
@@ -276,7 +272,6 @@ function Changelog.new(parent, Settings)
 	scroll.CanvasSize = UDim2.fromOffset(0, 0)
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	scroll.Parent = popup
-	ScrollFade.Attach(scroll)
 	ScrollBar.Attach(scroll, theme)
 
 	local layout = Instance.new("UIListLayout")

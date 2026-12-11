@@ -49,8 +49,7 @@ local function resolveLocalFile(path)
 	return nil
 end
 
--- Accepts an rbxassetid:// URL, any other content scheme, a bare id string, a
--- number, or a local path resolved through getcustomasset/getsynasset.
+-- Accepts an rbxassetid:// URL, another scheme, a bare id, a number or a local path.
 local function assetId(value)
 	local kind = type(value)
 	if kind == "number" then
@@ -124,7 +123,6 @@ function Carousel.new(parent, Settings, theme)
 	local pages = collectPages(Settings)
 	local count = #pages
 	local height = Settings.Height or DEFAULT_HEIGHT
-	-- Playback is silent unless Settings.Volume is set.
 	local volume = (Settings.Volume ~= nil) and Settings.Volume or 0
 	local interval = tonumber(Settings.Interval) or 4
 	local autoAdvance = Settings.AutoAdvance ~= false and interval > 0 and count > 1

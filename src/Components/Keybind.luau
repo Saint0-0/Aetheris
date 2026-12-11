@@ -48,7 +48,6 @@ local KEY_DISPLAY = {
 	Semicolon = ";",
 }
 
--- Bindable keys are A-Z, 0-9, Control/Shift/Alt and punctuation.
 local ALLOWED = {}
 for _, kc in ipairs({
 	Enum.KeyCode.A,
@@ -169,7 +168,7 @@ function Keybind.new(parent, Settings, theme)
 			Settings.OnRebind(currentKey)
 		end
 	end
-	-- OnPress fires on a gameplay press; OnRebind fires when the bind changes.
+	-- Callback fires on a gameplay press; OnRebind fires when the bind changes.
 	updatePressRegistration = function()
 		if pressToken then
 			KeybindDispatcher.Unregister(pressToken)

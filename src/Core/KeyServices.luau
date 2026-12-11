@@ -887,8 +887,7 @@ function KeyServices.CopyToClipboard(text)
 	return false
 end
 
--- discord.gg/abc, discord.com/invite/abc and a bare "abc" all reach the same
--- invite endpoint. A bare all-digit value is a guild id, not a code.
+-- A bare numeric value is a guild id, so only non-numeric text is taken as an invite code.
 local function inviteCode(value)
 	if type(value) ~= "string" or value == "" then
 		return nil
@@ -903,10 +902,7 @@ local function inviteCode(value)
 	return nil
 end
 
--- The invite endpoint answers whether or not the server has its widget on,
--- which is the case that used to leave the card stuck on "Stats unavailable".
--- The widget endpoint stays as a second try because it is the only source of
--- the live online count when it is enabled.
+-- The invite endpoint answers whether or not the guild has its widget on; the widget is the only source of a live online count.
 function KeyServices.FetchDiscordStats(guildId, invite)
 	local req = getRequestFunction()
 	if not req then

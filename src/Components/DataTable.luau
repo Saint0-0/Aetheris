@@ -30,7 +30,6 @@ local ACTION_MIN_W = 44
 local ACTION_MAX_W = 80
 local DEFAULT_MIN_COLUMN_W = 86
 
--- Warn once per table when actions are dropped instead of truncating silently.
 local warnedActionTables = {}
 local function warnDroppedActions(name, total, max)
 	local key = tostring(name or "Data Table")
@@ -450,7 +449,6 @@ function DataTable.new(parent, Settings, theme, window)
 			end
 			render()
 		end
-		-- Row clicks are wired only when the caller supplies handlers.
 		if self._selectable or type(self._onRowClick) == "function" then
 			popup.OnRowClick = function(id)
 				local row = self._rowsById[id]

@@ -80,7 +80,12 @@ local window, windowError = Aetheris:CreateWindow({
 			{ Type = "stub", Keys = { "TEST" }, Link = "https://example.com/getkey" },
 		},
 		SaveKey = true,
-		Discord = { Link = "https://discord.gg/yfvrXXaMSk", Id = "1183125389338476564" },
+		Background = 116304455553742,
+		Discord = {
+			Link = "https://discord.gg/yfvrXXaMSk",
+			Id = "1183125389338476564",
+			Image = 72739025491764,
+		},
 		Premium = {
 			Link = "https://example.com/premium",
 			Title = "Purchase premium",
@@ -1177,10 +1182,7 @@ local function benchReport(line)
 	print("[Benchmark] " .. line)
 end
 
--- A deliberate spread of the shapes that used to snap instead of fading:
--- a slider fill, a selected radio tile, an icon and a chevron, next to the
--- data table popup and the console. The fade test audits every opacity
--- target under the window, so these make the reported components covered.
+-- Shapes that used to snap instead of fading: slider fill, radio tile, icon and chevron.
 local fadeProbe = benchTab:Section({ Name = "Fade probe", Side = "Right" })
 fadeProbe:Slider({
 	Name = "Opacity probe",

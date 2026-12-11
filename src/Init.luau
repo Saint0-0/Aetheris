@@ -42,8 +42,7 @@ function Aetheris:CreateWindow(Settings)
 		keyConfig = {}
 	end
 
-	-- The key screen and the loader both read the saved theme and locale before
-	-- the window exists, so the store loads on every path.
+	-- The key screen and the loader read the saved theme before the window exists.
 	SettingsStore.Load()
 	Locale.setActive(SettingsStore.Get("Locale"))
 
@@ -59,9 +58,7 @@ function Aetheris:CreateWindow(Settings)
 			return nil, "key system closed before a key was accepted."
 		end
 	elseif keyConfig ~= false and options.LoadingScreen ~= false then
-		-- No key system: still show the branded loader so the wallpapers,
-		-- icons and sounds are warm before the window builds. KeySystem=false
-		-- or LoadingScreen=false skips it for callers that want the window now.
+		-- Without a key system the branded loader still runs to warm the assets.
 		KeyScreen.Run({}, {
 			Theme = options.Theme,
 			Title = options.Title,

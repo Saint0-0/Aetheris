@@ -205,7 +205,7 @@ function Slider.new(parent, Settings, theme)
 	local percentLabel = Instance.new("TextLabel")
 	percentLabel.Name = UUID.Static("PercentageStat")
 	percentLabel.LayoutOrder = 2
-	-- A zero-width wrapping label renders one glyph per line, so let the width hug the text.
+	-- A zero-width wrapping label renders one glyph per line.
 	percentLabel.TextWrapped = false
 	percentLabel.TextTruncate = Enum.TextTruncate.None
 	percentLabel.BorderSizePixel = 0

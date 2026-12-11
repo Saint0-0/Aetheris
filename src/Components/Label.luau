@@ -61,7 +61,6 @@ function Label.new(parent, Settings, theme, window)
 		stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
 	else
 		stroke.Transparency = 1
-		-- A caller-owned stroke is marked so ThemeManager leaves it alone.
 		stroke:SetAttribute(UUID.Static("ThemeOverride_Transparency"), 1)
 	end
 	stroke.Color = (theme and theme.StrokeColor)

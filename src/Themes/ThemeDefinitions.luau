@@ -153,7 +153,8 @@ local function makeTheme(spec)
 		InputBackgroundTransparency = spec.inputTransparency or (dark and 0.14 or 0.08),
 		ComponentShadowColor = rgb(0, 0, 0),
 		StrokeColor = spec.stroke and toColor(spec.stroke) or text,
-		StrokeTransparency = spec.strokeTransparency or (dark and 0.93 or 0.86),
+		-- Hairlines are a hint of an edge, not a border; 0.965 keeps a lifted surface legible.
+		StrokeTransparency = spec.strokeTransparency or (dark and 0.965 or 0.9),
 		PrimaryColor = primary,
 		SecondaryColor = secondary,
 		TertiaryColor = tertiary,
@@ -994,6 +995,40 @@ for name, def in pairs(ThemeDefinitions) do
 	end
 end
 
+-- Dark windows are lifted into a value band so a theme reads as a surface, not a hole.
+local DARK_LIFT = {
+	Window = { floor = 0.105, saturation = 0.16 },
+	Sidebar = { floor = 0.135, saturation = 0.18 },
+	Content = { floor = 0.11, saturation = 0.16 },
+	Input = { floor = 0.155, saturation = 0.2 },
+	Popup = { floor = 0.125, saturation = 0.18 },
+	Neutral = { floor = 0.17, saturation = 0.2 },
+	Under = { floor = 0.15, saturation = 0.2 },
+	Search = { floor = 0.16, saturation = 0.2 },
+}
+local function liftDark(color, floor, saturationCap)
+	local hue, saturation, value = Color3.toHSV(color)
+	if value >= floor then
+		return color
+	end
+	return Color3.fromHSV(hue, math.min(saturation, saturationCap), floor)
+end
+for _, def in pairs(ThemeDefinitions) do
+	if not isTheme(def) or def.neutralSurfaces or luminance(def.WindowColor) >= 0.4 then
+		continue
+	end
+	def.WindowColor = liftDark(def.WindowColor, DARK_LIFT.Window.floor, DARK_LIFT.Window.saturation)
+	def.SidebarColor = liftDark(def.SidebarColor, DARK_LIFT.Sidebar.floor, DARK_LIFT.Sidebar.saturation)
+	def.ContentBackgroundColor =
+		liftDark(def.ContentBackgroundColor, DARK_LIFT.Content.floor, DARK_LIFT.Content.saturation)
+	def.InputBackgroundColor = liftDark(def.InputBackgroundColor, DARK_LIFT.Input.floor, DARK_LIFT.Input.saturation)
+	def.PopupBackgroundColor = liftDark(def.PopupBackgroundColor, DARK_LIFT.Popup.floor, DARK_LIFT.Popup.saturation)
+	def.PopupNeutralColor = liftDark(def.PopupNeutralColor, DARK_LIFT.Neutral.floor, DARK_LIFT.Neutral.saturation)
+	def.Undercolor = liftDark(def.Undercolor, DARK_LIFT.Under.floor, DARK_LIFT.Under.saturation)
+	def.SearchBarBackgroundColor =
+		liftDark(def.SearchBarBackgroundColor, DARK_LIFT.Search.floor, DARK_LIFT.Search.saturation)
+end
+
 for _, t in pairs(ThemeDefinitions) do
 	if not isTheme(t) then
 		continue
@@ -1005,7 +1040,7 @@ for _, t in pairs(ThemeDefinitions) do
 		local shadowDepth = luminance(surface) < 0.4 and 0.7 or 0.42
 		t.NotificationShadowColor = surface:Lerp(Color3.fromRGB(0, 0, 0), shadowDepth)
 		t.NotificationStrokeColor = t.StrokeColor or Color3.fromRGB(148, 163, 184)
-		t.NotificationStrokeTransparency = 0.86
+		t.NotificationStrokeTransparency = 0.92
 		t.NotificationHeaderColor = t.TitleTextColor or t.PopupTextColor or Color3.fromRGB(255, 255, 255)
 		t.NotificationHeaderTransparency = 0.2
 		t.NotificationTextColor = t.SecondaryTextColor or t.PopupTextColor or Color3.fromRGB(226, 232, 240)
@@ -1028,9 +1063,7 @@ local function blendColor(a, b, t)
 	return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
 end
 
--- Round 29.2 (gradient palettes). Sections carry the page, so they get the
--- accent sheen: a tinted body, a tinted 1 px rim, and 5% more body so a panel
--- reads as a panel instead of only a wallpaper blur.
+-- Sections carry the page, so they get an accent sheen instead of a plain blur.
 local SECTION_TINT = 0.14
 local SECTION_PRESENCE = 0.05
 for _, def in pairs(ThemeDefinitions) do
@@ -1049,15 +1082,11 @@ for _, def in pairs(ThemeDefinitions) do
 	end
 	def.SectionBackgroundTransparency = math.clamp(opacity - SECTION_PRESENCE, 0.35, 0.98)
 	if def.SectionStrokeTransparency == nil then
-		def.SectionStrokeTransparency = 0.85
+		def.SectionStrokeTransparency = 0.95
 	end
 end
 
--- The shells keep a multiply UIGradient over a solid background colour, so
--- these keys are multipliers, not colours: a neutral value tinted towards the
--- accent. Multiplying a near-black window by 1.0 and by 0.9 differs by a few
--- RGB units and reads flat, which is why the dark end is deeper now. Depth,
--- not a new colour source, is what turns the wash into a palette.
+-- These multiply a UIGradient over the window colour, so a near-black window needs a deeper value.
 local WASH_TOP_DARK = 0.58
 local WASH_TOP_LIGHT = 0.9
 local WASH_TINT = 0.2
@@ -1102,8 +1131,7 @@ for _, def in pairs(ThemeDefinitions) do
 	else
 		local wash = dark and surface or WHITE
 		def.ComponentBackgroundColor = blendColor(wash, accent, dark and COMPONENT_TINT_DARK or COMPONENT_TINT_LIGHT)
-		-- 0.78, not 0.86: components read as tinted surfaces with body, not as
-		-- a slightly coloured hole in the section. Neutral themes keep 0.88.
+		-- 0.78 keeps components a tinted surface with body, not a hole in the section.
 		def.ComponentBackgroundTransparency = dark and 0.78 or 0.1
 	end
 end
