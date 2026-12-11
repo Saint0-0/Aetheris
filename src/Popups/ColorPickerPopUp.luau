@@ -45,7 +45,9 @@ local CHECKER_TONE = 0.22
 local RECENT_LIMIT = 8
 local ALPHA_MAX = 255
 local GLIDE_TWEEN = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local BASE_SCALE = 1.3
+-- 1.14, not 1.3: at 1.3 the picker opened at roughly 451x410 over an 803x476
+-- window and read as a second window. Sibling popups sit near 1.15.
+local BASE_SCALE = 1.14
 
 local PRESETS = {
 	Color3.fromRGB(255, 255, 255),

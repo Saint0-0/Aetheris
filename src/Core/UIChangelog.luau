@@ -9,9 +9,15 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.12.0"
+UIChangelog.Version = "1.13.0"
 
 UIChangelog.Entries = {
+	{
+		Title = "A smaller colour picker",
+		Description = "The colour picker opened at roughly the size of the window it floated over. It now scales to the same density as the other popups, so the square, hue bar and presets sit in a panel instead of a second window.",
+		Icon = "palette",
+		Tint = "blue",
+	},
 	{
 		Title = "One scrollbar everywhere",
 		Description = "Every scrolling frame now draws the same 1 px custom bar. Its thumb is clamped so it can never fill the track or run past the frame, the strip beside it scrubs while you drag, and the bar fades out when idle. The squeezed native bars are gone, including the collapsed pill list and the settings pages.",
