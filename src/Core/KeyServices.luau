@@ -887,9 +887,54 @@ function KeyServices.CopyToClipboard(text)
 	return false
 end
 
-function KeyServices.FetchDiscordStats(guildId)
+-- discord.gg/abc, discord.com/invite/abc and a bare "abc" all reach the same
+-- invite endpoint. A bare all-digit value is a guild id, not a code.
+local function inviteCode(value)
+	if type(value) ~= "string" or value == "" then
+		return nil
+	end
+	local code = value:match("discord%.gg/([%w%-]+)") or value:match("discord%.com/invite/([%w%-]+)")
+	if code then
+		return code
+	end
+	if not value:match("^%d+$") and value:match("^[%w%-]+$") then
+		return value
+	end
+	return nil
+end
+
+-- The invite endpoint answers whether or not the server has its widget on,
+-- which is the case that used to leave the card stuck on "Stats unavailable".
+-- The widget endpoint stays as a second try because it is the only source of
+-- the live online count when it is enabled.
+function KeyServices.FetchDiscordStats(guildId, invite)
 	local req = getRequestFunction()
-	if not req or guildId == nil or guildId == "" then
+	if not req then
+		return nil
+	end
+	local code = inviteCode(invite) or inviteCode(guildId)
+	if code then
+		local ok, res = pcall(req, {
+			Url = "https://discord.com/api/v10/invites/" .. code .. "?with_counts=true",
+			Method = "GET",
+		})
+		if ok and type(res) == "table" and res.StatusCode == 200 then
+			local data = decodeJson(res.Body)
+			local guild = data and data.guild
+			if type(guild) == "table" then
+				return {
+					Online = tonumber(data.approximate_presence_count),
+					Members = tonumber(data.approximate_member_count),
+					Name = type(guild.name) == "string" and guild.name ~= "" and guild.name or nil,
+					Invite = invite or ("https://discord.gg/" .. code),
+					Icon = type(guild.icon) == "string"
+							and ("https://cdn.discordapp.com/icons/" .. tostring(guild.id) .. "/" .. guild.icon .. ".png")
+						or nil,
+				}
+			end
+		end
+	end
+	if guildId == nil or guildId == "" then
 		return nil
 	end
 	local ok, res = pcall(req, {

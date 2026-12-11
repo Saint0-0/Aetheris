@@ -1466,9 +1466,16 @@ local function buildKeyPhase(self)
 	})
 	rememberTile(self, dcTile, dcGlyph)
 
+	-- The three lines are centred as a block; before this the title sat at a
+	-- fixed 16 px and the card looked top-heavy whenever the stats were absent.
+	local dcHasStats = (self._discordGuildId or self._discordLink) ~= nil
+	local dcTitleY = if dcHasStats then 18 else 27
+	local dcSubY = dcTitleY + 17
+	local dcStatsY = dcSubY + 18
+
 	local dcTitle = new("TextLabel", {
 		Name = UUID.Static("DiscordTitle"),
-		Position = UDim2.fromOffset(66, 16),
+		Position = UDim2.fromOffset(66, dcTitleY),
 		Size = UDim2.new(1, -(66 + 48), 0, 15),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
@@ -1482,7 +1489,7 @@ local function buildKeyPhase(self)
 	})
 	local dcSub = new("TextLabel", {
 		Name = UUID.Static("DiscordSub"),
-		Position = UDim2.fromOffset(66, 33),
+		Position = UDim2.fromOffset(66, dcSubY),
 		Size = UDim2.new(1, -(66 + 48), 0, 13),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
@@ -1502,12 +1509,12 @@ local function buildKeyPhase(self)
 	)
 	local dcStats = new("TextLabel", {
 		Name = UUID.Static("DiscordStats"),
-		Position = UDim2.fromOffset(66, 51),
+		Position = UDim2.fromOffset(66, dcStatsY),
 		Size = UDim2.new(1, -(66 + 48), 0, 13),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		RichText = true,
-		Text = self._discordGuildId and "Connecting…" or "",
+		Text = (self._discordGuildId or self._discordLink) and "Connecting…" or "",
 		TextSize = 10,
 		TextColor3 = secondary,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -1526,7 +1533,7 @@ local function buildKeyPhase(self)
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
-		Visible = self._discordGuildId ~= nil,
+		Visible = (self._discordGuildId or self._discordLink) ~= nil,
 		ZIndex = 4,
 		Parent = discordCard,
 	})
@@ -2178,7 +2185,7 @@ function KeyScreen:_clearSavedKeys()
 end
 
 function KeyScreen:_refreshDiscord(manual)
-	if self._discordBusy or not self._dcCard or not self._discordGuildId then
+	if self._discordBusy or not self._dcCard or not (self._discordGuildId or self._discordLink) then
 		return
 	end
 	self._discordBusy = true
@@ -2188,7 +2195,7 @@ function KeyScreen:_refreshDiscord(manual)
 		self._dcSpin = Tween.StartSpin(self._dcRefreshIcon, { Rotation = 360 }, "SpinBurst")
 	end
 	task.spawn(function()
-		local stats = KeyServices.FetchDiscordStats(self._discordGuildId)
+		local stats = KeyServices.FetchDiscordStats(self._discordGuildId, self._discordLink)
 		if version ~= self._discordVersion then
 			return
 		end
@@ -2227,7 +2234,7 @@ function KeyScreen:_refreshDiscord(manual)
 end
 
 function KeyScreen:_startDiscordPolling()
-	if self._discordPolling or not self._discordGuildId then
+	if self._discordPolling or not (self._discordGuildId or self._discordLink) then
 		return
 	end
 	self._discordPolling = true
