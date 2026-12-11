@@ -263,9 +263,9 @@ local function rememberGradient(self, gradient)
 	self._cardGradients[#self._cardGradients + 1] = gradient
 end
 
-local function rememberTile(self, tile, glyph)
+local function rememberTile(self, tile, glyph, rim)
 	self._tiles = self._tiles or {}
-	self._tiles[#self._tiles + 1] = { Tile = tile, Glyph = glyph }
+	self._tiles[#self._tiles + 1] = { Tile = tile, Glyph = glyph, Rim = rim }
 end
 
 local function restampTiles(self, theme)
@@ -274,6 +274,9 @@ local function restampTiles(self, theme)
 	for _, record in ipairs(self._tiles or {}) do
 		record.Tile.BackgroundColor3 = tileFill(tint, base)
 		record.Glyph.ImageColor3 = accentText(tint, isDark(base))
+		if record.Rim then
+			record.Rim.Color = tint
+		end
 	end
 end
 
@@ -457,30 +460,40 @@ local function buildCard(self)
 	})
 	self._headerGroup = headerGroup
 
+	local brandBase = cardBase(theme)
+	local brandAccent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
 	local brandTile = new("Frame", {
 		Name = UUID.Static("BrandTile"),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(18, 35),
-		Size = UDim2.fromOffset(40, 32),
-		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(32, 32),
+		BackgroundColor3 = tileFill(brandAccent, brandBase),
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		Parent = headerGroup,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 6), Parent = brandTile })
+	new("UICorner", { CornerRadius = UDim.new(0, 9), Parent = brandTile })
+	local brandRim = new("UIStroke", {
+		Color = brandAccent,
+		Transparency = 0.8,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = brandTile,
+	})
 	local brandIcon = new("ImageLabel", {
 		Name = UUID.Static("BrandIcon"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.fromOffset(18, 18),
 		BackgroundTransparency = 1,
 		Image = "rbxassetid://92458734285074",
-		ImageColor3 = Color3.new(1, 1, 1),
+		ImageColor3 = accentText(brandAccent, isDark(brandBase)),
 		ScaleType = Enum.ScaleType.Fit,
 		ZIndex = 4,
 		Parent = brandTile,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 6), Parent = brandIcon })
+	rememberTile(self, brandTile, brandIcon, brandRim)
 
 	local title = new("TextLabel", {
 		Name = UUID.Static("Title"),
@@ -669,29 +682,40 @@ local function buildIntro(self)
 		{ BackgroundTransparency = 0.95 }
 	)
 
+	local introBase = cardBase(theme)
+	local introAccent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
 	local tile = new("Frame", {
 		Name = UUID.Static("IntroTile"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(50, 50),
-		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(46, 46),
+		BackgroundColor3 = tileFill(introAccent, introBase),
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		Parent = ring,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 8), Parent = tile })
-	new("ImageLabel", {
+	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = tile })
+	local tileRim = new("UIStroke", {
+		Color = introAccent,
+		Transparency = 0.8,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = tile,
+	})
+	local introGlyph = new("ImageLabel", {
 		Name = UUID.Static("IntroIcon"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(32, 32),
+		Size = UDim2.fromOffset(26, 26),
 		BackgroundTransparency = 1,
 		Image = "rbxassetid://92458734285074",
-		ImageColor3 = Color3.new(1, 1, 1),
+		ImageColor3 = accentText(introAccent, isDark(introBase)),
 		ScaleType = Enum.ScaleType.Fit,
 		ZIndex = 4,
 		Parent = tile,
 	})
+	rememberTile(self, tile, introGlyph, tileRim)
 
 	new("TextLabel", {
 		Name = UUID.Static("IntroBrand"),

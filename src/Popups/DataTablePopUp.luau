@@ -14,6 +14,7 @@ local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+local PopupSurface = require("../Utils/PopupSurface")
 local ScrollBar = require("../Utils/ScrollBar")
 
 local UserInputService = game:GetService("UserInputService")
@@ -120,15 +121,7 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
-local function stampShellGradient(gradient, t)
-	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
-	local top = if isDark(base) then 0.9 else 0.96
-	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-	})
-end
+local stampShellGradient = PopupSurface.StampWash
 
 local function accentText(color, onDark)
 	if onDark then
@@ -376,6 +369,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._shadow = shadow
 
 	addCorner(popup, UDim.new(0, CORNER_SHELL))
+	PopupSurface.Rim(popup, theme)
 	local scale = Instance.new("UIScale")
 	scale.Scale = 1
 	scale.Parent = popup
@@ -1603,6 +1597,7 @@ function DataTablePopUp:Open()
 	me.Popup.Visible = true
 	me.Popup.GroupTransparency = 1
 	me:_updateVisibleRows(true)
+	PopupSurface.ChromeIn(me.Popup)
 	Tween.Play(me.Popup, "Fast", { GroupTransparency = 0 })
 	Tween.Play(me._shadow, "Fast", { Transparency = 0.5 })
 	me:_connectOutsideClick()
@@ -1628,6 +1623,7 @@ function DataTablePopUp:Close()
 	if me._hideTimer then
 		task.cancel(me._hideTimer)
 	end
+	PopupSurface.ChromeOut(me.Popup)
 	Tween.Play(me.Popup, "Fast", { GroupTransparency = 1 })
 	Tween.Play(me._shadow, "Fast", { Transparency = 1 })
 	me._hideTimer = task.delay(0.35, function()

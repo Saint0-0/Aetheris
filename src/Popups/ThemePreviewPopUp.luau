@@ -14,6 +14,7 @@ local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local UUID = require("../Utils/UUID")
 local WallpaperManager = require("../Utils/WallpaperManager")
+local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
 
 local ThemePreviewPopUp = {}
@@ -591,6 +592,7 @@ function ThemePreviewPopUp:Open(themeData)
 	shell.Visible = true
 	shell.GroupTransparency = 1
 	shell.BackgroundTransparency = 1
+	PopupSurface.ChromeIn(shell)
 	if glow then
 		glow.Transparency = 1
 	end
@@ -622,6 +624,7 @@ function ThemePreviewPopUp:Close()
 	local glow = self._elements and self._elements.shellGlow
 	local stroke = self._elements and self._elements.shellStroke
 	if shell then
+		PopupSurface.ChromeOut(shell)
 		Tween.Play(shell, "Fast", { BackgroundTransparency = 1, GroupTransparency = 1 })
 	end
 	if glow then

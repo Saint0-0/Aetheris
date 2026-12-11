@@ -17,6 +17,7 @@ local Constants = require("../Constants")
 local Locale = require("../Utils/Locale")
 local Icons = require("../Assets/Icons")
 local UUID = require("../Utils/UUID")
+local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
 
 local Changelog = {}
@@ -87,15 +88,7 @@ local function tileFill(tint, base)
 	return base:Lerp(tint, 0.3)
 end
 
-local function stampShellGradient(gradient, theme)
-	local base = (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
-	local top = if isDark(base) then 0.9 else 0.96
-	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-	})
-end
+local stampShellGradient = PopupSurface.StampWash
 
 local function stampCardGradient(gradient, theme, tint)
 	local base = (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
@@ -167,6 +160,8 @@ function Changelog.new(parent, Settings)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
 	corner.Parent = popup
+
+	PopupSurface.Rim(popup, theme)
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.MinSize = Vector2.new(340, 210)
@@ -543,6 +538,7 @@ function Changelog:Open()
 	self.Scroll.CanvasPosition = Vector2.zero
 	self:_connectOutsideClick()
 	self:_cascade()
+	PopupSurface.ChromeIn(popup)
 	Tween.Play(popup, "Fast", { GroupTransparency = 0 })
 	Tween.Play(self.Shadow, "Fast", { Transparency = SHADOW_OPEN })
 end
@@ -557,6 +553,7 @@ function Changelog:Close(reason)
 	if self.OnClose then
 		self.OnClose(reason or "user")
 	end
+	PopupSurface.ChromeOut(self.Popup)
 	Tween.Play(self.Popup, "Fast", { GroupTransparency = 1 })
 	Tween.Play(self.Shadow, "Fast", { Transparency = 1 })
 	if self._hideTimer then

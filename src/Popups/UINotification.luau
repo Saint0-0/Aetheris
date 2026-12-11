@@ -13,6 +13,7 @@ local Constants = require("../Constants")
 local Icons = require("../Assets/Icons")
 local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
+local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
 local UINotification = {}
 UINotification.__index = UINotification
@@ -23,15 +24,7 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
-local function stampShellGradient(gradient, t)
-	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
-	local top = if isDark(base) then 0.9 else 0.96
-	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-	})
-end
+local stampShellGradient = PopupSurface.StampWash
 
 local function accentText(color, onDark)
 	if onDark then
@@ -111,6 +104,7 @@ function UINotification.new(parent, Settings)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
 	corner.Parent = popup
+	PopupSurface.Rim(popup, theme)
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.MinSize = Vector2.new(320, 277)
 	sizeConstraint.MaxSize = Vector2.new(320, 336)
@@ -390,6 +384,7 @@ function UINotification:Open()
 	self.Popup.Visible = true
 	self.Popup.GroupTransparency = 1
 	self:_connectOutsideClick()
+	PopupSurface.ChromeIn(self.Popup)
 	Tween.Play(self.Popup, "Fast", {
 		BackgroundTransparency = self._popupTransparency,
 		GroupTransparency = 0,
@@ -454,6 +449,7 @@ function UINotification:Close()
 		Transparency = 1,
 	})
 	self:_disconnectOutsideClick()
+	PopupSurface.ChromeOut(self.Popup)
 	Tween.Play(self.Popup, "Fast", {
 		BackgroundTransparency = 1,
 		GroupTransparency = 1,

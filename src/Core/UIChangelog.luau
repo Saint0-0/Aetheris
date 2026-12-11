@@ -13,6 +13,12 @@ UIChangelog.Version = "1.13.0"
 
 UIChangelog.Entries = {
 	{
+		Title = "A hairline on every panel",
+		Description = "Every popup now shares one shell: the same top-to-bottom wash and a 1 px rim in the popup text colour, so a panel still reads as a panel on a dark wallpaper. The changelog, colour picker, data table, dropdown, popover and confirm prompt all match, and the loading screen's brand mark is a square accent chip with the same rim instead of a stretched icon.",
+		Icon = "frame",
+		Tint = "blue",
+	},
+	{
 		Title = "A tighter scroll edge",
 		Description = "The edge fade was drawn as a gradient over as much as 45% of a list, so a scrolled panel read as hazy instead of faded. It is now a fixed 14 px band at the top and bottom, painted the same way on the sidebar, dropdowns, changelog and page scrollers, so content softens only where it meets the edge.",
 		Icon = "move-vertical",

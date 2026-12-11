@@ -17,6 +17,7 @@ local SearchFilter = require("../Core/SearchFilter")
 local Constants = require("../Constants")
 local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
+local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
 local DropdownPopUp = {}
 DropdownPopUp.__index = DropdownPopUp
@@ -44,15 +45,7 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
-local function stampShellGradient(gradient, t)
-	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
-	local top = if isDark(base) then 0.9 else 0.96
-	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-	})
-end
+local stampShellGradient = PopupSurface.StampWash
 
 local function accentText(color, onDark)
 	if onDark then
@@ -113,6 +106,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
 	corner.Parent = popup
+	PopupSurface.Rim(popup, theme)
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.9
 	scale.Parent = popup
@@ -440,14 +434,24 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		Tween.Play(searchIcon, "Fast", { ImageTransparency = 0.7 })
 	end)
 
+	-- The selected row is an opaque tint of the popup colour, so the pair has to
+	-- be rebuilt from the theme that is live now, not the one it was born under.
+	self._paintRow = function(_, obj, t)
+		local base = (t and t.PopupBackgroundColor) or Color3.fromRGB(20, 20, 22)
+		local accent = (t and t.AccentColor) or Color3.fromRGB(108, 140, 255)
+		obj.baseColor = base
+		obj.selectedColor = base:Lerp(accent, 0.24)
+		if obj.button then
+			obj.button.BackgroundColor3 = if obj.selected then obj.selectedColor else obj.baseColor
+		end
+	end
+
 	self._retintItems = function(me, t)
 		if not t then
 			return
 		end
 		for _, obj in ipairs(me._itemObjects) do
-			if obj.button then
-				obj.button.BackgroundColor3 = t.AccentColor or obj.button.BackgroundColor3
-			end
+			me:_paintRow(obj, t)
 			if obj.nameLabel then
 				obj.nameLabel.TextColor3 = t.PopupTextColor or obj.nameLabel.TextColor3
 			end
@@ -575,7 +579,8 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			me:_flashDivider()
 			itemObj.button.Name = UUID.Generate("DropdownItem")
 			if itemObj.button then
-				Tween.Play(itemObj.button, "Fast", { BackgroundTransparency = 0.5 })
+				me:_paintRow(itemObj, me._theme or theme)
+				Tween.Play(itemObj.button, "Fast", { BackgroundTransparency = 0 })
 			end
 			if itemObj.nameLabel then
 				Tween.Play(itemObj.nameLabel, "Fast", { TextTransparency = 0 })
@@ -601,6 +606,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		else
 			itemObj.button.Name = UUID.Generate("DropdownItem")
 			if itemObj.button then
+				me:_paintRow(itemObj, me._theme or theme)
 				Tween.Play(itemObj.button, "Fast", { BackgroundTransparency = 1 })
 			end
 			if itemObj.nameLabel then
@@ -743,12 +749,14 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			local name = itemData.name or "Item"
 			local icon = itemData.icon or Icons["circle"] or "rbxassetid://130359823580534"
 			local value = itemData.value or name
+			local rowBase = (liveTheme and liveTheme.PopupBackgroundColor) or Color3.fromRGB(20, 20, 22)
+			local rowAccent = (liveTheme and liveTheme.AccentColor) or Color3.fromRGB(108, 140, 255)
 			local button = Instance.new("TextButton")
 			button.Name = UUID.Generate("DropdownSearch")
 			button.BorderSizePixel = 0
 			button.TextTransparency = 1
 			button.AutoButtonColor = false
-			button.BackgroundColor3 = (liveTheme and liveTheme.AccentColor) or Color3.fromRGB(255, 255, 255)
+			button.BackgroundColor3 = rowBase
 			button.BackgroundTransparency = 1
 			button.Size = UDim2.new(1, 0, 0, 40)
 			button.Parent = self.List
@@ -827,6 +835,8 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 				value = value,
 				name = name,
 				selected = false,
+				baseColor = rowBase,
+				selectedColor = rowBase:Lerp(rowAccent, 0.24),
 			}
 			table.insert(self._itemObjects, obj)
 			button.MouseButton1Click:Connect(function()
@@ -858,7 +868,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 					Tween.Play(obj.icon, "HoverOut", { ImageTransparency = iconTrans })
 				end
 				if obj.shadow then
-					Tween.Play(obj.shadow, "HoverOut", { Transparency = 1 })
+					Tween.Play(obj.shadow, "HoverOut", { Transparency = if obj.selected then 0.5 else 1 })
 				end
 			end)
 		end
@@ -959,10 +969,13 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		self.Popup.Visible = true
 		self.Popup.GroupTransparency = 1
 		self:_connectOutsideClick()
+		local LiveTheme = ActiveTheme.theme or self._theme or theme
 		for _, obj in ipairs(self._itemObjects) do
+			self:_paintRow(obj, LiveTheme or self._theme or theme)
 			if obj.selected then
 				if obj.button then
-					obj.button.BackgroundTransparency = 0.5
+					obj.button.BackgroundColor3 = obj.selectedColor
+					obj.button.BackgroundTransparency = 0
 				end
 				if obj.nameLabel then
 					obj.nameLabel.TextTransparency = 0.2
@@ -982,6 +995,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 				end
 			else
 				if obj.button then
+					obj.button.BackgroundColor3 = obj.baseColor
 					obj.button.BackgroundTransparency = 1
 				end
 				if obj.nameLabel then
@@ -1045,7 +1059,8 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		self.Popup.Visible = true
 		if self.Popup then
-			Tween.Play(self.Popup, "Fast", { BackgroundTransparency = 0.07, GroupTransparency = 0 })
+			PopupSurface.ChromeIn(self.Popup)
+			Tween.Play(self.Popup, "Fast", { BackgroundTransparency = 0, GroupTransparency = 0 })
 		end
 		if self.Shadow then
 			Tween.Play(self.Shadow, "Fast", { Transparency = 0.5 })
@@ -1112,6 +1127,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		self.IsOpen = false
 		self:_disconnectOutsideClick()
+		PopupSurface.ChromeOut(self.Popup)
 		if self._inputConnection then
 			self._inputConnection:Disconnect()
 			self._inputConnection = nil

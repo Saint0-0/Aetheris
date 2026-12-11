@@ -13,6 +13,7 @@ local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+local PopupSurface = require("../Utils/PopupSurface")
 local Sound = require("../Utils/Sound")
 local ScrollBar = require("../Utils/ScrollBar")
 
@@ -44,19 +45,7 @@ local function clamp(value, min, max)
 	return math.max(min, math.min(max, value))
 end
 
-local function isDark(color)
-	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
-end
-
-local function stampShellGradient(gradient, theme)
-	local base = (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
-	local top = if isDark(base) then 0.9 else 0.96
-	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-	})
-end
+local stampShellGradient = PopupSurface.StampWash
 
 local function addCorner(parent, radius)
 	local corner = Instance.new("UICorner")
@@ -211,6 +200,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 	self._shadow = shadow
 
 	addCorner(popup, UDim.new(0, CORNER_SHELL))
+	PopupSurface.Rim(popup, theme)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = (theme and theme.StrokeColor) or FALLBACK_NEUTRAL
@@ -499,6 +489,7 @@ function Popover:Open()
 	self.IsOpen = true
 	self.Popup.Visible = true
 	Sound.Play("Notification")
+	PopupSurface.ChromeIn(self.Popup)
 	self:_place()
 	if typeof(self._anchor) ~= "Vector2" then
 		self._stepConn = RunService.RenderStepped:Connect(function()
@@ -544,6 +535,7 @@ function Popover:Close()
 		task.spawn(self._onClose)
 	end
 	if self.Popup then
+		PopupSurface.ChromeOut(self.Popup)
 		Tween.Play(self.Popup, "Fast", { GroupTransparency = 1 })
 		Tween.Play(self._shadow, "Fast", { Transparency = 1 })
 		if self._stroke then

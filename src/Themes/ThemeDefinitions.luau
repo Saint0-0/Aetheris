@@ -1065,7 +1065,7 @@ local SECTION_CORNER_TINT = 0.32
 local SECTION_SHADE_DARK = 0.6
 local SECTION_SHADE_LIGHT = 0.86
 
-function ThemeDefinitions.DeriveWash(def)
+local function deriveWash(def)
 	local accent = def.AccentColor or def.PrimaryColor or Color3.fromRGB(108, 140, 255)
 	local base = def.WindowColor or Color3.fromRGB(20, 20, 22)
 	local dark = luminance(base) < 0.4
@@ -1082,7 +1082,7 @@ end
 
 for _, def in pairs(ThemeDefinitions) do
 	if isTheme(def) then
-		ThemeDefinitions.DeriveWash(def)
+		deriveWash(def)
 	end
 end
 
@@ -1162,6 +1162,7 @@ end
 return setmetatable(ThemeDefinitions, {
 	__index = {
 		DeriveContrastColor = deriveContrastColor,
+		DeriveWash = deriveWash,
 		IsTheme = isTheme,
 	},
 })
