@@ -1090,22 +1090,15 @@ end
 local WASH_TOP_DARK = 0.58
 local WASH_TOP_LIGHT = 0.9
 local WASH_TINT = 0.2
-local SECTION_CORNER_TINT = 0.32
-local SECTION_SHADE_DARK = 0.6
-local SECTION_SHADE_LIGHT = 0.86
 
 local function deriveWash(def)
 	local accent = def.AccentColor or def.PrimaryColor or Color3.fromRGB(108, 140, 255)
 	local base = def.WindowColor or Color3.fromRGB(20, 20, 22)
 	local dark = luminance(base) < 0.4
 	local tint = if def.neutralSurfaces then 0 else WASH_TINT
-	local cornerTint = if def.neutralSurfaces then 0 else SECTION_CORNER_TINT
 	local top = dark and WASH_TOP_DARK or WASH_TOP_LIGHT
-	local shade = dark and SECTION_SHADE_DARK or SECTION_SHADE_LIGHT
 	def.WindowWashTop = Color3.new(top, top, top):Lerp(accent, tint)
 	def.WindowWashBottom = Color3.new(1, 1, 1):Lerp(accent, tint * 0.3)
-	def.SectionWashCorner = Color3.new(1, 1, 1):Lerp(accent, cornerTint)
-	def.SectionWashShade = Color3.new(shade, shade, shade):Lerp(accent, tint * 0.45)
 	return def
 end
 

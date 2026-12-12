@@ -16,7 +16,7 @@ local Aurora = require("./Utils/Aurora")
 local ThemeManager = require("./Themes/ThemeManager")
 local ThemeDefinitions = require("./Themes/ThemeDefinitions")
 local Interaction = require("./Utils/Interaction")
-local TreeFade = require("./Utils/TreeFade")
+local Fade = require("./Utils/Fade")
 local PageFade = require("./Utils/PageFade")
 
 local Aetheris = {}
@@ -26,7 +26,8 @@ Aetheris.Window = Window
 Aetheris.ThemeManager = ThemeManager
 Aetheris.ThemeDefinitions = ThemeDefinitions
 Aetheris.Interaction = Interaction
-Aetheris.TreeFade = TreeFade
+Aetheris.Fade = Fade
+Aetheris.TreeFade = Fade
 Aetheris.PageFade = PageFade
 
 function Aetheris.SetAuroraTexture(id)

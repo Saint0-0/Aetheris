@@ -2263,6 +2263,34 @@ local function runFadeTest()
 		benchTable:Open()
 		task.wait(0.25)
 
+		local Fade = Aetheris.Fade
+		if Fade and Fade.Unmanaged then
+			local misses = {}
+			for _, miss in ipairs(Fade.Unmanaged(window.MainFrame, true)) do
+				misses[#misses + 1] = miss
+			end
+			local page = window:GetActivePage()
+			local layer = page and page.Parent
+			if layer then
+				for _, miss in ipairs(Fade.Unmanaged(layer, false)) do
+					misses[#misses + 1] = miss
+				end
+			end
+			benchReport(
+				string.format(
+					"Fade coverage      %s | %d unmanaged opacity targets",
+					if #misses == 0 then "PASS" else "FAIL",
+					#misses
+				)
+			)
+			for index = 1, math.min(#misses, 8) do
+				local miss = misses[index]
+				benchReport("  miss " .. tostring(miss.Instance:GetFullName()) .. " | " .. tostring(miss.Reason))
+			end
+		else
+			benchReport("Fade coverage SKIP | this build does not expose Fade.Unmanaged")
+		end
+
 		window:ToggleMinimize()
 		task.wait(0.08)
 		local moving = 0
@@ -2345,7 +2373,7 @@ benchResults:Button({
 
 benchResults:Paragraph({
 	Title = "Fade test",
-	Description = "Minimizes the window with the data table popup open, then reads every opacity property Aetheris fades (backgrounds, text, images, strokes, group transparency) and asserts each one reached fully hidden. Scrollbars fade themselves, so they are checked separately. Restores the window and asserts every target returned to the value captured before the fade. Offenders are named, not counted only.",
+	Description = "Minimizes the window with the data table popup open, then reads every opacity property Aetheris fades (backgrounds, text, placeholders, images, gradients, strokes, group transparency, video) and asserts each one reached fully hidden. A coverage audit first proves the engine found every opacity target in the shell and the active page. Scrollbars fade themselves, so they are checked separately. Restores the window and asserts every target returned to the value captured before the fade. Offenders are named, not counted only.",
 })
 
 benchResults:Button({

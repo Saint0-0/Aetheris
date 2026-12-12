@@ -9,25 +9,25 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.15.0"
+UIChangelog.Version = "1.16.0"
 
 UIChangelog.Entries = {
 	{
-		Title = "Dark themes, lifted",
-		Description = "Dark themes sat close to black, which made every border look drawn on. Each one now sits in a mid-dark range that keeps its own hue, and the borders on components, sections and notifications are quieter to match.",
-		Icon = "moon",
+		Title = "One fade engine",
+		Description = "Every page and window fade now runs through a single engine: one pass captures the opacity of each target, one timeline moves them all together, and the captured values restore exactly. Images, strokes, gradients, text placeholders, viewports and video are included, so nothing trails behind the window or snaps back after a restore.",
+		Icon = "sparkles",
 		Tint = "blue",
 	},
 	{
-		Title = "Sections fade in one piece",
-		Description = "A section fades as a single surface now, so switching tabs or minimizing takes the whole card out together instead of walking through every child. Sliders, radio buttons, steppers and images keep their state behind the group, which is what stopped them snapping back after a restore. Dragging the window also keeps its shadow now, with only the blur tightening.",
+		Title = "Sections are frames again",
+		Description = "Section cards are plain frames now: no group texture and no corner gradient wash, so their text stays crisp at any window size and every card reads as one flat surface. The fade engine captures each child directly, which is what makes that safe.",
 		Icon = "layers",
 		Tint = "purple",
 	},
 	{
-		Title = "The line switch returns",
-		Description = "The toggle is the thin line and round dot again, and this time it is built without a border. The track lights in the accent when on, the dot slides past both ends, it grows under the pointer and dips when pressed, and a soft bloom replaces the outline. Popups no longer draw a rim, and the scroll edge fade and its setting are gone.",
-		Icon = "toggle-left",
+		Title = "Missed opacity is now a test failure",
+		Description = "A coverage audit walks the same tree and names any opacity the engine did not pick up. The fade test reports it, so a new image, stroke or gradient that forgets to fade shows up as a FAIL with its full name instead of going unnoticed.",
+		Icon = "scan",
 		Tint = "teal",
 	},
 }

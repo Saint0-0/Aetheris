@@ -1,7 +1,8 @@
 --[[
 	Aetheris/Core/Section.luau
 
-	A card inside a tab column that hosts components.
+	A card inside a tab column that hosts components. Sections are plain Frames;
+	the fade engine captures their contents individually.
 	Builders forward the section theme; windowed sections register controls for configs.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
@@ -39,29 +40,6 @@ Section.__index = Section
 
 local CORNER_SECTION = 6
 
-local function isDark(color)
-	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
-end
-
-local function stampFillGradient(gradient, t)
-	local base = (t and t.SectionBackgroundColor) or Color3.fromRGB(30, 30, 34)
-	local corner = t and t.SectionWashCorner
-	local shade = t and t.SectionWashShade
-	if typeof(corner) ~= "Color3" then
-		corner = Color3.new(1, 1, 1)
-	end
-	if typeof(shade) ~= "Color3" then
-		local bottom = if isDark(base) then 0.72 else 0.9
-		shade = Color3.new(bottom, bottom, bottom)
-	end
-	gradient.Rotation = 35
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, corner),
-		ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(1, shade),
-	})
-end
-
 function Section.new(parent, Settings, theme, window, noSave)
 	theme = ThemeManager.GetTheme(theme)
 	Settings = Settings or {}
@@ -84,8 +62,8 @@ function Section.new(parent, Settings, theme, window, noSave)
 			return window:ColorPickerPopUp(id, s)
 		end
 	end
-	-- Fading the group leaves child values alone, which is what stops controls popping on restore.
-	local frame = Instance.new("CanvasGroup")
+	-- A plain frame: the fade engine captures each child, so no group texture softens the card.
+	local frame = Instance.new("Frame")
 	frame.Name = UUID.Generate("Section")
 	frame.BorderSizePixel = 0
 	frame.BackgroundColor3 = theme.SectionBackgroundColor
@@ -100,10 +78,6 @@ function Section.new(parent, Settings, theme, window, noSave)
 	corner.Name = UUID.Static("SectionUICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SECTION)
 	corner.Parent = frame
-	local fillGradient = Instance.new("UIGradient")
-	fillGradient.Name = UUID.Static("SectionFill")
-	stampFillGradient(fillGradient, theme)
-	fillGradient.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.Name = UUID.Static("SectionUIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -145,9 +119,6 @@ function Section.new(parent, Settings, theme, window, noSave)
 	if self.Title then
 		ThemeManager.BindColor(self.Title, "TextColor3", "TitleTextColor")
 	end
-	ThemeManager.OnThemeApplied(function(applied)
-		stampFillGradient(fillGradient, applied)
-	end, frame)
 	return self
 end
 function Section:_wrapCallback(kind, Settings)

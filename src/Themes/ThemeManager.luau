@@ -685,6 +685,10 @@ function ThemeManager.ApplyTheme(window, themeInput)
 	if PageFade.InvalidateDecorationBases then
 		PageFade.InvalidateDecorationBases()
 	end
+	-- A theme writes transparency instantly while a root is hidden, so re-hide it.
+	if PageFade.ReassertHidden then
+		PageFade.ReassertHidden()
+	end
 
 	for i = #themeAppliedCallbacks, 1, -1 do
 		local entry = themeAppliedCallbacks[i]
