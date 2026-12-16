@@ -21,7 +21,7 @@ end)
 | --- | --- |
 | `GuiObject` | `BackgroundTransparency` |
 | `TextLabel`, `TextButton` | `TextTransparency`, `TextStrokeTransparency` |
-| `TextBox` | `TextTransparency`, `TextStrokeTransparency`, `PlaceholderTransparency` |
+| `TextBox` | `TextTransparency`, `TextStrokeTransparency` |
 | `ImageLabel`, `ImageButton` | `ImageTransparency` |
 | `ViewportFrame` | `ImageTransparency` (the one opacity that reaches the rendered 3D image) |
 | `ScrollingFrame` | `ScrollBarImageTransparency` |

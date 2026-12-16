@@ -214,11 +214,7 @@ local function classify(list, inst)
 	if inst:IsA("VideoFrame") then
 		-- The attached gradient is a child, so the traversal reaches it below.
 		Fade.AttachVideo(inst)
-	elseif inst:IsA("TextBox") then
-		push(list, inst, "TextTransparency", MODE_VALUE)
-		push(list, inst, "TextStrokeTransparency", MODE_VALUE)
-		push(list, inst, "PlaceholderTransparency", MODE_VALUE)
-	elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
+	elseif inst:IsA("TextBox") or inst:IsA("TextLabel") or inst:IsA("TextButton") then
 		push(list, inst, "TextTransparency", MODE_VALUE)
 		push(list, inst, "TextStrokeTransparency", MODE_VALUE)
 	elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") or inst:IsA("ViewportFrame") then
@@ -727,14 +723,7 @@ function Fade.Unmanaged(root, skipRoots)
 			elseif not (covered[grad] and covered[grad].Transparency) then
 				miss(grad, "video fade gradient")
 			end
-		elseif inst:IsA("TextBox") then
-			if not (bucket and bucket.TextTransparency) then
-				miss(inst, "text transparency")
-			end
-			if not (bucket and bucket.PlaceholderTransparency) then
-				miss(inst, "placeholder transparency")
-			end
-		elseif inst:IsA("TextLabel") or inst:IsA("TextButton") then
+		elseif inst:IsA("TextBox") or inst:IsA("TextLabel") or inst:IsA("TextButton") then
 			if not (bucket and bucket.TextTransparency) then
 				miss(inst, "text transparency")
 			end
