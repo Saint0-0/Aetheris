@@ -577,6 +577,132 @@ test("uiconfig kind aliases and config normalization", function()
 	eq(topLevel.Config.UI.UIScale, 0.8)
 end)
 
+test("uiconfig keeps ConfigManager dotted keys and _theme", function()
+	local raw = {
+		_theme = "Carmine",
+		["Interface.UI Scale"] = 100,
+		["Interface.Font"] = "rbxassetid://12187365364",
+		["Interface.Locale"] = "en",
+		["Interface.Auto Mask"] = true,
+		["Interface.Top activity bar"] = true,
+		["Compact Mode.RadioButtonGroup"] = "Auto",
+		["Behaviour.Spinning Animations"] = true,
+		["Behaviour.Confirm On Close"] = true,
+		["Behaviour.Minimize UI"] = "RightControl",
+		["Visuals.Aurora Background"] = true,
+		["Visuals.Aurora Transparency"] = 94,
+		["Visuals.RadioButtonGroup"] = "Off",
+		["Visuals.Wallpaper Transparency"] = 96,
+		["Visuals.UI Volume"] = 100,
+		["Minimize Pill.RadioButtonGroup"] = "Right",
+	}
+	local normalized, err = HubSchema.NormalizeUIConfigConfig(raw)
+	check(normalized, err)
+	eq(normalized._theme, "Carmine")
+	eq(normalized["Interface.UI Scale"], 100)
+	eq(normalized["Interface.Auto Mask"], true)
+	eq(normalized["Visuals.Aurora Transparency"], 94)
+	eq(normalized["Minimize Pill.RadioButtonGroup"], "Right")
+	eq(normalized.UI, nil)
+
+	local mixed = HubSchema.NormalizeUIConfigConfig({
+		UI = { Theme = "Midnight", UIScale = 1.1 },
+		_theme = "Carmine",
+		["Interface.Locale"] = "en",
+	})
+	check(mixed)
+	eq(mixed._theme, "Carmine")
+	eq(mixed["Interface.Locale"], "en")
+	eq(mixed.UI.Theme, "Midnight")
+	eq(mixed.UI.UIScale, 1.1)
+
+	local def = HubSchema.NormalizeDef({
+		Name = "Kajiri UI Config",
+		Kind = "plugin",
+		GameIds = { 914010731 },
+		Config = raw,
+	})
+	check(def)
+	eq(def.Config._theme, "Carmine")
+	eq(def.Config["Interface.UI Scale"], 100)
+	local settings = HubSchema.NormalizePluginSettings(def.Config)
+	eq(settings._theme, "Carmine")
+	eq(settings["Interface.Top activity bar"], true)
+	eq(settings.UI, nil)
+	local mixedSettings = HubSchema.NormalizePluginSettings(mixed)
+	eq(mixedSettings._theme, "Carmine")
+	eq(mixedSettings["Interface.Locale"], "en")
+	eq(mixedSettings.UI.Theme, "Midnight")
+
+	local bad, badErr = HubSchema.NormalizeUIConfigConfig({ ["Interface.Bad"] = function() end })
+	check(bad == nil)
+	eq(badErr, "UIConfig Config has no valid UI settings")
+	local unknown, unknownErr = HubSchema.NormalizeUIConfigConfig({ Unknown = true })
+	check(unknown == nil)
+	eq(unknownErr, "UIConfig Config has no valid UI settings")
+end)
+
+test("filters for bookmarked, verified, installed and update available", function()
+	local defs = HubSchema.NormalizeList({
+		{
+			Name = "Installed Current",
+			Id = "plugin:current",
+			Kind = "plugin",
+			Version = "1.0.0",
+			Verified = true,
+			GameIds = { 5 },
+		},
+		{ Name = "Installed Old", Id = "plugin:old", Kind = "plugin", Version = "1.1.0", GameIds = { 5 } },
+		{ Name = "Not Installed", Id = "plugin:new", Kind = "plugin", Version = "1.0.0", GameIds = { 5 } },
+		{
+			Name = "UI Config",
+			Id = "uiconfig:compact",
+			Kind = "uiconfig",
+			Version = "2.0.0",
+			Verified = true,
+			GameIds = { 5 },
+			Config = { Theme = "Obsidian" },
+		},
+		{ Name = "Script One", Id = "script:one", Kind = "script", Code = "return 1", Version = "9.0.0" },
+	})
+	local library = {
+		Items = {
+			["plugin:current"] = {
+				Saved = true,
+				Plugins = { ["5"] = { Version = "1.0.0" } },
+			},
+			["plugin:old"] = {
+				Favorite = true,
+				Plugins = { ["5"] = { Version = "1.0.0" } },
+			},
+			["uiconfig:compact"] = {
+				Plugins = { ["5"] = { Version = "1.0.0" } },
+			},
+			["script:one"] = {
+				Saved = true,
+				Plugins = { ["5"] = { Version = "1.0.0" } },
+			},
+		},
+	}
+	local ctx = { GameId = 5, AppVersion = "1.16.3", Now = 400 }
+	local function ids(state)
+		local hits = HubSchema.FilterSort(defs, state, ctx, library)
+		local out = {}
+		for _, def in ipairs(hits) do
+			out[#out + 1] = def.Id
+		end
+		table.sort(out)
+		return table.concat(out, ",")
+	end
+	eq(ids({ Bookmarked = true }), "plugin:current,script:one")
+	eq(ids({ Saved = true }), "plugin:current,script:one")
+	eq(ids({ Verified = true }), "plugin:current,uiconfig:compact")
+	eq(ids({ Installed = true }), "plugin:current,plugin:old,uiconfig:compact")
+	eq(ids({ UpdateAvailable = true }), "plugin:old,uiconfig:compact")
+	eq(ids({ Installed = true, Verified = true }), "plugin:current,uiconfig:compact")
+	eq(ids({ Installed = true, Kind = "script" }), "")
+end)
+
 test("game thumbnail fallback for game-specific images", function()
 	eq(HubSchema.GameThumbnail(123), "rbxthumb://type=GameThumbnail&id=123&w=480&h=270")
 	eq(HubSchema.GameThumbnail(" 456 "), "rbxthumb://type=GameThumbnail&id=456&w=480&h=270")
@@ -642,8 +768,10 @@ test("store installs plugin with per-game config layout", function()
 	local records = store:ListPlugins(123)
 	eq(#records, 1)
 	local lib = store:GetLibrary()
-	check(lib.Items["plugin:farm-helper"].Saved, "library should mark saved")
+	check(not lib.Items["plugin:farm-helper"].Saved, "install should not auto-bookmark")
 	check(lib.Items["plugin:farm-helper"].Plugins["123"].FileName, "plugin install map missing")
+	store:SetSaved("plugin:farm-helper", true)
+	check(store:GetLibrary().Items["plugin:farm-helper"].Saved, "explicit bookmark should persist")
 end)
 
 test("store rejects game mismatch and duplicate filename", function()
@@ -678,11 +806,13 @@ test("store archives and restores plugin", function()
 	local ok, err = store:RemovePlugin(5, "plugin:archive-me")
 	check(ok, err)
 	check(store:LoadPlugin(5, "plugin:archive-me") == nil, "removed plugin still loads")
+	check(not store:GetLibraryItem("plugin:archive-me").Saved, "install should not auto-bookmark")
 	local archived = store:ListArchivedPlugins(5)
 	check(#archived >= 1, "archive missing")
 	local restored = store:RestorePlugin(5, archived[1])
 	check(restored, "restore failed")
 	check(store:LoadPlugin(5, "plugin:archive-me"), "restored plugin missing")
+	check(not store:GetLibraryItem("plugin:archive-me").Saved, "restore should not auto-bookmark")
 end)
 
 test("store plugin corrupt file quarantine and recovery", function()
@@ -774,9 +904,13 @@ test("store library favorite/used/saved and cache", function()
 	local store = newStore()
 	store:ToggleFavorite("Demo", { Name = "Demo", Kind = "plugin" })
 	local item = store:GetLibraryItem("demo")
-	check(item and item.Favorite and item.Saved, "favorite should persist")
+	check(item and item.Favorite and not item.Saved, "favorite should persist without bookmarking")
 	store:MarkUsed("demo")
-	check(store:GetLibraryItem("demo").LastUsed == 1000, "LastUsed missing")
+	local used = store:GetLibraryItem("demo")
+	check(used.LastUsed == 1000, "LastUsed missing")
+	check(not used.Saved, "use should not bookmark")
+	store:SetSaved("demo", true)
+	check(store:GetLibraryItem("demo").Saved, "explicit bookmark failed")
 	store:SetSaved("demo", false)
 	check(not store:GetLibraryItem("demo").Saved, "unsave failed")
 	local ok, cacheErr = store:WriteCache("key-a", { entries = { { Name = "X" } } }, { Fingerprint = "fp1" })

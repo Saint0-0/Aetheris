@@ -39,7 +39,7 @@ local page = window:Plugins("Plugins", Aetheris.Icons.plug, {
 
 ## Adding items
 
-`page:Plugin(def)`, `page:Script(def)`, `page:UIConfig(def)` and `page:AddItem(def)` add an item to the current page. They return the normalized definition, or `nil` plus an error message. `Plugin`, `Script` and `UIConfig` reject a definition whose `Kind` does not match the method; `AddItem` uses the definition's `Kind` field. An item is only written to disk when the player presses its primary action: **Install** for a plugin, **Run** for a script or **Apply** for a UI config.
+`page:Plugin(def)`, `page:Script(def)`, `page:UIConfig(def)` and `page:AddItem(def)` add an item to the current page. They return the normalized definition, or `nil` plus an error message. `Plugin`, `Script` and `UIConfig` reject a definition whose `Kind` does not match the method; `AddItem` uses the definition's `Kind` field. Plugins are written to disk by **Install** or **Update** (save-only); **Load** applies the saved config. UI configs are written and applied by **Apply**. Scripts are never installed or saved to disk by the Hub UI: **Run** resolves the code and runs it after consent.
 
 ### Definition fields
 
@@ -66,7 +66,7 @@ local page = window:Plugins("Plugins", Aetheris.Icons.plug, {
 | `Checksum` | string | SHA-256 hex digest of `Code`. `SHA256` and `Hash` are accepted as aliases. Scripts only; code fields are cleared for plugins and UI configs. |
 | `Code` | string | Script source. Required for a script unless `CodeUrl` is set. |
 | `CodeUrl` | string | HTTP(S) URL to download the script source from. |
-| `Config` | table | Default plugin config or the UI settings for a UIConfig. For plugins it must be a JSON object and may hold a `UI` block plus game keys such as `Spots`; for UI configs it may wrap the settings in `UI`, `UISettings` or `Ui`, or list valid UI keys directly. `DefaultConfig` and `Data` are accepted as aliases; a UIConfig also accepts `UIConfig`, `UISettings` or `UI` at the definition top level. |
+| `Config` | table | Default plugin config or the UI settings for a UIConfig. For plugins it must be a JSON object and may hold a `UI` block plus game keys such as `Spots`; for UI configs it may wrap the flat settings in `UI`, `UISettings` or `Ui`, list valid flat UI keys directly, or carry ConfigManager keys (`_theme` and dotted control keys such as `Interface.UI Scale`). `DefaultConfig` and `Data` are accepted as aliases; a UIConfig also accepts `UIConfig`, `UISettings` or `UI` at the definition top level. |
 | `Aliases` | array | Old IDs or names that should still resolve to this item. `OldNames` and `RenamedFrom` are accepted. |
 | `Supersedes` | array | Old IDs to remove from the catalog while keeping them as aliases. |
 
@@ -87,7 +87,7 @@ page:Plugin({
 page:Script({
 	Id = "script:hello",
 	Name = "Hello",
-	Description = "Prints once after you install it and confirm the Run prompt.",
+	Description = "Prints once after you confirm the Run prompt.",
 	Version = "1.0.0",
 	GameIds = { gameId },
 	Code = [[
@@ -128,7 +128,7 @@ Inside your own game script, `GameIds = { game.PlaceId }` always matches the pag
 
 ## UI Configs
 
-A **UIConfig** is a Hub item that imports JSON UI settings and applies them to the current Aetheris window. It is not a regular Aetheris component. Install stores its normalized JSON config in the game's plugin folder under `Kind = "uiconfig"`. On an uninstalled card the primary button reads **Apply** and installs the config before applying it; on an installed card **Apply** (or the gear circle) re-applies the saved config. Installing or updating a UI config applies it immediately.
+A **UIConfig** is a Hub item that imports JSON UI settings and applies them to the current Aetheris window. It is not a regular Aetheris component. Install stores its normalized JSON config in the game's plugin folder under `Kind = "uiconfig"` (records with an older `Kind = "plugin"` also apply their ConfigManager keys through the same path). The primary button always reads **Apply**: when the config is not installed yet, or a newer version is available, pressing it installs/updates the record and applies it; when the installed version is current, pressing it re-applies the saved config. UI configs carry either a flat `UI` settings block (see [Built-in UI keys](#built-in-ui-keys)) or ConfigManager keys (`_theme` and dotted section keys such as `Interface.UI Scale`, `Compact Mode.RadioButtonGroup` and `Visuals.Aurora Transparency`), or both.
 
 ```json
 {
@@ -153,7 +153,7 @@ A **UIConfig** is a Hub item that imports JSON UI settings and applies them to t
 }
 ```
 
-`HubSchema.NormalizeUIConfigConfig` accepts the config wrapped in `UI`, `UISettings` or `Ui`, or as a table of UI keys directly, and returns `{ UI = ... }`. Only the built-in UI keys listed under [Built-in UI keys](#built-in-ui-keys) are kept; unknown keys are dropped, numbers are clamped, choices are lowercased and single-character `MinimizeKey` values are uppercased. A config with no valid UI setting is rejected with `UIConfig Config has no valid UI settings`. UI configs never ask for script consent, never carry script code and never receive game keys such as `Spots`; applying one runs only the built-in UI applier and skips `OnApplyPlugin` subscribers.
+`HubSchema.NormalizeUIConfigConfig` accepts the config wrapped in `UI`, `UISettings` or `Ui`, as a table of flat UI keys directly, or as ConfigManager keys (`_theme` plus dotted keys). Flat UI keys are canonicalized into `{ UI = ... }`: only the built-in UI keys listed under [Built-in UI keys](#built-in-ui-keys) are kept, unknown flat keys are dropped, numbers are clamped, choices are lowercased and single-character `MinimizeKey` values are uppercased. `_theme` and every dotted key are deep-cloned and preserved so the Hub can pass them to `window.ConfigManager:Apply`. A config with no valid UI setting and no valid ConfigManager key is rejected with `UIConfig Config has no valid UI settings`. UI configs never ask for script consent, never carry script code and never receive game keys such as `Spots`; applying one runs the built-in `UI` applier and the ConfigManager bridge, and skips `OnApplyPlugin` subscribers.
 
 ## Catalog sources
 
@@ -277,14 +277,14 @@ Source data is cached under `aetheris/cache/sources/`. A cache entry is reused f
 | `:Refresh(callback?)` | Force a catalog refresh. The callback receives the catalog result. |
 | `:GetInstalledPlugins()` | The plugin records installed for this game. |
 | `:GetInstalledUIConfigs()` | The UIConfig records installed for this game. |
-| `:GetScripts()` | The installed script records. |
-| `:GetLibrary()` | The saved/favorite/recent/install library. |
+| `:GetScripts()` | Legacy installed script records; the Hub UI no longer installs or saves scripts. |
+| `:GetLibrary()` | The bookmark/favorite/recent/install library. |
 | `:GetRunner()` | The `HubRunner` that owns consent and running scripts. |
 | `:GetStore()` | The `HubStore` that owns the files on disk. |
 | `:GetCatalog()` | The `HubCatalog` that owns sources and caching. |
 | `:GetState()` | A snapshot of definitions, filters, issues, library, sources and install state (including `InstalledUIConfigs` and `InstalledUIConfigsById`). |
 | `:OnChange(fn)` | Subscribe to page changes. `fn(page, snapshot)` runs after a change; returns an unsubscribe function. |
-| `:ApplyPlugin(def, config?)` | Normalize and apply a plugin or UIConfig config. Plugins run built-in `UI` settings first, then every `OnApplyPlugin` subscriber; UI configs run only the built-in `UI` applier and skip subscribers. Uses the saved config when `config` is omitted. Returns `true, settings, info` or `false, err, settings?, info?`. |
+| `:ApplyPlugin(def, config?)` | Normalize and apply a plugin or UIConfig config. Every config runs the built-in flat `UI` applier first; plugins then notify every `OnApplyPlugin` subscriber. The ConfigManager bridge (`_theme` and dotted keys) runs for UI configs, and for plugins when no subscriber is registered. Uses the saved config when `config` is omitted. Returns `true, settings, info` or `false, err, settings?, info?`. |
 | `:OnApplyPlugin(fn)` | Subscribe to plugin applies. `fn(def, settings, page)` runs after the built-in UI settings are applied for plugins; a subscriber error fails the apply and is reported. UI configs do not notify subscribers. Returns an unsubscribe function. |
 | `:Destroy()` | Stop scripts, cancel the catalog, disconnect callbacks and destroy the page. |
 
@@ -293,34 +293,36 @@ Source data is cached under `aetheris/cache/sources/`. A cache entry is reused f
 | Path | Contents |
 | --- | --- |
 | `aetheris/games/<gameId>/plugins/<name>.json` | Installed plugin or UIConfig metadata (`Kind` is `plugin` or `uiconfig`) and its current `Config`. |
-| `aetheris/scripts/<name>.json` | Installed script code, checksum and metadata. |
-| `aetheris/library/library.json` | Saved, favorite, last-used and install bookkeeping. |
+| `aetheris/scripts/<name>.json` | Legacy script records from before Run-only scripts; the Hub UI no longer writes or reads these to run. |
+| `aetheris/library/library.json` | Bookmark, favorite, last-used and install bookkeeping. Installing, updating, restoring, using or favoriting an item does not bookmark it automatically; only the bookmark circle (or `HubStore:SetSaved`) changes the bookmark flag. |
 | `aetheris/cache/sources/<key>.json` | Last successful catalog data per source. |
-| `aetheris/archive/...` | Removed plugin, UI config and script records kept for recovery. |
+| `aetheris/archive/...` | Removed plugin and UI config records kept for recovery (legacy script archives remain readable). |
 
 Writes go through a temporary file, a verified readback and a backup copy; a malformed file is moved aside as `.corrupt` and a `.tmp` or `.bak` copy is recovered when possible. File names are derived from the item name with traversal characters and unsafe characters removed. Without an executor file API, installs and saves return an error instead of crashing. Shared folder scans report records with an unknown `Kind` as `invalid-kind` issues instead of loading them as plugins.
 
 ## Running scripts safely
 
-Installing a script never runs it. Pressing **Run** on an uninstalled card installs the script first, then goes through the same consent prompt. **Run** checks the game scope, `MinAppVersion` and checksum, then asks through `window:UINotification` before executing anything.
+Pressing **Run** never installs or saves a script: the script's code is resolved in memory (`Code`, or downloaded from `CodeUrl`) and executed through `HubRunner` with the current `GameId` and `AppVersion`. The button reads **Run** on idle cards and **Stop** while the script is running. **Run** checks the game scope, `MinAppVersion` and checksum, then asks through `window:UINotification` before executing anything.
 
-- Consent is stored per script ID and per SHA-256 hash of the exact code. Updating the code or installing a different version requires a new confirmation.
-- `CodeUrl` sources are downloaded before install, so the checksum and consent apply to the bytes that will run.
+- Consent is stored per script ID and per SHA-256 hash of the exact code. A changed or updated code requires a new confirmation.
+- `CodeUrl` sources are downloaded on each run, so the checksum and consent apply to the bytes that will run.
 - Compile, runtime, checksum, compatibility and consent failures are reported with the failing phase and, where available, a traceback.
 - **Stop** cancels a running script. A script may return a cleanup function, or a table with `Destroy`, `Cleanup`, `Stop` or `Disconnect`, which runs after a successful completion.
 - If the executor does not expose `loadstring`, the script is not run and the page reports the compile failure.
+- Running a script records its last-used time in the library without bookmarking it.
 
-Scripts execute with the same permissions as the UI. Only install and run catalogs you trust.
+Scripts execute with the same permissions as the UI. Only run catalogs you trust.
 
 ## Plugin and UIConfig configs
 
-Plugins and UI configs store a JSON config. Installing or updating a plugin only saves its record and config in the game's plugin folder; its config is not applied until the middle circular gear button is pressed on the installed card or `page:ApplyPlugin` is called. A UI config applies when **Apply** is pressed on an uninstalled card (which installs it first), when **Update** is pressed on an installed card, when **Apply** is pressed on an installed card, and when the middle circular gear button is pressed. Pressing **Save** on an installed plugin saves its config and applies it. Applying runs in three steps:
+Plugins and UI configs store a JSON config. Installing or updating a plugin only saves its record and config in the game's plugin folder; pressing **Load** on an installed plugin applies the saved config through `page:ApplyPlugin`, as does calling `page:ApplyPlugin` directly. A UI config always shows **Apply**: an uninstalled or outdated UI config is saved and applied, and a current one is re-applied from its saved record. Applying runs in these steps:
 
 1. The raw config is validated: `HubSchema.NormalizePluginSettings(rawConfig)` for plugins, `HubSchema.NormalizeUIConfigConfig(rawConfig)` for UI configs.
-2. Known `UI` keys are applied to the current Aetheris window and `SettingsStore`, and flushed to disk.
-3. For plugins only, every subscriber registered with `page:OnApplyPlugin(fn)` receives `(def, settings, page)`. Game integrations use this step for their own keys, such as Exulus smart-farm `Spots`. UI configs skip this step.
+2. Known flat `UI` keys are applied to the current Aetheris window and `SettingsStore`, and flushed to disk.
+3. For plugins only, every subscriber registered with `page:OnApplyPlugin(fn)` receives `(def, settings, page)`. Game integrations use this step for their own keys, such as Exulus smart-farm `Spots` and ConfigManager settings. UI configs skip this step.
+4. ConfigManager keys (`_theme` and dotted keys such as `Interface.UI Scale` or `Compact Mode.RadioButtonGroup`) are encoded and passed to `window.ConfigManager:Apply` so registered settings controls update and run their callbacks. This bridge always runs for UI configs and for plugins that have no `OnApplyPlugin` subscriber; when a game subscriber is registered it receives the same settings and is responsible for applying them (Exulus calls `window.ConfigManager:Apply` itself), avoiding duplicate theme sounds or locale toasts.
 
-`NormalizePluginSettings` accepts the UI block under `UI`, `UISettings` or `Ui` and canonicalizes it to `UI`. Unknown UI keys and invalid values are dropped, numbers are clamped, choices are lowercased and single-character `MinimizeKey` values are uppercased. Any other keys, including `Spots`, are deep-cloned and passed through untouched (cycles, non-finite numbers and tables deeper than 20 are dropped). A `Config.Spots` table is promoted to top-level `Spots` when top-level `Spots` is absent.
+`NormalizePluginSettings` accepts the UI block under `UI`, `UISettings` or `Ui` and canonicalizes it to `UI`. Unknown UI keys and invalid values are dropped, numbers are clamped, choices are lowercased and single-character `MinimizeKey` values are uppercased. Any other keys, including `Spots` and ConfigManager dotted keys and `_theme`, are deep-cloned and passed through untouched (cycles, non-finite numbers and tables deeper than 20 are dropped). A `Config.Spots` table is promoted to top-level `Spots` when top-level `Spots` is absent. `ConfigManager` accepts a bare string, number or boolean for a `Dropdown` as a single selected value, and `RadioButtonGroup` matches the exact button name first with a case-insensitive fallback.
 
 ### Built-in UI keys
 
@@ -373,7 +375,7 @@ page:OnApplyPlugin(function(def, settings)
 end)
 ```
 
-`page:ApplyPlugin(def, config?)` can be called directly with an explicit config or without one to re-apply the saved record. It accepts plugin definitions and UI config definitions (scripts are refused). It returns `true, settings, info` on success, or `false, err, settings?, info?` when the UI applier or a plugin subscriber errors (subscriber errors are pcall-isolated and joined into `err`). `info` carries `UISettingsApplied`, `UISettingsSkipped` and `Subscribers`; for UI configs `Subscribers` is always 0. The card status line reports the applied summary or a warning with the error text.
+`page:ApplyPlugin(def, config?)` can be called directly with an explicit config or without one to re-apply the saved record. It accepts plugin definitions and UI config definitions (scripts are refused). It returns `true, settings, info` on success, or `false, err, settings?, info?` when the UI applier, a plugin subscriber or the ConfigManager bridge errors (subscriber errors are pcall-isolated and joined into `err`). `info` carries `UISettingsApplied`, `UISettingsSkipped`, `ConfigManagerApplied`, `ConfigManagerSkipped` and `Subscribers`; for UI configs `Subscribers` is always 0. The card status line reports the applied summary (including the number of config settings applied) or a warning with the error text.
 
 ## UI
 
@@ -384,12 +386,12 @@ The grid is responsive with **3 to 5 columns** (`MIN_COLUMNS = 3`, `MAX_COLUMNS 
 The body block is 170 px tall and is positioned at `(padding, titleTop)` so the title overlays the faded image. It contains, from top (y offsets inside the body):
 
 - **Coords from top:** header 0–24, author 27–43, meta 45–57, chips 60–76, description 80–116, inline error 118–130, actions 134–160, with 10 px bottom padding.
-- **Header:** the title fills the full inner width over the faded image and is vertically centered. The 24 px circular copy/ID button sits top-right over the image at `UDim2.new(1, -12, 0, 12)` (center y = 24) and copies the item ID, or shows it in the status line when `setclipboard` is unavailable. When `Verified = true`, a 14 px blue badge-check sits to the left of the copy button (6 px gap, right edge at `x = 1, -42`, center y = 24), so the verified icon and copy button share the exact same center Y. The author mini verified check stays in the author row.
+- **Header:** the title is a transparent clickable button filling the full inner width over the faded image, vertically centered, and opens the item's details toast/status when pressed. The 24 px circular copy/ID button sits top-right over the image at `UDim2.new(1, -12, 0, 12)` (center y = 24) and copies the item ID, or shows it in the status line when `setclipboard` is unavailable. When `Verified = true`, a 14 px blue badge-check sits to the left of the copy button (6 px gap, right edge at `x = 1, -42`, center y = 24), so the verified icon and copy button share the exact same center Y. The author mini verified check stays in the author row.
 - **Author row:** a 16 px round avatar, author name, optional mini verified check and `AuthorSubtitle`.
 - **Meta line:** `Universal, updated 1y ago` or `Game 1234567890, updated ...`.
 - **Chips:** up to four status/tag chips (`Verified`, install/update/running state, `#tag`).
 - **Description and error:** a three-line description that shortens on narrow cells and an inline error line.
-- **Action row:** the primary pill is a compact fixed-width pill, never stretched full width: 84 px wide (74 px when the body inner width is below 200 px), 26 px tall, 13 px radius, fixed left 11 px icon and truncating label. It uses the light variant for plugins and a tinted variant in the kind colour for scripts (sky blue) and UI configs (purple). Labels are Install -> Update -> Save (plugin); Run -> Update -> Stop while running -> Run (script); Apply -> Update -> Apply (UIConfig). Pressing Run or Apply on an uninstalled card installs the item first. Circular buttons sit to the right of the pill and run right-to-left as favorite heart, middle action, bookmark/saved and trash/remove (only when installed). The middle circle is a settings gear for an installed plugin or UI config (re-applies its saved config) and an info icon otherwise (shows a toast plus status details). Installing or updating a plugin never applies it; press the gear button to apply it. Circle sizes step 24/4 when the body inner width is at least 200 px, 22/4 from 180 px, else 20/4, with 14/12/11 px icons. The row fits when `primaryWidth + 4 + count*size + (count-1)*gap <= innerWidth`; otherwise optional circles are dropped in order favorite, bookmark, middle, trash until it fits.
+- **Action row:** the primary pill is a compact fixed-width pill, never stretched full width: 84 px wide (74 px when the body inner width is below 200 px), 26 px tall, 13 px radius, fixed left 11 px icon and truncating label. It uses the light variant for plugins and a tinted variant in the kind colour for scripts (sky blue) and UI configs (purple). Labels are Install -> Update -> Load (plugin: Install saves, Update saves the newer version, Load applies the saved config); Run <-> Stop while running (script: Run resolves code and executes with consent, never installing or saving); Apply always (UIConfig: installs/applies when missing or newer, re-applies the saved config when current). Circular buttons sit to the right of the pill and hold at most three actions: favorite heart, bookmark, and either a trash/remove button when the item is installed (plugin or UI config) or an info button otherwise (shows details). Installing or updating a plugin still only saves it; press **Load** to apply. Circle sizes step 24/4 when the body inner width is at least 200 px, 22/4 from 180 px, else 20/4, with 14/12/11 px icons. The row fits when `primaryWidth + 4 + count*size + (count-1)*gap <= innerWidth`; otherwise optional circles are dropped in order favorite, bookmark, info, trash until it fits (trash is always kept last when present).
 
 Card buttons — the primary pill and the circular buttons — play hover/press `UIScale` animations (`HoverIn` 1.03, `PressIn` 0.96, `HoverOut` and `PressOut`) alongside their existing color tweens. Shell buttons (search clear, Sort, Refresh, Filters, Clear filters, Load more) are borderless `Modern` buttons: no `UIStroke` and no `UIScale`; hover and press tween fill colour and transparency toward a light tint of the theme text colour, so rendered text never snaps. The search glyph brightens on focus (image transparency 0.25 -> 0.08) alongside the fill/stroke focus recipe. Filter popup controls (header close, segmented controls, quick toggles, facets and footer actions) use colour-only hover so rendered text never snaps.
 
@@ -397,13 +399,13 @@ Search covers IDs, names, descriptions, authors, author subtitles, categories, t
 
 Filters open from the **Filters** button as a centered popup in `Window.PopUpsFolder` in the Novoline glass style: opaque at rest with a 20 px corner, vertical sheen, accent aura, 40 px blur shadow offset (0, 12) resting at 0.28, a circular 30 px accent-tinted header tile with a `list-filter` glyph and circular corner, a 14 px SemiBold title at `(56, 8)`, an 11 px Medium muted subtitle `Narrow down the catalog.` at `(56, 26)`, the divider at y 50 under a 58 px header, and a 30 px circular neutral close button (0.55 rest / 0.4 hover, 14 px `x` glyph 0.3 rest / 0). It keeps the responsive 0.611x0.8 scale with a 320x0..368x480 constraint (the same shell width and height cap as UINotification) and has no backdrop. Opening plays `Sound.Play("Notification")`, runs `PopupSurface.ChromeIn`, tweens the popup and shadow in with `Tween.Play(..., "Fast")` and brings the shadow to 0.28. Closing runs `PopupSurface.ChromeOut`, fades the shadow to 1 and destroys the popup after a 0.35 s delay guarded by a close token so reopening cancels the pending close. The footer is a neutral 0.82 strip with bottom corners and a top accent divider, holding right-aligned 92x30 full-radius pills in a transparent `HubFilterFooterButtons` row frame (`Position` 16 px side inset, 7 px gap, horizontal right-aligned `UIListLayout` ordered by `LayoutOrder`): Reset first (neutral fill 0.25 / hover 0.10, text 0.15..0.4 rest / title hover) and Done second (PrimaryColor fill, contrast text, white-to-grey 90 deg sheen, UIShadow blur 22 offset (0, 3) at 0.84 rest / blur 32 at 0.32 hover). Rail headings are 10 px uppercase muted labels; segmented controls use 11 px labels with a stronger accent tint when active; quick toggles are 26 px high with 9 px corners, an 8 px dot and 11 px labels; facets use 9 px corners, accent tint on active, and colour-only hover; the search bar clears with an undo glyph button.
 
-Outside-click closing uses the same recipe as `UINotification`: a `UserInputService.InputBegan` connection handles `MouseButton1` and `Touch`, ignores `gameProcessed` input, hit-tests the popup rectangle, and falls back to `PlayerGui:GetGuiObjectsAtPosition`. Clicks inside the Filters button rectangle are ignored so the button toggles the popup instead of closing and reopening it. The connection is disconnected when the popup closes, when the page is destroyed and on a theme rebuild, and it is removed entirely with the backdrop. The popup contains Type (`All`, `Plugins`, `Scripts`, `UI Configs`) and Scope segmented controls, quick filters (Saved, Favorites, Recently added, Recently updated), and scrollable Categories and Tags grids with `ScrollBar.Attach` and cleanup through `ScrollBar.Destroy`, with Reset and Done in the footer.
+Outside-click closing uses the same recipe as `UINotification`: a `UserInputService.InputBegan` connection handles `MouseButton1` and `Touch`, ignores `gameProcessed` input, hit-tests the popup rectangle, and falls back to `PlayerGui:GetGuiObjectsAtPosition`. Clicks inside the Filters button rectangle are ignored so the button toggles the popup instead of closing and reopening it. The connection is disconnected when the popup closes, when the page is destroyed and on a theme rebuild, and it is removed entirely with the backdrop. The popup contains Type (`All`, `Plugins`, `Scripts`, `UI Configs`) and Scope segmented controls, quick filters (Bookmarked, Favorites, Installed, Update available, Verified, Recently added, Recently updated), and scrollable Categories and Tags grids with `ScrollBar.Attach` and cleanup through `ScrollBar.Destroy`, with Reset and Done in the footer. The quick filter grid lays out two columns, 26 px rows and 6 px gaps, sizing its frame to seven items (122 px) and growing with more. Active filters appear as removable chips (`Bookmarked`, `Favorites only`, `Installed only`, `Update available`, `Verified only`, etc.) next to `Clear all`. Bookmarked matches `Saved` (also accepted as `state.Bookmarked` in `HubSchema.MatchesState`); Installed matches items with an install record for the current `GameId` (scripts never match); Update available matches installed plugins/UI configs whose catalog version is newer than the installed version.
 
 Scrollbars are guarded against the destroyed/locked-parent crash (`The Parent property of ScrollBar_30 is locked, current parent: NULL, new parent HubFilterPopup`): `ScrollBar.Attach` tracks its connections and the holder's `Destroying` signal, every update checks destroyed/holder-destroyed guards, and parent assignment runs in a `pcall` that tears the scrollbar down safely if the holder is locked or gone. `ScrollBar.Destroy` is idempotent and cancels linger and drag connections. `ScrollBar.DismissAll()` fades every visible scrollbar out (and cancels drag/linger), and `ScrollBar.RestoreAll()` brings them back; `Window:minimizeWindow` calls `DismissAll()` and `Window:restoreWindow` calls `RestoreAll()`, so scrollbars fade out when the UI is minimized while visible.
 
 ## Tests
 
-The pure Hub modules have Lune coverage for schema normalization (including UIConfig kinds/config normalization and game-thumbnail fallback), plugin settings validation, checksums, filtering and sorting, storage recovery, plugin/UIConfig separation, catalog caching/manifests/timeouts, and runner consent and errors:
+The pure Hub modules have Lune coverage for schema normalization (including UIConfig kinds/config normalization, flat and ConfigManager dotted keys, and game-thumbnail fallback), plugin settings validation, checksums, filtering and sorting (including Bookmarked, Installed, Update available and Verified), storage recovery, bookmark/favorite/used semantics, plugin/UIConfig separation, catalog caching/manifests/timeouts, and runner consent and errors:
 
 ```powershell
 .\tools\lune.exe run tests\hub_test.luau

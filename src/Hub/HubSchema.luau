@@ -728,6 +728,13 @@ function HubSchema.NormalizePluginSettings(rawConfig)
 	return out
 end
 
+local function isConfigManagerUIKey(key)
+	if type(key) ~= "string" then
+		return false
+	end
+	return key == "_theme" or string.find(key, ".", 1, true) ~= nil
+end
+
 function HubSchema.NormalizeUIConfigConfig(rawConfig)
 	if type(rawConfig) ~= "table" then
 		return nil, "UIConfig Config must be a JSON object"
@@ -739,14 +746,25 @@ function HubSchema.NormalizeUIConfigConfig(rawConfig)
 	if type(rawUI) ~= "table" then
 		rawUI = rawConfig.Ui
 	end
-	if type(rawUI) ~= "table" then
-		rawUI = rawConfig
+	local ui = normalizePluginUI(if type(rawUI) == "table" then rawUI else rawConfig)
+	local out = {}
+	-- ConfigManager saves carry dotted control keys (e.g. "Interface.UI Scale")
+	-- and "_theme"; keep them valid JSON values so the Hub bridge can apply them.
+	for key, value in pairs(rawConfig) do
+		if isConfigManagerUIKey(key) then
+			local cloned = clonePluginValue(value)
+			if cloned ~= nil then
+				out[key] = cloned
+			end
+		end
 	end
-	local ui = normalizePluginUI(rawUI)
-	if next(ui) == nil then
+	if next(ui) ~= nil then
+		out.UI = ui
+	end
+	if next(out) == nil then
 		return nil, "UIConfig Config has no valid UI settings"
 	end
-	return { UI = ui }
+	return out
 end
 
 function HubSchema.NormalizeDef(raw, defaultKind, opts)
@@ -1344,11 +1362,35 @@ function HubSchema.MatchesState(def, state, ctx, library)
 		end
 	end
 	local item = HubSchema.FindLibraryItem(def, library)
-	if state.Saved and not (item and item.Saved) then
+	if (state.Saved or state.Bookmarked) and not (item and item.Saved) then
 		return false
 	end
 	if state.Favorites and not (item and item.Favorite) then
 		return false
+	end
+	if state.Verified and def.Verified ~= true then
+		return false
+	end
+	if state.Installed or state.UpdateAvailable then
+		if def.Kind == HubSchema.KIND_SCRIPT then
+			return false
+		end
+		local install = nil
+		if item and type(item.Plugins) == "table" and ctx.GameId ~= nil then
+			install = item.Plugins[tostring(ctx.GameId)]
+		end
+		if state.Installed and not install then
+			return false
+		end
+		if state.UpdateAvailable then
+			if not install then
+				return false
+			end
+			local installedVersion = type(install) == "table" and install.Version or "0.0.0"
+			if HubSchema.CompareVersions(def.Version, installedVersion) <= 0 then
+				return false
+			end
+		end
 	end
 	return true
 end

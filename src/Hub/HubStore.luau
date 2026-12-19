@@ -671,10 +671,6 @@ function HubStore:MarkUsed(id, def)
 	return self:_commitLibrary(function(library)
 		local item = ensureItem(library, id, def)
 		item.LastUsed = now
-		if not item.Saved then
-			item.Saved = true
-			item.SavedAt = now
-		end
 		item.UpdatedAt = now
 	end)
 end
@@ -717,12 +713,6 @@ function HubStore:ToggleFavorite(id, def)
 		local item = ensureItem(library, id, def)
 		item.Favorite = not item.Favorite
 		nextState = item.Favorite
-		if item.Favorite then
-			if not item.Saved then
-				item.Saved = true
-				item.SavedAt = now
-			end
-		end
 		item.UpdatedAt = now
 	end)
 	if not ok then
@@ -934,10 +924,6 @@ function HubStore:InstallPlugin(def, gameId, configOverride)
 			SavedAt = savedAt,
 			UpdatedAt = now,
 		}
-		item.Saved = true
-		if item.SavedAt == 0 then
-			item.SavedAt = now
-		end
 		item.UpdatedAt = now
 	end)
 	if not libOk then
@@ -1205,10 +1191,6 @@ function HubStore:RestorePlugin(gameId, fileName)
 			SavedAt = type(data.SavedAt) == "number" and data.SavedAt or now,
 			UpdatedAt = now,
 		}
-		item.Saved = true
-		if item.SavedAt == 0 then
-			item.SavedAt = now
-		end
 		item.UpdatedAt = now
 	end)
 	if not libOk then

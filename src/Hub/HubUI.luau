@@ -12,6 +12,7 @@
 --# selene: allow(undefined_variable)
 
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 local HubSchema = require("./HubSchema")
 local HubStore = require("./HubStore")
 local HubCatalog = require("./HubCatalog")
@@ -428,6 +429,9 @@ function HubUI.new(window, tab, opts)
 		Recent = nil,
 		Saved = false,
 		Favorites = false,
+		Installed = false,
+		UpdateAvailable = false,
+		Verified = false,
 		Sort = "recentAdded",
 	}
 	self._localDefs = {}
@@ -1760,7 +1764,7 @@ function HubUI:_buildFilterPopup()
 	local quickItems = {
 		{
 			key = "Saved",
-			label = "Saved",
+			label = "Bookmarked",
 			toggle = function()
 				self._filters.Saved = not self._filters.Saved
 			end,
@@ -1770,6 +1774,27 @@ function HubUI:_buildFilterPopup()
 			label = "Favorites",
 			toggle = function()
 				self._filters.Favorites = not self._filters.Favorites
+			end,
+		},
+		{
+			key = "Installed",
+			label = "Installed",
+			toggle = function()
+				self._filters.Installed = not self._filters.Installed
+			end,
+		},
+		{
+			key = "UpdateAvailable",
+			label = "Update available",
+			toggle = function()
+				self._filters.UpdateAvailable = not self._filters.UpdateAvailable
+			end,
+		},
+		{
+			key = "Verified",
+			label = "Verified",
+			toggle = function()
+				self._filters.Verified = not self._filters.Verified
 			end,
 		},
 		{
@@ -1787,15 +1812,20 @@ function HubUI:_buildFilterPopup()
 			end,
 		},
 	}
+	local quickColumns = 2
+	local quickCellHeight = 26
+	local quickCellGap = 6
+	local quickRows = math.ceil(#quickItems / quickColumns)
+	local quickHeight = quickRows * quickCellHeight + math.max(0, quickRows - 1) * quickCellGap
 	local quickFrame = create("Frame", inner, {
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 58),
+		Size = UDim2.new(1, 0, 0, quickHeight),
 		ZIndex = 13,
 	})
 	create("UIGridLayout", quickFrame, {
-		CellSize = UDim2.new(0.5, -3, 0, 26),
-		CellPadding = UDim2.fromOffset(6, 6),
+		CellSize = UDim2.new(0.5, -3, 0, quickCellHeight),
+		CellPadding = UDim2.fromOffset(quickCellGap, quickCellGap),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Left,
@@ -2280,6 +2310,12 @@ function HubUI:_syncFilterControls()
 					quickActive = self._filters.Saved == true
 				elseif item.key == "Favorites" then
 					quickActive = self._filters.Favorites == true
+				elseif item.key == "Installed" then
+					quickActive = self._filters.Installed == true
+				elseif item.key == "UpdateAvailable" then
+					quickActive = self._filters.UpdateAvailable == true
+				elseif item.key == "Verified" then
+					quickActive = self._filters.Verified == true
 				elseif item.key == "RecentAdded" then
 					quickActive = self._filters.Recent == "added"
 				elseif item.key == "RecentUpdated" then
@@ -2805,7 +2841,10 @@ function HubUI:_hasActiveFilters()
 	if next(filters.Tags or {}) ~= nil then
 		return true
 	end
-	if filters.Recent ~= nil or filters.Saved or filters.Favorites then
+	if filters.Recent ~= nil or filters.Saved or filters.Bookmarked or filters.Favorites then
+		return true
+	end
+	if filters.Installed or filters.UpdateAvailable or filters.Verified then
 		return true
 	end
 	return (filters.Sort or "recentAdded") ~= "recentAdded"
@@ -2890,15 +2929,34 @@ function HubUI:_renderChips()
 			self:_onFiltersChanged()
 		end)
 	end
-	if filters.Saved then
-		addChip("Saved only", palette.accent, function()
+	if filters.Saved or filters.Bookmarked then
+		addChip("Bookmarked", palette.accent, function()
 			filters.Saved = false
+			filters.Bookmarked = nil
 			self:_onFiltersChanged()
 		end)
 	end
 	if filters.Favorites then
 		addChip("Favorites only", palette.accent, function()
 			filters.Favorites = false
+			self:_onFiltersChanged()
+		end)
+	end
+	if filters.Installed then
+		addChip("Installed only", palette.accent, function()
+			filters.Installed = false
+			self:_onFiltersChanged()
+		end)
+	end
+	if filters.UpdateAvailable then
+		addChip("Update available", palette.accent, function()
+			filters.UpdateAvailable = false
+			self:_onFiltersChanged()
+		end)
+	end
+	if filters.Verified then
+		addChip("Verified only", palette.accent, function()
+			filters.Verified = false
 			self:_onFiltersChanged()
 		end)
 	end
@@ -2931,7 +2989,11 @@ function HubUI:_clearFilters()
 	self._filters.Tags = {}
 	self._filters.Recent = nil
 	self._filters.Saved = false
+	self._filters.Bookmarked = nil
 	self._filters.Favorites = false
+	self._filters.Installed = false
+	self._filters.UpdateAvailable = false
+	self._filters.Verified = false
 	self._filters.Sort = "recentAdded"
 	if self._searchBox then
 		self._building = true
@@ -2996,9 +3058,8 @@ function HubUI:_renderCard(def, order)
 	local ctx = { GameId = self.GameId, AppVersion = self.AppVersion }
 	local library = self.Store:GetLibrary()
 	local pluginRecord = if def.Kind == HubSchema.KIND_PLUGIN then self._pluginById[id] else nil
-	local scriptRecord = if def.Kind == HubSchema.KIND_SCRIPT then self._scriptById[id] else nil
 	local uiconfigRecord = if def.Kind == HubSchema.KIND_UICONFIG then self._uiconfigById[id] else nil
-	local installedRecord = pluginRecord or scriptRecord or uiconfigRecord
+	local installedRecord = pluginRecord or uiconfigRecord
 	local compatible, compatReason = HubSchema.IsCompatible(installedRecord and installedRecord.Def or def, ctx)
 	local defCompatible = HubSchema.IsCompatible(def, ctx)
 	local item = HubSchema.FindLibraryItem(def, library)
@@ -3133,9 +3194,11 @@ function HubUI:_renderCard(def, order)
 	end
 
 	-- Title spans the full card width over the faded image ----------------------
-	create("TextLabel", body, {
+	local titleButton = create("TextButton", body, {
+		Name = UUID.Static("CardTitle"),
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
+		AutoButtonColor = false,
 		Text = def.Name,
 		TextSize = 13,
 		TextColor3 = palette.text,
@@ -3147,6 +3210,12 @@ function HubUI:_renderCard(def, order)
 		Size = UDim2.new(1, 0, 0, 24),
 		ZIndex = 2,
 	})
+	titleButton.MouseButton1Click:Connect(function()
+		if self._destroyed then
+			return
+		end
+		self:_showItemDetails(def)
+	end)
 
 	-- Author -------------------------------------------------------------------
 	local authorRow = create("Frame", body, {
@@ -3399,51 +3468,32 @@ function HubUI:_renderCard(def, order)
 					self:_installPlugin(def)
 				end)
 			else
-				makePrimary("Save", Icons.save, false, function()
-					self:_savePluginConfig(def)
-				end)
-			end
-		end
-	elseif def.Kind == HubSchema.KIND_UICONFIG then
-		if uiconfigRecord == nil then
-			makePrimary("Apply", applyIcon, not defCompatible, function()
-				self:_installPlugin(def)
-			end)
-		else
-			local newer = HubSchema.CompareVersions(def.Version, uiconfigRecord.Version or "0.0.0") > 0
-			if newer then
-				makePrimary("Update", Icons["refresh-cw"] or Icons.download, not defCompatible, function()
-					self:_installPlugin(def)
-				end)
-			else
-				makePrimary("Apply", applyIcon, false, function()
+				makePrimary("Load", Icons["cloud-upload"] or Icons["folder-open"] or Icons.play, false, function()
 					self:_applySavedPluginConfig(def)
 				end)
 			end
 		end
-	else
-		if scriptRecord == nil then
-			makePrimary("Run", Icons.play, not defCompatible, function()
-				local record = self:_installScript(def)
-				if record then
-					self:_requestRunScript(def)
-				end
+	elseif def.Kind == HubSchema.KIND_UICONFIG then
+		local newer = uiconfigRecord ~= nil
+			and HubSchema.CompareVersions(def.Version, uiconfigRecord.Version or "0.0.0") > 0
+		if uiconfigRecord == nil or newer then
+			makePrimary("Apply", applyIcon, not defCompatible, function()
+				self:_installPlugin(def)
 			end)
-		elseif running then
+		else
+			makePrimary("Apply", applyIcon, false, function()
+				self:_applySavedPluginConfig(def)
+			end)
+		end
+	else
+		if running then
 			makePrimary("Stop", Icons["circle-stop"] or Icons.square, false, function()
 				self:_stopScript(def)
 			end)
 		else
-			local newer = HubSchema.CompareVersions(def.Version, scriptRecord.Version or "0.0.0") > 0
-			if newer then
-				makePrimary("Update", Icons["refresh-cw"] or Icons.download, not defCompatible, function()
-					self:_installScript(def)
-				end)
-			else
-				makePrimary("Run", Icons.play, not compatible, function()
-					self:_requestRunScript(def)
-				end)
-			end
+			makePrimary("Run", Icons.play, not defCompatible, function()
+				self:_requestRunScript(def)
+			end)
 		end
 	end
 
@@ -3464,28 +3514,6 @@ function HubUI:_renderCard(def, order)
 		end,
 	})
 
-	local showSettings = (def.Kind == HubSchema.KIND_PLUGIN and pluginRecord ~= nil)
-		or (def.Kind == HubSchema.KIND_UICONFIG and uiconfigRecord ~= nil)
-	if showSettings then
-		addCircle("middle", {
-			Icon = Icons.settings or Icons["settings-2"] or Icons["sliders-horizontal"] or Icons.info,
-			Tint = palette.text,
-			IconTransparency = 0.1,
-			OnClick = function()
-				self:_applySavedPluginConfig(def)
-			end,
-		})
-	else
-		addCircle("middle", {
-			Icon = Icons.info or Icons["badge-info"] or Icons.search,
-			Tint = palette.muted,
-			IconTransparency = 0.15,
-			OnClick = function()
-				self:_showItemDetails(def)
-			end,
-		})
-	end
-
 	addCircle("bookmark", {
 		Icon = saved and (Icons["bookmark-check"] or Icons.bookmark) or Icons.bookmark,
 		Tint = saved and accent or palette.muted,
@@ -3502,11 +3530,16 @@ function HubUI:_renderCard(def, order)
 			IconTransparency = 0.05,
 			HoverBackground = palette.card:Lerp(palette.error, palette.dark and 0.3 or 0.2),
 			OnClick = function()
-				if def.Kind == HubSchema.KIND_SCRIPT then
-					self:_removeScript(def)
-				else
-					self:_removePlugin(def)
-				end
+				self:_removePlugin(def)
+			end,
+		})
+	else
+		addCircle("info", {
+			Icon = Icons.info or Icons["badge-info"] or Icons.search,
+			Tint = palette.muted,
+			IconTransparency = 0.15,
+			OnClick = function()
+				self:_showItemDetails(def)
 			end,
 		})
 	end
@@ -3522,7 +3555,7 @@ function HubUI:_renderCard(def, order)
 		local needed = primaryWidth + 4 + count * circleSize + (count - 1) * circleGap
 		return needed <= innerWidth
 	end
-	for _, dropName in ipairs({ "favorite", "bookmark", "middle", "trash" }) do
+	for _, dropName in ipairs({ "favorite", "bookmark", "info", "trash" }) do
 		if fitsCircles() then
 			break
 		end
@@ -3713,7 +3746,7 @@ function HubUI:_toggleSaved(def)
 		return
 	end
 	self:_renderAll()
-	self:_setStatus((target and "Saved " or "Removed bookmark for ") .. def.Name, "success")
+	self:_setStatus((target and "Bookmarked " or "Removed bookmark for ") .. def.Name, "success")
 	self:_notifyChange()
 end
 
@@ -4020,6 +4053,71 @@ function HubUI:_applyPluginUISettings(ui)
 	return applied, skipped
 end
 
+local function isConfigManagerSettingKey(key)
+	if type(key) ~= "string" then
+		return false
+	end
+	if key == "UI" or key == "UISettings" or key == "Ui" or key == "Spots" then
+		return false
+	end
+	return key == "_theme" or string.find(key, ".", 1, true) ~= nil
+end
+
+-- Applies ConfigManager-shaped keys (dotted control names and _theme) carried
+-- by a plugin or UIConfig through the window's ConfigManager, so registered
+-- settings controls update and run their callbacks.
+function HubUI:_applyConfigManagerSettings(settings)
+	if type(settings) ~= "table" then
+		return 0, 0
+	end
+	local payload = {}
+	local total = 0
+	for key, value in pairs(settings) do
+		if isConfigManagerSettingKey(key) then
+			payload[key] = value
+			total += 1
+		end
+	end
+	if total == 0 then
+		return 0, 0
+	end
+	local window = self.Window
+	local manager = type(window) == "table" and window.ConfigManager or nil
+	if not manager or type(manager.Apply) ~= "function" then
+		return 0, total
+	end
+	local encodedOk, encoded = pcall(function()
+		return HttpService:JSONEncode(payload)
+	end)
+	if not encodedOk then
+		warn("[HubUI] Could not encode ConfigManager settings: " .. tostring(encoded))
+		return 0, total
+	end
+	local recognized = 0
+	if payload._theme ~= nil then
+		recognized += 1
+	end
+	if type(manager._entries) == "table" then
+		for _, entry in ipairs(manager._entries) do
+			if type(entry) == "table" then
+				local matched = entry.key ~= nil and payload[entry.key] ~= nil
+				if not matched and entry.legacyKey ~= nil then
+					matched = payload[entry.legacyKey] ~= nil
+				end
+				if matched then
+					recognized += 1
+				end
+			end
+		end
+	end
+	local ok, applied = pcall(manager.Apply, manager, encoded)
+	if not ok or applied ~= true then
+		warn("[HubUI] ConfigManager apply failed: " .. tostring(applied))
+		return 0, total
+	end
+	return recognized, total - recognized
+end
+
 function HubUI:_applyPluginWithFeedback(def, config, prefix)
 	local ok, settingsOrErr, info = self:ApplyPlugin(def, config)
 	local name = tostring(type(def) == "table" and (def.Name or def.Id) or "plugin")
@@ -4034,9 +4132,13 @@ function HubUI:_applyPluginWithFeedback(def, config, prefix)
 	end
 	local settings = settingsOrErr
 	local appliedUI = type(info) == "table" and tonumber(info.UISettingsApplied) or 0
+	local appliedConfig = type(info) == "table" and tonumber(info.ConfigManagerApplied) or 0
 	local details = {}
 	if appliedUI and appliedUI > 0 then
 		details[#details + 1] = string.format("%d UI setting%s", appliedUI, appliedUI == 1 and "" or "s")
+	end
+	if appliedConfig and appliedConfig > 0 then
+		details[#details + 1] = string.format("%d config setting%s", appliedConfig, appliedConfig == 1 and "" or "s")
 	end
 	if type(settings) == "table" and settings.Spots ~= nil then
 		details[#details + 1] = "game spots"
@@ -4139,54 +4241,6 @@ function HubUI:_installPlugin(def)
 	return record, codeOrPath
 end
 
-function HubUI:_savePluginConfig(def)
-	if self._destroyed then
-		return nil
-	end
-	local existing, loadCode, loadReason = self.Store:LoadPlugin(self.GameId, def.Id)
-	if not existing then
-		self:_notifyError(
-			def.Id,
-			string.format(
-				"Could not load %s config (%s): %s",
-				kindWordLower(def),
-				tostring(loadCode),
-				tostring(loadReason or "not-found")
-			)
-		)
-		self:_notifyChange()
-		return nil
-	end
-	local config = existing.Config
-	if type(config) ~= "table" then
-		config = type(def.Config) == "table" and def.Config or {}
-	end
-	local record, code, reason = self.Store:SavePluginConfig(self.GameId, def.Id, config)
-	if not record then
-		self:_notifyError(
-			def.Id,
-			string.format(
-				"Saving %s config failed (%s): %s",
-				kindWordLower(def),
-				tostring(code),
-				tostring(reason or "unknown")
-			)
-		)
-		self:_notifyChange()
-		return nil
-	end
-	self._errors[string.lower(def.Id)] = nil
-	local markOk, markErr = self.Store:MarkUsed(def.Id, def)
-	if not markOk then
-		warn("[HubUI] Could not record recent " .. kindWordLower(def) .. " use: " .. tostring(markErr))
-	end
-	self:_loadData()
-	self:_renderAll()
-	self:_applyPluginWithFeedback(record.Def or def, record.Config or config, "Saved config for")
-	self:_notifyChange()
-	return record
-end
-
 function HubUI:_removePlugin(def)
 	if self._destroyed then
 		return false
@@ -4227,98 +4281,41 @@ function HubUI:_resolveScriptCode(def)
 	return body
 end
 
-function HubUI:_installScript(def)
+function HubUI:_startScript(scriptDef, code)
 	if self._destroyed then
-		return nil
+		return false
 	end
-	local id = string.lower(def.Id)
-	local wasInstalled = self._scriptById[id] ~= nil
-	local code, fetchErr = self:_resolveScriptCode(def)
-	if not code then
-		self:_notifyError(def.Id, "Script install failed: " .. tostring(fetchErr or "Download failed"))
+	if type(code) ~= "string" or code == "" then
+		self:_notifyError(scriptDef.Id, "Script code is missing; script was not run")
 		self:_notifyChange()
-		return nil
+		return false
 	end
-	local record, errCode, reason = self.Store:InstallScript(def, {
+	local id = string.lower(scriptDef.Id)
+	self._errors[id] = nil
+	local markOk, markErr = self.Store:MarkUsed(scriptDef.Id, scriptDef)
+	if not markOk then
+		warn("[HubUI] Could not record recent script use: " .. tostring(markErr))
+	end
+	local ok, stateOrCode, reason = self.Runner:Run(scriptDef, {
 		Code = code,
 		GameId = self.GameId,
 		AppVersion = self.AppVersion,
 	})
-	if not record then
-		self:_notifyError(
-			def.Id,
-			string.format("Script install failed (%s): %s", tostring(errCode), tostring(reason or "unknown"))
-		)
-		self:_notifyChange()
-		return nil
-	end
-	self._errors[id] = nil
-	local markOk, markErr = self.Store:MarkUsed(def.Id, def)
-	if not markOk then
-		warn("[HubUI] Could not record recent script use: " .. tostring(markErr))
-	end
-	self:_loadData()
-	self:_renderAll()
-	self:_setStatus((wasInstalled and "Updated script " or "Installed script ") .. def.Name, "success")
-	self:_notifyChange()
-	return record
-end
-
-function HubUI:_removeScript(def)
-	if self._destroyed then
-		return false
-	end
-	local id = string.lower(def.Id)
-	if self.Runner:IsRunning(def.Id) then
-		self.Runner:Stop(def.Id)
-	end
-	local ok, code, reason = self.Store:RemoveScript(def.Id)
 	if not ok then
-		self:_notifyError(
-			def.Id,
-			string.format("Removing script failed (%s): %s", tostring(code), tostring(reason or "unknown"))
-		)
-		self:_notifyChange()
-		return false
-	end
-	self._errors[id] = nil
-	self._runnerStates[id] = nil
-	self:_loadData()
-	self:_renderAll()
-	self:_setStatus("Removed script " .. def.Name, "success")
-	self:_notifyChange()
-	return true
-end
-
-function HubUI:_startScript(installedDef)
-	if self._destroyed then
-		return false
-	end
-	local id = string.lower(installedDef.Id)
-	self._errors[id] = nil
-	local markOk, markErr = self.Store:MarkUsed(installedDef.Id, installedDef)
-	if not markOk then
-		warn("[HubUI] Could not record recent script use: " .. tostring(markErr))
-	end
-	local ok, stateOrCode, reason = self.Runner:Run(installedDef, {
-		GameId = self.GameId,
-		AppVersion = self.AppVersion,
-	})
-	if not ok then
-		local runState = self.Runner:GetState(installedDef.Id)
+		local runState = self.Runner:GetState(scriptDef.Id)
 		local message
 		if type(runState) == "table" and runState.Status == "error" and runState.Message then
 			self._runnerStates[id] = runState
 			message = string.format(
 				"%s failed during %s: %s",
-				tostring(installedDef.Name or installedDef.Id),
+				tostring(scriptDef.Name or scriptDef.Id),
 				tostring(runState.Phase or "run"),
 				tostring(runState.Message)
 			)
 		else
 			message = string.format("Run failed (%s): %s", tostring(stateOrCode), tostring(reason or "unknown"))
 		end
-		self:_notifyError(installedDef.Id, message)
+		self:_notifyError(scriptDef.Id, message)
 		if self._grid then
 			self:_renderGrid()
 		end
@@ -4331,38 +4328,24 @@ function HubUI:_startScript(installedDef)
 	return true
 end
 
-function HubUI:_grantAndRun(installedDef)
+function HubUI:_grantAndRun(scriptDef, code)
 	if self._destroyed then
 		return
 	end
-	local granted, keyOrErr = self.Runner:GrantConsent(installedDef)
+	local granted, keyOrErr = self.Runner:GrantConsent(scriptDef, { Code = code })
 	if not granted then
-		self:_notifyError(installedDef.Id, "Could not record consent: " .. tostring(keyOrErr or "unknown"))
+		self:_notifyError(scriptDef.Id, "Could not record consent: " .. tostring(keyOrErr or "unknown"))
 		self:_notifyChange()
 		return
 	end
-	self:_startScript(installedDef)
+	self:_startScript(scriptDef, code)
 end
 
 function HubUI:_requestRunScript(def)
 	if self._destroyed then
 		return
 	end
-	local record, loadCode, loadReason = self.Store:LoadScript(def.Id)
-	if not record or not record.Def then
-		self:_notifyError(
-			def.Id,
-			string.format(
-				"Could not load installed script (%s): %s",
-				tostring(loadCode),
-				tostring(loadReason or "unknown")
-			)
-		)
-		self:_notifyChange()
-		return
-	end
-	local installedDef = record.Def
-	local compatible, reason = HubSchema.IsCompatible(installedDef, {
+	local compatible, reason = HubSchema.IsCompatible(def, {
 		GameId = self.GameId,
 		AppVersion = self.AppVersion,
 	})
@@ -4371,18 +4354,25 @@ function HubUI:_requestRunScript(def)
 		self:_notifyChange()
 		return
 	end
-	if self.Runner:HasConsent(installedDef) then
-		self:_startScript(installedDef)
+	local code, fetchErr = self:_resolveScriptCode(def)
+	if not code then
+		self:_notifyError(def.Id, "Script could not be loaded: " .. tostring(fetchErr or "Download failed"))
+		self:_notifyChange()
+		return
+	end
+	self._errors[string.lower(def.Id)] = nil
+	if self.Runner:HasConsent(def, { Code = code }) then
+		self:_startScript(def, code)
 		return
 	end
 	local authorPart = ""
-	if installedDef.Author and installedDef.Author ~= "" then
-		authorPart = " by " .. installedDef.Author
+	if def.Author and def.Author ~= "" then
+		authorPart = " by " .. def.Author
 	end
 	local description = string.format(
 		'Run "%s" v%s%s? Scripts execute with the same permissions as this UI. Only run code you trust.',
-		tostring(installedDef.Name),
-		tostring(installedDef.Version),
+		tostring(def.Name),
+		tostring(def.Version),
 		authorPart
 	)
 	local window = self.Window
@@ -4396,7 +4386,7 @@ function HubUI:_requestRunScript(def)
 				if self._destroyed then
 					return
 				end
-				self:_grantAndRun(installedDef)
+				self:_grantAndRun(def, code)
 			end,
 			OnCancel = function()
 				if self._destroyed then
@@ -4406,7 +4396,7 @@ function HubUI:_requestRunScript(def)
 			end,
 		})
 	else
-		self:_notifyError(installedDef.Id, "Consent dialog unavailable; script was not run")
+		self:_notifyError(def.Id, "Consent dialog unavailable; script was not run")
 		self:_notifyChange()
 	end
 end
@@ -4700,9 +4690,22 @@ function HubUI:ApplyPlugin(def, config)
 			end
 		end
 	end
+	local bridgeApplied, bridgeSkipped = 0, 0
+	if isUIConfig or subscriberCount == 0 then
+		local ok, appliedOrErr, skipped = pcall(self._applyConfigManagerSettings, self, settings)
+		if ok then
+			bridgeApplied = tonumber(appliedOrErr) or 0
+			bridgeSkipped = tonumber(skipped) or 0
+		else
+			errors[#errors + 1] = "ConfigManager settings: " .. tostring(appliedOrErr)
+			warn("[HubUI] ConfigManager settings apply errored: " .. tostring(appliedOrErr))
+		end
+	end
 	local info = {
 		UISettingsApplied = appliedUI,
 		UISettingsSkipped = skippedUI,
+		ConfigManagerApplied = bridgeApplied,
+		ConfigManagerSkipped = bridgeSkipped,
 		Subscribers = subscriberCount,
 	}
 	if #errors > 0 then

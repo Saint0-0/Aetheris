@@ -189,7 +189,7 @@ local extraTab = window:Tab("Extra", ico("box"))
 -- GameIds or set Universal = true to show an item in every game.
 local pluginsPage = window:Plugins("Plugins", ico("plug"), {
 	Title = "Plugins & Scripts",
-	Description = "Install a demo plugin, save its config, browse the inline source, apply a JSON UI config and run a sample script only after you confirm the consent prompt.",
+	Description = "Install a demo plugin, load its config, browse the inline source, apply a JSON UI config and run a sample script only after you confirm the consent prompt.",
 	Sources = {
 		{
 			Id = "demo-inline",
@@ -206,7 +206,7 @@ local pluginsPage = window:Plugins("Plugins", ico("plug"), {
 					AuthorSubtitle = "Aetheris Team",
 					Verified = true,
 					Category = "Utility",
-					Description = "Sample plugin offered by the inline source. Install it to save its UI settings and demo spots in this game's plugin folder, then press its gear button to apply them.",
+					Description = "Sample plugin offered by the inline source. Install or update it to save its UI settings and demo spots in this game's plugin folder, then press Load to apply them.",
 					Icon = "gauge",
 					Tags = { "demo", "speed" },
 					UpdatedAt = os.time() - 3 * 3600,
@@ -231,7 +231,7 @@ local pluginsPage = window:Plugins("Plugins", ico("plug"), {
 					Author = "Aetheris Demo",
 					AuthorSubtitle = "Sample scripts",
 					Category = "Examples",
-					Description = "Harmless sample script from the inline source. It only prints after you install it and confirm the Run prompt.",
+					Description = "Harmless sample script from the inline source. It runs in memory only and prints after you confirm the Run prompt.",
 					Icon = "file-code",
 					Tags = { "demo", "script" },
 					UpdatedAt = os.time() - 5 * 86400,
@@ -286,7 +286,7 @@ if pluginsPage then
 		Author = "Aetheris Demo",
 		AuthorSubtitle = "Automation",
 		Category = "Examples",
-		Description = "Registered directly with page:Script(); runs only after install and the explicit consent dialog.",
+		Description = "Registered directly with page:Script(); Run resolves the code in memory and executes it only after the explicit consent dialog.",
 		Icon = "terminal",
 		Tags = { "demo", "script" },
 		UpdatedAt = os.time() - 12 * 86400,
@@ -302,6 +302,8 @@ end
 	})
 	-- Game-specific UI config: imports JSON UI settings and applies them to the
 	-- Aetheris window. It is a UI config item, not a regular Aetheris component.
+	-- Config accepts a flat UI block, ConfigManager keys (_theme and dotted
+	-- control names such as "Interface.UI Scale"), or both.
 	pluginsPage:UIConfig({
 		Id = "uiconfig:demo-compact",
 		Name = "Compact UI Preset",
@@ -311,7 +313,7 @@ end
 		Author = "Aetheris Demo",
 		AuthorSubtitle = "UI presets",
 		Category = "Interface",
-		Description = "Registered directly with page:UIConfig(). Applies its saved JSON UI settings when installed, updated or applied.",
+		Description = "Registered directly with page:UIConfig(). Press Apply to save its JSON UI settings and apply them to the window.",
 		Icon = "sliders-horizontal",
 		Tags = { "demo", "ui" },
 		UpdatedAt = os.time() - 6 * 86400,

@@ -74,6 +74,9 @@ local Parsers = {
 		Load = function(comp, value)
 			if type(value) == "table" then
 				comp:SetValue(value)
+			elseif type(value) == "string" or type(value) == "number" or type(value) == "boolean" then
+				-- Hand-edited configs may store a single selected value bare.
+				comp:SetValue({ value })
 			end
 		end,
 	},
@@ -119,11 +122,19 @@ local Parsers = {
 			if type(value) ~= "string" then
 				return
 			end
+			local wanted = string.lower(value)
+			local fallback = nil
 			for _, button in ipairs(comp.Buttons) do
 				if button._name == value then
 					comp:Select(button)
-					break
+					return
 				end
+				if fallback == nil and type(button._name) == "string" and string.lower(button._name) == wanted then
+					fallback = button
+				end
+			end
+			if fallback then
+				comp:Select(fallback)
 			end
 		end,
 	},
