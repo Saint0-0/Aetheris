@@ -29,9 +29,10 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | Key | Type | Description |
 | --- | --- | --- |
 | `Title` | string | Window title, also used to name the close prompt. |
+| `BrandImage` | string or number | Artwork used wherever the Aetheris brand mark appears (sidebar tile, loading/key card marks, theme preview). Must be an Image asset id (not a Decal id). The loading/key card draws it untinted (white). Defaults to the Aetheris logo. |
 | `Theme` | string | Theme name, defaults to `Basalt`. A theme saved by the user wins over this. |
-| `AnimationStyle` | string | `"Smooth"` (default) or `"Snappy"`, chooses the minimize preset and the close fade. |
-| `DragStyle` | string | `"Smooth"` or `"Instant"` (default), how the window follows the mouse. |
+| `AnimationStyle` | string | `"Smooth"` (default) or `"Snappy"`, chooses the minimize/restore, layout reset and close fade timing. |
+| `DragStyle` | string | `"Smooth"` or `"Instant"` (default). Smooth eases the window and the loading/key card behind the pointer instead of snapping. |
 | `MinimizeKey` | string | Key that minimizes the window. A single letter is uppercased, anything else must match `Enum.KeyCode.Name`. Defaults to `"M"`. |
 | `Tags` | array | Up to 3 pills under the title, as plain strings or `{ Name, BackgroundColor, TextColor, AccentColor }`. |
 | `SettingsPages` | array | Extra settings pages, each `{ Name, Icon, Active, Build }`. `Build(window, tab)` fills the page. |

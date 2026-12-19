@@ -76,7 +76,7 @@ KeySystem = {
 }
 ```
 
-**Theming** - 39 built-in themes, all repainted on switch. Custom themes merge over `Base`, so one key is enough to restyle everything. `Aetheris.SetAuroraTexture(id)` replaces the window glow.
+**Theming** - 50 built-in themes, all repainted on switch. Custom themes merge over `Base`, so one key is enough to restyle everything. `Aetheris.SetAuroraTexture(id)` replaces the window glow.
 
 **Plugins & Scripts Hub** - a native `window:Plugins` catalog with inline, JSON and GitHub sources, installable plugin configs, a saved/favorite library and consent-gated scripts. See [docs/hub.md](docs/hub.md).
 

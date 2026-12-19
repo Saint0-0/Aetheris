@@ -35,6 +35,7 @@ local localPlayer = Players.LocalPlayer
 
 local window, windowError = Aetheris:CreateWindow({
 	Title = "Aetheris",
+	BrandImage = 87662746261506,
 	Tags = {
 		{
 			Name = "v0.2.0",
@@ -80,7 +81,7 @@ local window, windowError = Aetheris:CreateWindow({
 			{ Type = "stub", Keys = { "TEST" }, Link = "https://example.com/getkey" },
 		},
 		SaveKey = true,
-		Background = 116304455553742,
+		Background = 87662746261506,
 		Discord = {
 			Link = "https://discord.gg/yfvrXXaMSk",
 			Id = "1183125389338476564",
@@ -1064,7 +1065,7 @@ mediaSection:Paragraph({
 })
 
 mediaSection:Carousel({
-	{ "rbxassetid://92458734285074", "image" },
+	{ "rbxassetid://87662746261506", "image" },
 	{ "rbxassetid://5670794788", "video" },
 	{ "rbxassetid://11094025229", "image" },
 })
@@ -1323,27 +1324,6 @@ local function benchReport(line)
 	benchConsole:Append(line)
 	print("[Benchmark] " .. line)
 end
-
--- Shapes that used to snap instead of fading: slider fill, radio tile, icon and chevron.
-local fadeProbe = benchTab:Section({ Name = "Fade probe", Side = "Right" })
-fadeProbe:Slider({
-	Name = "Opacity probe",
-	Min = 0,
-	Max = 100,
-	Default = 65,
-	Precision = 0,
-	Callback = function() end,
-})
-local fadeRadio = fadeProbe:RadioButtonGroup()
-fadeRadio:RadioButton({ Name = "Selected probe", Default = true, Callback = function() end })
-fadeRadio:RadioButton({ Name = "Idle probe", Callback = function() end })
-fadeProbe:Dropdown({
-	Name = "Chevron probe",
-	Items = { { name = "One" }, { name = "Two" } },
-	Default = { "One" },
-	MaxItemsChoosable = 1,
-	Callback = function() end,
-})
 
 local BENCH_ROW_COUNT = 200
 local benchStatusNames = { "Farming", "Idle", "Trade", "Questing" }
@@ -2547,16 +2527,7 @@ print(
 	"[Aetheris Demo] Plugins tab uses window:Plugins(); demo plugins and scripts are registered but scripts never auto-run."
 )
 
-local demoLoopStart = os.clock()
-local demoLoopThread = task.spawn(function()
-	while true do
-		task.wait(1)
-		print(string.format("[Aetheris Demo] demo loop alive (%.0fs)", os.clock() - demoLoopStart))
-	end
-end)
-
 window:OnDestroy(function()
-	task.cancel(demoLoopThread)
 	task.cancel(graphThread)
-	print(string.format("[Aetheris Demo] OnDestroy: demo loop cancelled after %.1fs", os.clock() - demoLoopStart))
+	print("[Aetheris Demo] OnDestroy: graph feed stopped")
 end)

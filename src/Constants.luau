@@ -11,6 +11,24 @@ local Constants = {}
 -- Optional aurora glow texture; nil falls back to the procedural bloom.
 Constants.AuroraGlow = "rbxassetid://8992230677"
 
+-- Default artwork painted wherever the Aetheris brand mark is used.
+Constants.BrandImage = "rbxassetid://92458734285074"
+
+-- Resolve a numeric asset id, a digit string or a full rbxassetid URL.
+function Constants.AssetUrl(value)
+	local kind = type(value)
+	if kind == "number" then
+		return "rbxassetid://" .. tostring(math.floor(value))
+	end
+	if kind ~= "string" or value == "" then
+		return nil
+	end
+	if value:match("^%d+$") then
+		return "rbxassetid://" .. value
+	end
+	return value
+end
+
 Constants.SettingsBottomReserve = 60
 
 Constants.FontAsset = "rbxassetid://12187365364"

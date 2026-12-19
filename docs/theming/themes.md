@@ -1,14 +1,18 @@
 # Themes
 
-Aetheris ships with 40 hand-tuned themes. Every component follows the active one automatically — you never theme a component by hand.
+Aetheris ships with 50 hand-tuned themes. Every component follows the active one automatically - you never theme a component by hand.
 
 ## The roster
 
 **Neutrals:** Basalt, Pewter, Tungsten, Flint, Obsidian, Marl, Onyx, Graphite, Sable, Verdant.
 
-**Vibrant darks:** Abyss, Riptide, Lazuli, Murex, Dahlia, Carmine, Kiln, Saffron, Malachite, Lagoon, Chartreuse, Umbra, Solstice, Belladonna, Vapor.
+**Vibrant darks:** Abyss, Riptide, Lazuli, Murex, Dahlia, Carmine, Kiln, Saffron, Malachite, Lagoon, Chartreuse, Umbra, Solstice, Belladonna, Vapor, Loden, Lichen.
 
 **Warm darks:** Bordeaux, Cognac, Sienna, Rosewood, Cinder.
+
+**Muted darks:** Cobalt, Mirage, Juniper, Harbor.
+
+**Greys:** Zinc, Iron, Nickel, Ink.
 
 **Transparency studies:** Mist (clear content), Haze (clear sidebar), Lucent (both clear), Plinth (solid surfaces).
 
@@ -16,7 +20,7 @@ Aetheris ships with 40 hand-tuned themes. Every component follows the active one
 
 `Basalt` is the default. `"Default"` in code always means the launch theme, whatever that ends up being.
 
-`Vapor` is the neon outlier: near-neutral black surfaces under electric azure and ice-cyan highlights.
+`Vapor` is the neon outlier: near-neutral black surfaces under electric azure and ice-cyan highlights. `Loden` and `Lichen` pair midnight navy windows with ember-orange and honey-amber component cards.
 
 ## Setting a theme
 
@@ -43,10 +47,12 @@ Colours for every surface (window, sidebar, inputs, sections, popups, notificati
 * A small saturation lift on primary, secondary, accent and contrast colours, so muted palettes read richer without changing their hue or value. Pewter uses a gentler lift to stay neutral.
 * Notification accents — alert and error toasts keep their warning and danger read but shift toward the theme's accent.
 
-Transparency varies per theme too: some ship a see-through sidebar over an opaque content area, some the other way round, and a few are fully opaque. The same code can look like a solid app or a frosted overlay depending on the theme.
+Transparency varies per theme too: roughly a third ship an opaque-leaning sidebar over a translucent content area, most of the rest flip that (translucent sidebar over opaque content), the opacity studies take it further, and a few are fully opaque. Active tab text and icons stay nearly opaque (`0.06` and `0.08`) while inactive ones sit at `0.5`. Each new theme is described under `THEME_DESCRIPTIONS` in `src/Core/Settings/Themes.luau`.
 
 ## Wallpapers
 
-Every native theme carries its own Roblox wallpaper asset id, named for that theme. Nothing is downloaded at runtime. The gallery loads small `rbxthumb://` crops near the viewport, while the live shell and preview popup use the full asset; leaving the Themes page releases the card art. Base keeps the neutral slate fallback because it has no dedicated art.
+Every native theme in the original 40 carries its own Roblox wallpaper asset id, named for that theme. Nothing is downloaded at runtime. The gallery loads small `rbxthumb://` crops near the viewport, while the live shell and preview popup use the full asset; leaving the Themes page releases the card art. Base keeps the neutral slate fallback because it has no dedicated art.
+
+The ten newer themes have dedicated 3840x2160 layered-wave JPGs under `assets/wallpapers/`, generated in the style of `Obsidian.jpg` by `assets/wallpapers/generate_wallpapers.ps1`. Cobalt, Mirage, Juniper, Harbor, Zinc, Iron, Nickel and Ink use their own uploaded asset ids; Loden and Lichen reuse the existing Cinder and Saffron wallpaper assets in `THEME_WALLPAPERS` to match their navy-and-ember palettes. That script is a PowerShell 5.1 + inline C# `System.Drawing` renderer; running it without arguments rewrites the ten files, and `-Themes` / `-OutDir` target a subset or a test folder. The uploaded Roblox asset ids are wired into the same `THEME_WALLPAPERS` table as the original forty, and local `Aetheris/Wallpapers/<Name>.jpg` copies still override them when present.
 
 Set `Wallpaper` to a local file in `Aetheris/Wallpapers/`, an asset id, or another theme name to override the art. `WallpaperEnabled = false` hides the wallpaper without changing the palette. The JPGs under `assets/wallpapers/` are kept as source art only — builds no longer read them.

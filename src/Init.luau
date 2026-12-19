@@ -10,6 +10,7 @@
 local Window = require("./Core/Window")
 local KeyScreen = require("./Popups/KeyScreen")
 local SettingsStore = require("./Core/Settings/SettingsStore")
+local CustomThemeManager = require("./Themes/CustomThemeManager")
 local Locale = require("./Utils/Locale")
 local Icons = require("./Assets/Icons")
 local Aurora = require("./Utils/Aurora")
@@ -52,6 +53,8 @@ function Aetheris:CreateWindow(Settings)
 
 	-- The key screen and the loader read the saved theme before the window exists.
 	SettingsStore.Load()
+	-- Register saved custom themes before anything resolves the saved theme name.
+	CustomThemeManager.LoadAll()
 	Locale.setActive(SettingsStore.Get("Locale"))
 
 	if type(keyConfig) == "table" then
@@ -59,8 +62,9 @@ function Aetheris:CreateWindow(Settings)
 			Theme = options.Theme,
 			Title = options.Title,
 			Version = options.Version,
+			BrandImage = options.BrandImage,
 			SecureMode = options.AETHERIS_SECUREMODE,
-			DragStyle = Window.DragStyle,
+			DragStyle = options.DragStyle,
 		})
 		if not passed then
 			return nil, "key system closed before a key was accepted."
@@ -71,8 +75,9 @@ function Aetheris:CreateWindow(Settings)
 			Theme = options.Theme,
 			Title = options.Title,
 			Version = options.Version,
+			BrandImage = options.BrandImage,
 			SecureMode = options.AETHERIS_SECUREMODE,
-			DragStyle = Window.DragStyle,
+			DragStyle = options.DragStyle,
 			LoadingOnly = true,
 		})
 	end

@@ -15,13 +15,14 @@ local window = Aetheris:CreateWindow({
 | Key | Type | Description |
 | --- | --- | --- |
 | `Title` | string | Shown in the title bar. |
+| `BrandImage` | string or number | Artwork used for the sidebar tile, key card marks and theme preview logo. Must be an Image asset id (not a Decal id). The loading/key card draws it untinted (white). Defaults to the Aetheris logo. |
 | `Theme` | string | Starting theme name. `"Default"` uses the launch theme. |
 | `MinimizeKey` | string | Key that hides and restores the window. Defaults to `M`. |
 | `Tags` | table | Up to three pills under the title. See [Tags](window/tags.md). |
 | `SettingsPages` | table | Custom pages for the settings window. See [Settings Pages](window/settings-pages.md). |
 | `DefaultSettingsPage` | string | Page the settings window opens on. |
-| `AnimationStyle` | string | `"Smooth"` (default) or `"Snappy"`. |
-| `DragStyle` | string | `"Smooth"` glides after the cursor, `"Instant"` snaps. |
+| `AnimationStyle` | string | `"Smooth"` (default) or `"Snappy"`. Picks the minimize/restore, layout reset and close fade timing. |
+| `DragStyle` | string | `"Smooth"` eases the window and the loading/key card behind the pointer; `"Instant"` (default) snaps to it. |
 | `DisplayOrder` | number | Z-order of the gui. |
 | `Parent` | Instance | Put the gui somewhere specific instead of the default. |
 | `ScreenGuiName` | string | Name of the ScreenGui when not in secure mode. |

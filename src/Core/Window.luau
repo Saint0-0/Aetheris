@@ -30,6 +30,7 @@ local ColorPickerPopUp = require("../Popups/ColorPickerPopUp")
 local Popover = require("../Popups/Popover")
 local Tooltip = require("../Components/Tooltip")
 local ThemeManager = require("../Themes/ThemeManager")
+local CustomThemeManager = require("../Themes/CustomThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local SearchFilter = require("./SearchFilter")
 local SettingsTabGroup = require("./Settings/SettingsTabGroup")
@@ -143,9 +144,12 @@ function Window.new(Settings)
 	Tween.SpinsEnabled = SettingsStore.Get("SpinsEnabled")
 	Constants.SetFontAsset(SettingsStore.Get("Font"))
 
+	-- Register saved custom themes before resolving the startup theme name.
+	CustomThemeManager.LoadAll()
 	local resolvedTheme = ThemeManager.GetTheme(Settings.Theme)
 	local theme = resolvedTheme
 	local activeThemeName = type(Settings.Theme) == "string" and Settings.Theme or ThemeManager.DefaultTheme
+	local brandImage = Constants.AssetUrl(Settings.BrandImage) or Constants.BrandImage
 
 	local player = Players.LocalPlayer
 	local secureMode = Settings.AETHERIS_SECUREMODE == true
@@ -155,8 +159,11 @@ function Window.new(Settings)
 
 	local animationStyle = Settings.AnimationStyle or "Smooth"
 	local dragStyle = Settings.DragStyle or "Instant"
+	Window.AnimationStyle = animationStyle
+	Window.DragStyle = dragStyle
 
 	local dragInputConnection
+	local dragStepConnection
 	local resizeInputConnection
 	local resizeStepConnection
 	local minimizeKeyConnection
@@ -209,37 +216,58 @@ function Window.new(Settings)
 		local dragStartPosition
 		local dragTarget
 		local dragCurrent
-		local dragStep
 
-		-- InputChanged can fire several times per frame, so the newest target is written once per RenderStepped.
-		local function flushDrag()
-			local target = dragTarget
-			if not target then
-				if dragStep then
-					dragStep:Disconnect()
-					dragStep = nil
-				end
-				return
-			end
-			if dragStyle == "Smooth" then
-				local current = dragCurrent or target
-				local blend = 0.45
-				local x = current.X + (target.X - current.X) * blend
-				local y = current.Y + (target.Y - current.Y) * blend
-				if math.abs(target.X - x) < 0.5 and math.abs(target.Y - y) < 0.5 then
-					x, y = target.X, target.Y
-					dragCurrent = nil
-					dragTarget = nil
-				else
-					dragCurrent = Vector2.new(x, y)
-				end
-				MainFrame.Position = UDim2.fromOffset(x, y)
-			else
-				dragTarget = nil
-				MainFrame.Position = UDim2.fromOffset(target.X, target.Y)
+		local function stopDragStep()
+			if dragStepConnection then
+				dragStepConnection:Disconnect()
+				dragStepConnection = nil
 			end
 		end
 
+		local function flushDrag(dt)
+			if dragStyle == "Smooth" then
+				local target = dragTarget
+				if not target then
+					if not dragging then
+						stopDragStep()
+					end
+					return
+				end
+				local current = dragCurrent or target
+				local blend = 1 - (1 - 0.45) ^ (math.clamp(dt or 0, 0, 0.1) * 60)
+				local x = current.X + (target.X - current.X) * blend
+				local y = current.Y + (target.Y - current.Y) * blend
+				if math.abs(target.X - x) < 0.5 and math.abs(target.Y - y) < 0.5 then
+					dragCurrent = target
+					dragTarget = nil
+					MainFrame.Position = UDim2.fromOffset(target.X, target.Y)
+					if not dragging then
+						stopDragStep()
+					end
+					return
+				end
+				dragCurrent = Vector2.new(x, y)
+				MainFrame.Position = UDim2.fromOffset(x, y)
+			else
+				local target = dragTarget
+				if target then
+					dragCurrent = target
+					dragTarget = nil
+					MainFrame.Position = UDim2.fromOffset(target.X, target.Y)
+				end
+				if not dragging then
+					stopDragStep()
+				end
+			end
+		end
+
+		local function ensureDragStep()
+			if not dragStepConnection then
+				dragStepConnection = RunService.RenderStepped:Connect(flushDrag)
+			end
+		end
+
+		-- InputChanged can fire several times per frame, so the newest target is written once per RenderStepped.
 		DragFrame.InputBegan:Connect(function(input)
 			if
 				input.UserInputType == Enum.UserInputType.MouseButton1
@@ -248,8 +276,8 @@ function Window.new(Settings)
 				dragging = true
 				dragStart = input.Position
 				dragStartPosition = MainFrame.AbsolutePosition
-				dragCurrent = nil
-				dragTarget = nil
+				dragCurrent = dragStartPosition
+				dragTarget = dragStartPosition
 
 				if inputEndedConnection then
 					inputEndedConnection:Disconnect()
@@ -260,8 +288,14 @@ function Window.new(Settings)
 						or endInput.UserInputType == Enum.UserInputType.Touch
 					then
 						dragging = false
-						dragCurrent = nil
-						dragTarget = nil
+						if dragStyle ~= "Smooth" then
+							dragTarget = nil
+							dragCurrent = nil
+							stopDragStep()
+						elseif not dragTarget then
+							dragCurrent = nil
+							stopDragStep()
+						end
 						if inputEndedConnection then
 							inputEndedConnection:Disconnect()
 							inputEndedConnection = nil
@@ -281,9 +315,7 @@ function Window.new(Settings)
 			then
 				local delta = input.Position - dragStart
 				dragTarget = dragStartPosition + Vector2.new(delta.X, delta.Y)
-				if not dragStep then
-					dragStep = RunService.RenderStepped:Connect(flushDrag)
-				end
+				ensureDragStep()
 			end
 		end)
 	end
@@ -581,8 +613,8 @@ function Window.new(Settings)
 	local Sidebar = Instance.new("Frame")
 	Sidebar.Name = UUID.Static("Sidebar")
 	Sidebar.BorderSizePixel = 0
-	Sidebar.BackgroundColor3 = Color3.fromRGB(21, 21, 21)
-	Sidebar.BackgroundTransparency = 1
+	Sidebar.BackgroundColor3 = theme.SidebarColor or Color3.fromRGB(21, 21, 21)
+	Sidebar.BackgroundTransparency = theme.SidebarTransparency or 1
 	Sidebar.AnchorPoint = Vector2.new(0, 0)
 	Sidebar.Size = UDim2.fromScale(0.41348, 1)
 	Sidebar.Position = UDim2.fromScale(0, 0)
@@ -1035,7 +1067,7 @@ function Window.new(Settings)
 	ScriptLogo.Name = UUID.Static("ScriptLogo")
 	ScriptLogo.BorderSizePixel = 0
 	ScriptLogo.BackgroundTransparency = 1
-	ScriptLogo.Image = "rbxassetid://92458734285074"
+	ScriptLogo.Image = brandImage
 	ScriptLogo.Size = UDim2.fromOffset(40, 32)
 	ScriptLogo.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	ScriptLogo.LayoutOrder = 1
@@ -1266,6 +1298,7 @@ function Window.new(Settings)
 	end
 
 	self._themeName = activeThemeName
+	self._brandImage = brandImage
 
 	local mk = Settings.MinimizeKey
 	if type(mk) ~= "string" or mk == "" then
@@ -1395,6 +1428,10 @@ function Window.new(Settings)
 
 	local function minimizePreset()
 		return animationStyle == "Snappy" and "WindowToggleSnappy" or "WindowToggle"
+	end
+
+	local function windowFadePreset()
+		return animationStyle == "Snappy" and "WindowToggleSnappy" or PageFade.WINDOW_PRESET
 	end
 
 	local PILL_CROSS = 64
@@ -1917,8 +1954,8 @@ function Window.new(Settings)
 			icon.Image = tabIconImage(tab)
 			icon.ImageColor3 = isActive and (t.ActiveTabIconColor or Color3.fromRGB(255, 255, 255))
 				or (t.InactiveTabIconColor or Color3.fromRGB(200, 200, 200))
-			icon.ImageTransparency = isActive and (t.ActiveTabIconTransparency or 0.2)
-				or (t.InactiveTabIconTransparency or 0.6)
+			icon.ImageTransparency = isActive and (t.ActiveTabIconTransparency or 0.08)
+				or (t.InactiveTabIconTransparency or 0.5)
 		end
 	end
 
@@ -1982,8 +2019,8 @@ function Window.new(Settings)
 		icon.Image = tabIconImage(tab)
 		icon.ImageColor3 = isActive and (t.ActiveTabIconColor or Color3.fromRGB(255, 255, 255))
 			or (t.InactiveTabIconColor or Color3.fromRGB(200, 200, 200))
-		icon.ImageTransparency = isActive and (t.ActiveTabIconTransparency or 0.2)
-			or (t.InactiveTabIconTransparency or 0.6)
+		icon.ImageTransparency = isActive and (t.ActiveTabIconTransparency or 0.08)
+			or (t.InactiveTabIconTransparency or 0.5)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
 		icon.Position = UDim2.fromScale(0.5, 0.5)
 		icon.Size = UDim2.fromOffset(18, 18)
@@ -2090,7 +2127,7 @@ function Window.new(Settings)
 		local activeLayer = visiblePageLayer()
 		if activeLayer and activeLayer.Visible then
 			minimizedPageLayers[#minimizedPageLayers + 1] = activeLayer
-			PageFade.Hide(activeLayer, false, nil, PageFade.WINDOW_PRESET)
+			PageFade.Hide(activeLayer, false, nil, windowFadePreset())
 		end
 		PageFade.Hide(MainFrame, false, function()
 			MainFrame.Visible = false
@@ -2108,7 +2145,7 @@ function Window.new(Settings)
 			applyPillShadow()
 			applyPillStroke()
 			minimizeState = "hidden"
-		end, PageFade.WINDOW_PRESET)
+		end, windowFadePreset())
 	end
 
 	restoreWindow = function()
@@ -2125,19 +2162,19 @@ function Window.new(Settings)
 		PageAwareness.Refresh(true)
 		for _, layer in ipairs(minimizedPageLayers) do
 			if layer.Parent then
-				PageFade.Show(layer, false, nil, PageFade.WINDOW_PRESET)
+				PageFade.Show(layer, false, nil, windowFadePreset())
 			end
 		end
 		table.clear(minimizedPageLayers)
 		local activeLayer = visiblePageLayer()
 		if activeLayer then
 			activeLayer.Visible = true
-			PageFade.Show(activeLayer, false, nil, PageFade.WINDOW_PRESET)
+			PageFade.Show(activeLayer, false, nil, windowFadePreset())
 		end
 		PageFade.Show(MainFrame, false, function()
 			self._windowFaded = false
 			minimizeState = "shown"
-		end, PageFade.WINDOW_PRESET)
+		end, windowFadePreset())
 		pillHovered = false
 		applyPillShadow()
 		applyPillStroke()
@@ -2215,6 +2252,10 @@ function Window.new(Settings)
 		if dragInputConnection then
 			dragInputConnection:Disconnect()
 			dragInputConnection = nil
+		end
+		if dragStepConnection then
+			dragStepConnection:Disconnect()
+			dragStepConnection = nil
 		end
 		if resizeInputConnection then
 			resizeInputConnection:Disconnect()

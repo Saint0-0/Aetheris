@@ -13,22 +13,28 @@ UIChangelog.Version = "1.16.0"
 
 UIChangelog.Entries = {
 	{
-		Title = "One fade engine",
-		Description = "Every page and window fade now runs through a single engine: one pass captures the opacity of each target, one timeline moves them all together, and the captured values restore exactly. Images, strokes, gradients, text placeholders, viewports and video are included, so nothing trails behind the window or snaps back after a restore.",
+		Title = "One shared fade engine",
+		Description = "Pages and windows now fade through a single shared engine. It records the opacity of each target in one pass, moves them together on one timeline and restores the recorded values exactly, covering images, strokes, gradients, text placeholders, viewports and video so nothing trails behind the window or snaps back afterwards. A matching coverage audit fails the test suite and names any opacity the engine missed, and section cards are plain frames again, without the group texture or corner wash, so their text stays crisp at any window size.",
 		Icon = "sparkles",
 		Tint = "blue",
 	},
 	{
-		Title = "Sections are frames again",
-		Description = "Section cards are plain frames now: no group texture and no corner gradient wash, so their text stays crisp at any window size and every card reads as one flat surface. The fade engine captures each child directly, which is what makes that safe.",
-		Icon = "layers",
+		Title = "Glass popups with responsive sizing",
+		Description = "The confirmation dialog, Changelog, dropdown, colour picker, data table, theme preview, popover and Hub filter popup now share the same glass card design. Centred popups take their size from the window, stay within fixed limits and keep their footer buttons aligned to the right. The DataTable popup is wider, fits its visible rows without empty space below them, shows chevron hints when columns overflow and no longer leaves duplicate rows behind after a rebuild.",
+		Icon = "layout-template",
 		Tint = "purple",
 	},
 	{
-		Title = "Missed opacity is now a test failure",
-		Description = "A coverage audit walks the same tree and names any opacity the engine did not pick up. The fade test reports it, so a new image, stroke or gradient that forgets to fade shows up as a FAIL with its full name instead of going unnoticed.",
-		Icon = "scan",
+		Title = "Lighter surfaces and the Plugins & Scripts Hub",
+		Description = "Borders and heavy background washes have been removed from component cards across the library, leaving flat, translucent surfaces that repaint cleanly with the active theme. Floating panels, including labels, paragraphs, code views, tooltips, status cards and media containers, now use one soft shadow, and the sidebar search bar shows the same shadow only while it has focus. This release also introduces the Plugins & Scripts Hub, a native catalog page available through window:Plugins that accepts inline, JSON and GitHub sources, installs plugin configurations, keeps a saved library and runs scripts only after consent.",
+		Icon = "puzzle",
 		Tint = "teal",
+	},
+	{
+		Title = "Fifty themes and key screen options",
+		Description = "The built-in roster now contains 50 themes. Ten new dark palettes arrive with layered-wave wallpapers, the existing themes have been retuned for a better balance of opaque and translucent surfaces, and Loden and Lichen now pair midnight navy windows with ember-orange and honey-amber component cards using the Cinder and Saffron wallpapers. Saved custom themes are loaded before the window is built so they apply from the first frame. The landscape key and loading card has redesigned left-hand cards and untinted brand artwork, smooth dragging now applies to both the window and the card, and CreateWindow accepts a custom BrandImage and KeySystem.Background artwork.",
+		Icon = "palette",
+		Tint = "orange",
 	},
 }
 

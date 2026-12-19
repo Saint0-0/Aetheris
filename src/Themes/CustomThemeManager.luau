@@ -22,6 +22,7 @@ local hasFileAPI = (typeof(writefile) == "function" and typeof(readfile) == "fun
 
 local _customThemes = {}
 local _changeCallbacks = {}
+local _loaded = false
 
 local function ensureFolder(path)
 	if typeof(makefolder) ~= "function" then
@@ -256,8 +257,12 @@ function CustomThemeManager.Delete(name)
 	return true
 end
 
-function CustomThemeManager.LoadAll()
+function CustomThemeManager.LoadAll(force)
+	if _loaded and not force then
+		return _customThemes
+	end
 	if not hasFileAPI or typeof(isfile) ~= "function" then
+		_loaded = true
 		return _customThemes
 	end
 	CustomThemeManager.EnsureFolders()
@@ -305,6 +310,7 @@ function CustomThemeManager.LoadAll()
 		end
 	end
 
+	_loaded = true
 	fireChanged()
 	return _customThemes
 end

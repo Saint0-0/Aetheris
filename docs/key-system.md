@@ -25,12 +25,20 @@ If the card is closed without a valid key, `CreateWindow` returns `nil` and your
 | `URL` | string | Link the "Get a key" button copies when no service provides one. |
 | `Discord` | string or table | Invite the Discord card copies. A table can add `Id` for live member counts and `Image` for a logo shown in the card's tile. |
 | `SaveKey` | boolean | Remember an accepted key and skip the prompt next launch. |
-| `Background` | string or number | Artwork that fades from the left edge across the card, cropped to the full height. Without it the left half keeps the brand mark. |
+| `Background` | string or number | Artwork that fades from the left edge across the card, cropped to the full height and drawn untinted (white) so its colours stay as uploaded. Must be an Image asset id (not a Decal id). Without it the left half keeps the brand mark from `CreateWindow`'s `BrandImage`. |
 | `Premium` | string or table | Purchase card under the key column. A string is the link; a table can add `Title` and `Description`. |
 
-`Background`, `Discord.Image` and `Premium` accept a numeric asset id or a full `rbxassetid://` string.
+`Background`, `Discord.Image` and `Premium` accept a numeric asset id or a full `rbxassetid://` string. Artwork fields need an Image asset id, not a Decal id.
 
-The card itself takes the window's `Title` and `Theme`, is draggable, and has an X in the top-right corner to bail out.
+The card itself takes the window's `Title`, `Theme` and `DragStyle`, is draggable (the loading-only screen follows `DragStyle` too), and has an X in the top-right corner to bail out. The brand marks and wallpaper are drawn untinted (white), so the uploaded artwork keeps its own colours.
+
+## Side cards
+
+The key phase puts a stack of translucent cards down the left side, themed from the live theme's neutral, accent and text colours:
+
+- **Executor card** — a terminal tile, the detected executor name and a capability pill (`Full`, `Limited` or `Restricted`) tinted in its status colour, with a short hint underneath.
+- **Discord card** (when `Discord` is set) — a 64 px tile (your `Image` or the Discord glyph), the server name, live online/member counts and a refresh button that re-fetches stats; clicking the card copies the invite.
+- **Premium card** (when `Premium` is set) — a gold crown tile, your `Title`/`Description` and a circular arrow; clicking the card copies the purchase link.
 
 ## Key services
 
@@ -74,6 +82,6 @@ The loading phase does real work and reports it on the progress bar:
 
 The card shows the running step in a status row (step icon, title, step counter and a solid accent high-contrast percent chip), a thin progress rail with a moving highlight, and a task list whose rows fill in as each step finishes: a tinted tile and `Working`, then a check and `Done`. The list is built from the same steps, so it always matches what is actually running.
 
-The left splash shows the brand mark, the window title and, when `Version` is set, a high-contrast accent version pill.
+The left splash shows the untinted brand mark, the window title and, when `Version` is set, a high-contrast accent version pill.
 
 If you configured a `KeySystem` with nothing to validate against, the card runs the loading phase and then continues straight into the window.

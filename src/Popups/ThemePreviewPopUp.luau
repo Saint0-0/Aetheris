@@ -16,6 +16,7 @@ local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local UUID = require("../Utils/UUID")
 local WallpaperManager = require("../Utils/WallpaperManager")
+local Constants = require("../Constants")
 local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
 
@@ -46,7 +47,7 @@ local FALLBACK_SHADOW = Color3.fromRGB(0, 0, 0)
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
-local SCRIPT_LOGO = "rbxassetid://92458734285074"
+local SCRIPT_LOGO = Constants.BrandImage
 
 local function clamp(value, min, max)
 	return math.max(min, math.min(max, value))
@@ -230,7 +231,7 @@ function ThemePreviewPopUp.new(parent, window)
 	logo.Name = UUID.Static("MiniLogo")
 	logo.BorderSizePixel = 0
 	logo.BackgroundTransparency = 1
-	logo.Image = SCRIPT_LOGO
+	logo.Image = (window and window._brandImage) or SCRIPT_LOGO
 	logo.Size = UDim2.fromOffset(40, 32)
 	logo.Position = UDim2.fromOffset(12, 12)
 	logo.Parent = sidebar

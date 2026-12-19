@@ -38,9 +38,9 @@ local CLOSE_ICON = Icons["x"] or Icons["circle-x"] or "rbxassetid://110786993356
 local CLEAR_ICON = Icons["undo"] or Icons["undo-2"] or CLOSE_ICON
 
 local POPUP_WIDTH = 520
-local POPUP_WIDTH_BONUS = 40
-local POPUP_MIN_WIDTH = 360
-local POPUP_MAX_WIDTH = 408
+local POPUP_WIDTH_BONUS = 90
+local POPUP_MIN_WIDTH = 410
+local POPUP_MAX_WIDTH = 458
 local POPUP_HEIGHT = 432
 local SIDE_PAD = 16
 local HEADER_TILE = 30
@@ -167,8 +167,8 @@ local function clamp(value, min, max)
 	return math.max(min, math.min(max, value))
 end
 
--- Title and search share the header row; the title never drops below 80 px and the
--- search field keeps 120..176 px as the popup width varies over 360..408 px.
+-- Title and search share the header row; across the 410..458 px popup width the
+-- search field holds its 176 px maximum and the title takes the remaining 116..164 px.
 local function headerWidths(width)
 	local available = math.max(width - HEADER_TITLE_X - SEARCH_INSET - SEARCH_GAP, 0)
 	local searchWidth = clamp(available - TITLE_MIN_W, SEARCH_MIN_W, SEARCH_WIDTH)
@@ -477,9 +477,12 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	popup.BackgroundColor3 = themeBase(theme)
 	-- R29.5: the card stays opaque at rest.
 	popup.BackgroundTransparency = 0
-	-- DataTable reads wider than the shared shell: same 61.1% scale plus 40 px.
+	-- DataTable reads wider than the shared shell: same 61.1% scale plus 90 px.
 	local popupConstraint = PopupSurface.FitShell(popup)
-	popup.Size = UDim2.new(0.611, POPUP_WIDTH_BONUS, 0, 0)
+	-- The row canvas sits deep inside the clipping body; AutomaticSize counts
+	-- clipped descendants and would inflate the shell, so SetContent sizes it.
+	popup.AutomaticSize = Enum.AutomaticSize.None
+	popup.Size = UDim2.new(0.611, POPUP_WIDTH_BONUS, 0, POPUP_HEIGHT)
 	popupConstraint.MinSize = Vector2.new(POPUP_MIN_WIDTH, 0)
 	popupConstraint.MaxSize = Vector2.new(POPUP_MAX_WIDTH, MAX_POPUP_HEIGHT)
 	popup.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -509,7 +512,8 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	aura.BorderSizePixel = 0
 	aura.BackgroundColor3 = themeAccent(theme)
 	aura.BackgroundTransparency = 0
-	aura.Size = UDim2.fromScale(1, 1)
+	-- Offset height matches Content; SetContent syncs it to the visible row area.
+	aura.Size = UDim2.new(1, 0, 0, POPUP_HEIGHT)
 	aura.Position = UDim2.fromOffset(0, 0)
 	aura.ZIndex = 12
 	aura.Parent = popup
@@ -1917,7 +1921,12 @@ function DataTablePopUp:SetContent(content)
 	local cardBodyHeight = visibleRows * me._rowHeight + math.max(0, visibleRows - 1) * me._rowGap
 	local height = math.min(chrome + cardBodyHeight, MAX_POPUP_HEIGHT)
 	if me._content.Size.Y.Offset ~= height then
-		me._content.Size = UDim2.new(1, 0, 0, height)
+		local size = UDim2.new(1, 0, 0, height)
+		me._content.Size = size
+		me._aura.Size = size
+	end
+	if me.Popup.Size.Y.Offset ~= height then
+		me.Popup.Size = UDim2.new(0.611, POPUP_WIDTH_BONUS, 0, height)
 	end
 	if me._bodyHeight ~= cardBodyHeight then
 		me._body.Size = UDim2.new(1, -SIDE_PAD * 2, 0, cardBodyHeight)

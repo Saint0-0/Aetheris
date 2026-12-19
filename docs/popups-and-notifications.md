@@ -14,10 +14,10 @@ Everything here themes automatically. To restyle popups as a whole, use the `Pop
 
 Every centred popup (`UINotification`, `Changelog`, `ColorPickerPopUp`, `DropdownPopUp`, `DataTablePopUp`, `ThemePreviewPopUp` and the Hub filter popup) sizes itself from the window through the shared `PopupSurface.FitShell` contract:
 
-* Centered (`0.5, 0.5` anchor and position), width `61.1%` of the popup layer, constrained to 320–368 px. `DataTablePopUp` keeps the same `61.1%` scale but adds 40 px, so it is constrained to 360–408 px.
-* Height follows the content (`AutomaticSize.Y`), constrained to at most 480 px (`MinSize` 320x0, `MaxSize` 368x480; `DataTablePopUp` uses 360x0 and 408x480).
+* Centered (`0.5, 0.5` anchor and position), width `61.1%` of the popup layer, constrained to 320–368 px. `DataTablePopUp` keeps the same `61.1%` scale but adds 90 px, so it is constrained to 410-458 px.
+* Height follows the content (`AutomaticSize.Y`), constrained to at most 480 px (`MinSize` 320x0, `MaxSize` 368x480); `DataTablePopUp` uses 410x0 and 458x480 and sets its shell height explicitly to chrome plus visible row area (not `AutomaticSize`, which its off-screen row canvas would inflate).
 * `Changelog` also tracks the popup layer height (`clamp(layer * 0.82, 210, 460)`).
-* `DataTablePopUp` adds the 40 px width bonus, caps its row budget so the shell stays at or under 480 px, shows circular chevron scroll hints when its columns overflow horizontally, and splits its title and search header responsively (title at least 80 px, search 120–176 px).
+* `DataTablePopUp` adds the 90 px width bonus, sizes its shell to the header/footer chrome plus the visible scrolling row area (capped at 480 px, so no empty bottom space), shows circular chevron scroll hints when its columns overflow horizontally, and splits its title and search header responsively (title 116-164 px, search 176 px).
 * `ThemePreviewPopUp` scales its textless miniature preview (`UIScale`, no rendered text) to the shell width.
 * The Hub filter popup keeps an 80% height with the same 320–368 x 0–480 constraint.
 
