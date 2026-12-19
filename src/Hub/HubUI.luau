@@ -385,7 +385,7 @@ function HubUI.new(window, tab, opts)
 	local gameId = opts.GameId
 	if gameId == nil then
 		local ok, current = pcall(function()
-			return game.GameId
+			return game.PlaceId
 		end)
 		gameId = ok and current or 0
 	end
@@ -4128,7 +4128,13 @@ function HubUI:_installPlugin(def)
 	end
 	self:_loadData()
 	self:_renderAll()
-	self:_applyPluginWithFeedback(record.Def or def, record.Config, "Installed " .. kindWordLower(def))
+	local installed = record.Def or def
+	if installed.Kind == HubSchema.KIND_UICONFIG then
+		self:_applyPluginWithFeedback(installed, record.Config, "Installed " .. kindWordLower(installed))
+	else
+		local name = tostring(installed.Name or installed.Id or "plugin")
+		self:_setStatus("Installed " .. kindWordLower(installed) .. " " .. name .. " (saved, not applied)", "success")
+	end
 	self:_notifyChange()
 	return record, codeOrPath
 end

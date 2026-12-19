@@ -26,7 +26,7 @@ local page = window:Plugins("Plugins", Aetheris.Icons.plug, {
 | --- | --- | --- |
 | `Title` | string | Heading above the grid. Defaults to `Plugins & Scripts`. |
 | `Description` | string | Subtitle under the heading. |
-| `GameId` | string or number | Game the page installs and scopes for. Defaults to `game.GameId`. |
+| `GameId` | string or number | Game the page installs and scopes for. Defaults to `game.PlaceId`. |
 | `AppVersion` | string | Aetheris version used for `MinAppVersion` checks. Defaults to the current library version. |
 | `Root` | string | Data folder prefix. Defaults to `aetheris`. |
 | `Sources` | array | Catalog sources added before the initial refresh. |
@@ -73,7 +73,7 @@ local page = window:Plugins("Plugins", Aetheris.Icons.plug, {
 IDs are stable and case-insensitive. Two different items may share a display name, but both are flagged **DUPLICATE NAME** and they remain separate. A filename collision between different IDs is rejected during install.
 
 ```lua
-local gameId = game.GameId
+local gameId = game.PlaceId
 
 page:Plugin({
 	Id = "plugin:my-helper",
@@ -117,18 +117,18 @@ page:UIConfig({
 
 ## Targeting games (GameIds / Universal)
 
-Each item carries a list of game IDs it works on. The page compares them with its own `GameId`, which defaults to the running game's `game.GameId`:
+Each item carries a list of game IDs it works on. The page compares them with its own `GameId`, which defaults to the running game's `game.PlaceId`:
 
 - `GameIds = { 1234567890 }` (or `Game = 1234567890`, or `Games = { 1234567890, "987654321" }`): the item is scoped to those games. Numeric and string IDs are both accepted and normalized to strings. The card meta line shows `Game 1234567890`, and the **Scope** filter treats it as this game only when the IDs match the page.
 - `GameIds = {}` or omitted: the item is universal and available in every game.
 - `Universal = true`: also makes the item available in every game. It wins even when `GameIds` is non-empty, so `{ GameIds = { 123 }, Universal = true }` is universal.
 - When the item's games do not include the page's `GameId`, it is still listed in the **All** scope, but its primary action (**Install**, **Run** or **Apply**) is disabled with `Not available for this game`, and installs return `game-mismatch`.
 
-Inside your own game script, `GameIds = { game.GameId }` always matches the page default and uses the current game's thumbnail when `Image` is unset. For a catalog shared with other players, write the target game IDs as literal numbers instead - the IDs the target game passes to `game.GameId` (and what the page shows as `GameId` if you pass `GameId = ...` explicitly). Universal utilities omit `GameIds` or set `Universal = true`.
+Inside your own game script, `GameIds = { game.PlaceId }` always matches the page default and uses the current game's thumbnail when `Image` is unset. For a catalog shared with other players, write the target place IDs as literal numbers instead - the IDs the target game passes to `game.PlaceId` (and what the page shows as `GameId` if you pass `GameId = ...` explicitly). Universal utilities omit `GameIds` or set `Universal = true`.
 
 ## UI Configs
 
-A **UIConfig** is a Hub item that imports JSON UI settings and applies them to the current Aetheris window. It is not a regular Aetheris component. Install stores its normalized JSON config in the game's plugin folder under `Kind = "uiconfig"`. On an uninstalled card the primary button reads **Apply** and installs the config before applying it; on an installed card **Apply** (or the gear circle) re-applies the saved config. Installing or updating applies it immediately.
+A **UIConfig** is a Hub item that imports JSON UI settings and applies them to the current Aetheris window. It is not a regular Aetheris component. Install stores its normalized JSON config in the game's plugin folder under `Kind = "uiconfig"`. On an uninstalled card the primary button reads **Apply** and installs the config before applying it; on an installed card **Apply** (or the gear circle) re-applies the saved config. Installing or updating a UI config applies it immediately.
 
 ```json
 {
@@ -314,7 +314,7 @@ Scripts execute with the same permissions as the UI. Only install and run catalo
 
 ## Plugin and UIConfig configs
 
-Plugins and UI configs store a JSON config. The page applies it when the item is installed or updated, when **Save** is pressed on an installed plugin, when **Apply** is pressed on an installed UI config, and when the middle circular gear button on an installed plugin or UI config card is pressed. Applying runs in three steps:
+Plugins and UI configs store a JSON config. Installing or updating a plugin only saves its record and config in the game's plugin folder; its config is not applied until the middle circular gear button is pressed on the installed card or `page:ApplyPlugin` is called. A UI config applies when **Apply** is pressed on an uninstalled card (which installs it first), when **Update** is pressed on an installed card, when **Apply** is pressed on an installed card, and when the middle circular gear button is pressed. Pressing **Save** on an installed plugin saves its config and applies it. Applying runs in three steps:
 
 1. The raw config is validated: `HubSchema.NormalizePluginSettings(rawConfig)` for plugins, `HubSchema.NormalizeUIConfigConfig(rawConfig)` for UI configs.
 2. Known `UI` keys are applied to the current Aetheris window and `SettingsStore`, and flushed to disk.
@@ -351,7 +351,7 @@ page:Plugin({
 	Name = "My Helper",
 	Description = "A small plugin for this game.",
 	Version = "1.0.0",
-	GameIds = { game.GameId },
+	GameIds = { game.PlaceId },
 	Config = {
 		enabled = true,
 		UI = { CompactMode = "auto", SpinsEnabled = true },
@@ -389,7 +389,7 @@ The body block is 170 px tall and is positioned at `(padding, titleTop)` so the 
 - **Meta line:** `Universal, updated 1y ago` or `Game 1234567890, updated ...`.
 - **Chips:** up to four status/tag chips (`Verified`, install/update/running state, `#tag`).
 - **Description and error:** a three-line description that shortens on narrow cells and an inline error line.
-- **Action row:** the primary pill is a compact fixed-width pill, never stretched full width: 84 px wide (74 px when the body inner width is below 200 px), 26 px tall, 13 px radius, fixed left 11 px icon and truncating label. It uses the light variant for plugins and a tinted variant in the kind colour for scripts (sky blue) and UI configs (purple). Labels are Install -> Update -> Save (plugin); Run -> Update -> Stop while running -> Run (script); Apply -> Update -> Apply (UIConfig). Pressing Run or Apply on an uninstalled card installs the item first. Circular buttons sit to the right of the pill and run right-to-left as favorite heart, middle action, bookmark/saved and trash/remove (only when installed). The middle circle is a settings gear for an installed plugin or UI config (re-applies its saved config) and an info icon otherwise (shows a toast plus status details). Circle sizes step 24/4 when the body inner width is at least 200 px, 22/4 from 180 px, else 20/4, with 14/12/11 px icons. The row fits when `primaryWidth + 4 + count*size + (count-1)*gap <= innerWidth`; otherwise optional circles are dropped in order favorite, bookmark, middle, trash until it fits.
+- **Action row:** the primary pill is a compact fixed-width pill, never stretched full width: 84 px wide (74 px when the body inner width is below 200 px), 26 px tall, 13 px radius, fixed left 11 px icon and truncating label. It uses the light variant for plugins and a tinted variant in the kind colour for scripts (sky blue) and UI configs (purple). Labels are Install -> Update -> Save (plugin); Run -> Update -> Stop while running -> Run (script); Apply -> Update -> Apply (UIConfig). Pressing Run or Apply on an uninstalled card installs the item first. Circular buttons sit to the right of the pill and run right-to-left as favorite heart, middle action, bookmark/saved and trash/remove (only when installed). The middle circle is a settings gear for an installed plugin or UI config (re-applies its saved config) and an info icon otherwise (shows a toast plus status details). Installing or updating a plugin never applies it; press the gear button to apply it. Circle sizes step 24/4 when the body inner width is at least 200 px, 22/4 from 180 px, else 20/4, with 14/12/11 px icons. The row fits when `primaryWidth + 4 + count*size + (count-1)*gap <= innerWidth`; otherwise optional circles are dropped in order favorite, bookmark, middle, trash until it fits.
 
 Card buttons — the primary pill and the circular buttons — play hover/press `UIScale` animations (`HoverIn` 1.03, `PressIn` 0.96, `HoverOut` and `PressOut`) alongside their existing color tweens. Shell buttons (search clear, Sort, Refresh, Filters, Clear filters, Load more) are borderless `Modern` buttons: no `UIStroke` and no `UIScale`; hover and press tween fill colour and transparency toward a light tint of the theme text colour, so rendered text never snaps. The search glyph brightens on focus (image transparency 0.25 -> 0.08) alongside the fill/stroke focus recipe. Filter popup controls (header close, segmented controls, quick toggles, facets and footer actions) use colour-only hover so rendered text never snaps.
 

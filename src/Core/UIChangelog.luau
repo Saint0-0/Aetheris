@@ -9,7 +9,7 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.16.1"
+UIChangelog.Version = "1.16.2"
 
 UIChangelog.Entries = {
 	{
@@ -26,7 +26,7 @@ UIChangelog.Entries = {
 	},
 	{
 		Title = "Lighter surfaces and the Plugins & Scripts Hub",
-		Description = "Borders and heavy background washes have been removed from component cards across the library, leaving flat, translucent surfaces that repaint cleanly with the active theme. Floating panels, including labels, paragraphs, code views, tooltips, status cards and media containers, now use one soft shadow, and the sidebar search bar shows the same shadow only while it has focus. This release also introduces the Plugins & Scripts Hub, a native catalog page available through window:Plugins that accepts inline, JSON and GitHub sources, installs plugin configurations, keeps a saved library and runs scripts only after consent. Game thumbnails on catalog cards now request a valid widescreen size, so game artwork loads without an invalid thumbnail size error.",
+		Description = "Borders and heavy background washes have been removed from component cards across the library, leaving flat, translucent surfaces that repaint cleanly with the active theme. Floating panels, including labels, paragraphs, code views, tooltips, status cards and media containers, now use one soft shadow, and the sidebar search bar shows the same shadow only while it has focus. This release also introduces the Plugins & Scripts Hub, a native catalog page available through window:Plugins that accepts inline, JSON and GitHub sources, installs plugin configurations, keeps a saved library and runs scripts only after consent. Game thumbnails on catalog cards now request a valid widescreen size, so game artwork loads without an invalid thumbnail size error. Installing or updating a game plugin now saves it without applying its settings or spots until its gear button press, and the Hub targets games by PlaceId, matching how the library saves configs.",
 		Icon = "puzzle",
 		Tint = "teal",
 	},

@@ -184,7 +184,7 @@ local spotsTab = window:Tab("Spots", ico("map-pin"))
 local extraTab = window:Tab("Extra", ico("box"))
 -- Hub items come in three kinds: Plugin, Script and UIConfig. GameIds targets an
 -- item to specific games; the page compares them with its GameId option, which
--- defaults to the current game's game.GameId. For a catalog shared with other
+-- defaults to the current game's game.PlaceId. For a catalog shared with other
 -- players, use literal IDs instead (for example GameIds = { 1234567890 }). Omit
 -- GameIds or set Universal = true to show an item in every game.
 local pluginsPage = window:Plugins("Plugins", ico("plug"), {
@@ -206,7 +206,7 @@ local pluginsPage = window:Plugins("Plugins", ico("plug"), {
 					AuthorSubtitle = "Aetheris Team",
 					Verified = true,
 					Category = "Utility",
-					Description = "Sample plugin offered by the inline source. Install it to apply its UI settings and demo spots, and save its JSON config in this game's plugin folder.",
+					Description = "Sample plugin offered by the inline source. Install it to save its UI settings and demo spots in this game's plugin folder, then press its gear button to apply them.",
 					Icon = "gauge",
 					Tags = { "demo", "speed" },
 					UpdatedAt = os.time() - 3 * 3600,
@@ -258,13 +258,13 @@ if pluginsPage then
 		table.sort(names)
 		print(string.format("[Aetheris Demo] %s applied spots: %s", tostring(def.Name), table.concat(names, ", ")))
 	end)
-	-- Game-specific plugin: GameIds = { game.GameId } matches this game only, and
+	-- Game-specific plugin: GameIds = { game.PlaceId } matches this game only, and
 	-- with Image unset the card uses the game thumbnail by default.
 	pluginsPage:Plugin({
 		Id = "plugin:demo-notes",
 		Name = "Session Notes",
 		Kind = "plugin",
-		GameIds = { game.GameId },
+		GameIds = { game.PlaceId },
 		Version = "1.0.0",
 		Author = "Aetheris Demo",
 		AuthorSubtitle = "Aetheris Team",
@@ -281,7 +281,7 @@ if pluginsPage then
 		Id = "script:demo-counter",
 		Name = "Count With Consent",
 		Kind = "script",
-		GameIds = { game.GameId },
+		GameIds = { game.PlaceId },
 		Version = "1.0.0",
 		Author = "Aetheris Demo",
 		AuthorSubtitle = "Automation",
@@ -306,7 +306,7 @@ end
 		Id = "uiconfig:demo-compact",
 		Name = "Compact UI Preset",
 		Kind = "uiconfig",
-		GameIds = { game.GameId },
+		GameIds = { game.PlaceId },
 		Version = "1.0.0",
 		Author = "Aetheris Demo",
 		AuthorSubtitle = "UI presets",
