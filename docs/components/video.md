@@ -22,7 +22,7 @@ video:Play()
 | `Height` | number | Frame height in pixels. Defaults to `100`. |
 | `Volume` | number | `0` to `1`. |
 
-The video starts playing on its own and fades with the page like every other component.
+The video sits in a borderless panel with a floating halo shadow; the fill and shadow repaint live on theme switches, and `ApplyTheme(theme?)` reapplies them. The video starts playing on its own and fades with the page like every other component.
 
 ## Methods
 
@@ -38,6 +38,7 @@ The video starts playing on its own and fades with the page like every other com
 | `:SetHeight(number)` | Resize the frame. |
 | `:SetFade(number, duration?)` | Fade the video itself, `0` shown and `1` hidden. |
 | `:SetVisible(bool)` | Show or hide. |
+| `:ApplyTheme(theme?)` | Reapply the panel fill and shadow. |
 | `:Destroy()` | Remove the video. |
 
 ## Screenshot

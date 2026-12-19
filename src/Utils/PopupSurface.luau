@@ -18,26 +18,26 @@ local chromeSnapshots = setmetatable({}, { __mode = "k" })
 PopupSurface.FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 PopupSurface.CORNER_SHELL = 12
 
-local function luminance(color)
-	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
-end
-
--- A white multiply gradient: the popup's own colour supplies the hue, so it works on any theme.
-function PopupSurface.StampWash(gradient, theme)
-	local base = (theme and theme.PopupBackgroundColor) or PopupSurface.FALLBACK_POPUP
-	local top = if luminance(base) < 0.5 then 0.9 else 0.96
-	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(top, top, top)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-	})
-end
-
 function PopupSurface.Corner(container, radius)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, radius or PopupSurface.CORNER_SHELL)
 	corner.Parent = container
 	return corner
+end
+
+-- Shared responsive shell (Round 71, parity with UINotification): the popup is centered,
+-- its width is 61.1% of the popup layer, its height fits its content, and the constraint
+-- keeps it between 320 and 368 px wide and at most 480 px tall. Content owns the height.
+function PopupSurface.FitShell(popup)
+	popup.AnchorPoint = Vector2.new(0.5, 0.5)
+	popup.Position = UDim2.fromScale(0.5, 0.5)
+	popup.AutomaticSize = Enum.AutomaticSize.Y
+	popup.Size = UDim2.fromScale(0.611, 0)
+	local constraint = Instance.new("UISizeConstraint")
+	constraint.MinSize = Vector2.new(320, 0)
+	constraint.MaxSize = Vector2.new(368, 480)
+	constraint.Parent = popup
+	return constraint
 end
 
 function PopupSurface.ChromeOut(root, style)

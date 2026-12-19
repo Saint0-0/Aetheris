@@ -332,14 +332,4 @@ function Locale.offChanged(listener)
 	end
 end
 
-function Locale.detect()
-	local ok, id = pcall(function()
-		return game:GetService("LocalizationService").RobloxLocaleId
-	end)
-	if ok and type(id) == "string" and id ~= "" then
-		return string.lower(id)
-	end
-	return "en"
-end
-
 return Locale

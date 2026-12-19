@@ -3,8 +3,8 @@
 
 	Animated numeric stat card with Full and Compact layouts; values roll through
 	the odometer and tint positive, negative or neutral from the theme accent.
-	The surface stays neutral with a soft accent wash so the card reads as part
-	of the page.
+	Borderless card with a soft accent wash, spinning sheen and accent glow; one
+	live theme repaint keeps card, text, odometers and accent colours in sync.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 	Based on Rayfield Gen 2 code (MPL-2.0)
@@ -12,7 +12,6 @@
 ]]
 
 local ThemeManager = require("../Themes/ThemeManager")
-local ActiveTheme = require("../Themes/ActiveTheme")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local Locale = require("../Utils/Locale")
 local Tween = require("../Utils/Tween")
@@ -33,10 +32,6 @@ local ACCENT_BAR = 3
 
 local POS_FALLBACK = Color3.fromRGB(0, 170, 127)
 
-local function lighten(c, t)
-	return Color3.new(c.R + (1 - c.R) * t, c.G + (1 - c.G) * t, c.B + (1 - c.B) * t)
-end
-
 local function withHue(c, targetHue)
 	local _, s, v = Color3.toHSV(c)
 	return Color3.fromHSV(targetHue, math.max(s, 0.55), v)
@@ -48,14 +43,11 @@ local function accentsFor(theme)
 		return cachedAccents
 	end
 	local base = (theme and theme.AccentColor) or POS_FALLBACK
-	local pos = { fill = base, stroke = lighten(base, 0.22) }
-	local negBase = withHue(base, 0.0)
-	local neg = { fill = negBase, stroke = lighten(negBase, 0.22) }
+	local pos = { fill = base }
+	local neg = { fill = withHue(base, 0.0) }
 	cachedTheme, cachedAccents = theme, { positive = pos, negative = neg, neutral = pos }
 	return cachedAccents
 end
-
-local ACCENT = accentsFor(nil)
 
 -- A negative value that rounds to zero is shown as "0".
 local function formatNumber(value)
@@ -96,7 +88,7 @@ function LiveStat.new(parent, Settings, theme)
 	self._initialValue = self._hasValue and self._value or nil
 	self._lastChange = 0
 
-	self._accent = ACCENT.neutral
+	self._accent = accentsFor(theme).neutral
 
 	if self._size == "Compact" then
 		self:_buildCompact()
@@ -104,10 +96,48 @@ function LiveStat.new(parent, Settings, theme)
 		self:_buildFull()
 	end
 
-	self:_applyAccent(0)
-	ThemeManager.OnThemeApplied(function()
-		self:_applyAccent(self._direction or 0)
-	end, self._main)
+	self:_applyAccent(0, false)
+
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+
+		local main = self._main
+		if main then
+			main.BackgroundColor3 = t.ComponentBackgroundColor or main.BackgroundColor3
+			local mainTransparency = t.ComponentBackgroundTransparency or 0
+			main.BackgroundTransparency = mainTransparency
+			main:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), mainTransparency)
+		end
+
+		local textColor = t.PrimaryTextColor
+		local title = self._title
+		if title then
+			title.TextColor3 = textColor or title.TextColor3
+			local textTransparency = t.PrimaryTextTransparency or 0.1
+			title.TextTransparency = textTransparency
+			title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		end
+
+		local icon = self._iconLabel
+		if icon then
+			icon.ImageColor3 = textColor or icon.ImageColor3
+		end
+		if self._valueOdo and textColor then
+			self._valueOdo:setColor(textColor)
+		end
+		if self._changeOdo and textColor then
+			self._changeOdo:setColor(textColor)
+		end
+
+		self:_applyAccent(self._direction or 0, false)
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, self._main)
+
 	if self._spinningEnabled then
 		self:_startSpin()
 	end
@@ -121,6 +151,23 @@ function LiveStat.new(parent, Settings, theme)
 				Locale.set(me._title, "Text", newName)
 			end
 		end,
+		Methods = {
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
+			Destroy = function(me)
+				me:_stopSpin()
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
+				if me._main then
+					Tween.CancelAllUnder(me._main)
+					me._main:Destroy()
+					me._main = nil
+				end
+			end,
+		},
 	})
 
 	return self
@@ -133,27 +180,17 @@ function LiveStat:_buildFull()
 	main.Name = UUID.Generate("LiveStat")
 	main.Size = UDim2.new(1, 0, 0, FULL_HEIGHT)
 	main.BackgroundColor3 = theme.ComponentBackgroundColor or Color3.fromRGB(30, 30, 34)
-	main.BackgroundTransparency = theme.ComponentBackgroundTransparency or 0
+	local mainTransparency = theme.ComponentBackgroundTransparency or 0
+	main.BackgroundTransparency = mainTransparency
+	main:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), mainTransparency)
 	main.BorderSizePixel = 0
 	main.ZIndex = 1
 	main.Parent = self._parent
 	self._main = main
 
-	ThemeManager.BindColor(main, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(main, "BackgroundTransparency", "ComponentBackgroundTransparency")
-
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, FULL_CORNER)
 	corner.Parent = main
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = self._accent.stroke
-	stroke.Transparency = theme.StrokeTransparency or 0.7
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = main
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	stroke.Transparency = theme.StrokeTransparency or 0.7
-	self._stroke = stroke
 
 	self:_buildAccent(main, FULL_CORNER, 14)
 
@@ -196,7 +233,6 @@ function LiveStat:_buildFull()
 		icon.BorderSizePixel = 0
 		icon.ImageColor3 = theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
 		icon.Parent = tile
-		ThemeManager.BindColor(icon, "ImageColor3", "PrimaryTextColor")
 		self._iconLabel = icon
 
 		iconX = 60
@@ -213,10 +249,11 @@ function LiveStat:_buildFull()
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
 	title.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+	local textTransparency = theme.PrimaryTextTransparency or 0.1
+	title.TextTransparency = textTransparency
+	title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
 	title.ZIndex = 3
 	title.Parent = main
-	ThemeManager.BindColor(title, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(title, "TextTransparency", "PrimaryTextTransparency")
 	self._title = title
 
 	local valueHost = Instance.new("Frame")
@@ -280,27 +317,17 @@ function LiveStat:_buildCompact()
 	main.Name = UUID.Generate("LiveStat")
 	main.Size = UDim2.new(1, 0, 0, COMPACT_HEIGHT)
 	main.BackgroundColor3 = theme.ComponentBackgroundColor or Color3.fromRGB(30, 30, 34)
-	main.BackgroundTransparency = theme.ComponentBackgroundTransparency or 0
+	local mainTransparency = theme.ComponentBackgroundTransparency or 0
+	main.BackgroundTransparency = mainTransparency
+	main:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), mainTransparency)
 	main.BorderSizePixel = 0
 	main.ZIndex = 1
 	main.Parent = self._parent
 	self._main = main
 
-	ThemeManager.BindColor(main, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(main, "BackgroundTransparency", "ComponentBackgroundTransparency")
-
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, COMPACT_CORNER)
 	corner.Parent = main
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = self._accent.stroke
-	stroke.Transparency = theme.StrokeTransparency or 0.7
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = main
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	stroke.Transparency = theme.StrokeTransparency or 0.7
-	self._stroke = stroke
 
 	self:_buildAccent(main, COMPACT_CORNER, 10)
 
@@ -344,7 +371,6 @@ function LiveStat:_buildCompact()
 		icon.BorderSizePixel = 0
 		icon.ImageColor3 = theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
 		icon.Parent = tile
-		ThemeManager.BindColor(icon, "ImageColor3", "PrimaryTextColor")
 		self._iconLabel = icon
 
 		textX = 45
@@ -362,10 +388,11 @@ function LiveStat:_buildCompact()
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
 	title.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+	local textTransparency = theme.PrimaryTextTransparency or 0.1
+	title.TextTransparency = textTransparency
+	title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
 	title.ZIndex = 3
 	title.Parent = main
-	ThemeManager.BindColor(title, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(title, "TextTransparency", "PrimaryTextTransparency")
 	self._title = title
 
 	local valueHost = Instance.new("Frame")
@@ -450,9 +477,9 @@ function LiveStat:_format(value)
 	return self._prefix .. formatNumber(value) .. self._suffix
 end
 
-function LiveStat:_applyAccent(direction)
+function LiveStat:_applyAccent(direction, animate)
 	self._direction = direction
-	local themed = accentsFor(ActiveTheme.theme or self._theme)
+	local themed = accentsFor(self._theme)
 	local accent
 	if direction > 0 then
 		accent = themed.positive
@@ -463,23 +490,24 @@ function LiveStat:_applyAccent(direction)
 	end
 	self._accent = accent
 
-	if self._stroke then
-		Tween.Play(self._stroke, "Fast", { Color = accent.stroke })
-	end
-	if self._wash then
-		Tween.Play(self._wash, "Fast", { BackgroundColor3 = accent.fill })
-	end
-	if self._accentBar then
-		Tween.Play(self._accentBar, "Fast", { BackgroundColor3 = accent.fill })
-	end
-	if self._iconTile then
-		Tween.Play(self._iconTile, "Fast", { BackgroundColor3 = accent.fill })
-	end
-	if self._changeChip then
-		Tween.Play(self._changeChip, "Fast", { BackgroundColor3 = accent.fill })
-	end
-	if self._glow then
-		Tween.Play(self._glow, "Fast", { Color = accent.fill })
+	local targets = {
+		{ self._wash, "BackgroundColor3" },
+		{ self._accentBar, "BackgroundColor3" },
+		{ self._iconTile, "BackgroundColor3" },
+		{ self._changeChip, "BackgroundColor3" },
+		{ self._glow, "Color" },
+	}
+	for _, target in ipairs(targets) do
+		local instance = target[1]
+		if instance then
+			local prop = target[2]
+			Tween.CancelProperty(instance, prop)
+			if animate then
+				Tween.Play(instance, "Fast", { [prop] = accent.fill })
+			else
+				instance[prop] = accent.fill
+			end
+		end
 	end
 end
 
@@ -515,7 +543,7 @@ function LiveStat:Set(value)
 		self._initialValue = value
 	end
 
-	self:_applyAccent(direction)
+	self:_applyAccent(direction, true)
 
 	if self._valueOdo then
 		self._valueOdo:to(self:_format(value), direction >= 0)
@@ -547,14 +575,6 @@ end
 
 function LiveStat:Get()
 	return self._value
-end
-
-function LiveStat:Destroy()
-	self:_stopSpin()
-	if self._main then
-		self._main:Destroy()
-		self._main = nil
-	end
 end
 
 return LiveStat

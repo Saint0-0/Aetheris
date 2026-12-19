@@ -27,6 +27,9 @@ local textPadding = 10
 local textSize = 12
 local lineHeight = 1.25
 local defaultMaxLines = 200
+local panelShadowBlur = 18
+local panelShadowOffsetY = 6
+local panelShadowRestTransparency = 0.45
 
 local monoFont = Font.fromEnum(Enum.Font.Code)
 
@@ -54,6 +57,62 @@ function Console.new(parent, Settings, theme)
 	self:_build()
 	self:Set(Settings.Text or "")
 
+	-- One live repaint for the card, title, panel and every pooled line label.
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		local textColor = t.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+		local textTransparency = t.PrimaryTextTransparency or 0.15
+		self._textTransparency = textTransparency
+		local main = self._main
+		if main then
+			main.BackgroundColor3 = t.ComponentBackgroundColor or Color3.fromRGB(30, 30, 34)
+			local mainTransparency = t.ComponentBackgroundTransparency or 0
+			main.BackgroundTransparency = mainTransparency
+			main:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), mainTransparency)
+		end
+		local title = self._title
+		if title then
+			title.TextColor3 = textColor
+			title.TextTransparency = textTransparency
+			title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		end
+		local panel = self._panel
+		if panel then
+			panel.BackgroundColor3 = t.InputBackgroundColor or Color3.fromRGB(20, 20, 22)
+			panel.BackgroundTransparency = 0.15
+		end
+		local panelShadow = self._panelShadow
+		if panelShadow then
+			panelShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or panelShadow.Color
+		end
+		for _, label in ipairs(self._lineLabels) do
+			label.TextColor3 = textColor
+			label.TextTransparency = textTransparency
+			label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		end
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, self._main)
+
+	self.Destroy = function(me)
+		if me._canvasConn then
+			me._canvasConn:Disconnect()
+			me._canvasConn = nil
+		end
+		if unregisterTheme then
+			unregisterTheme()
+			unregisterTheme = nil
+		end
+		if me._main then
+			me._main:Destroy()
+			me._main = nil
+		end
+	end
+
 	ComponentAPI.Apply(self, {
 		Root = function(me)
 			return me._main
@@ -64,6 +123,11 @@ function Console.new(parent, Settings, theme)
 				me._title.Visible = newName ~= nil and newName ~= ""
 			end
 		end,
+		Methods = {
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
+		},
 	})
 
 	return self
@@ -85,9 +149,8 @@ function Console:_makeLabel()
 	label.RichText = self._richText
 	label.TextColor3 = self._theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
 	label.TextTransparency = self._textTransparency
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), self._textTransparency)
 	label.Parent = self._scroll
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	return label
 end
 
@@ -100,26 +163,14 @@ function Console:_build()
 	main.BorderSizePixel = 0
 	main.BackgroundColor3 = theme.ComponentBackgroundColor or Color3.fromRGB(30, 30, 34)
 	main.BackgroundTransparency = theme.ComponentBackgroundTransparency or 0
+	main:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), main.BackgroundTransparency)
 	main.Size = UDim2.new(1, 0, 0, self._height + top + padding * 2)
 	main.Parent = self._parent
 	self._main = main
 
-	ThemeManager.BindColor(main, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(main, "BackgroundTransparency", "ComponentBackgroundTransparency")
-
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 8)
 	corner.Parent = main
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = theme.StrokeTransparency or 0.9
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = main
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	stroke.Transparency = theme.StrokeTransparency or 0.9
-	self._stroke = stroke
 
 	if self._name then
 		local title = Instance.new("TextLabel")
@@ -131,12 +182,13 @@ function Console:_build()
 		title.TextXAlignment = Enum.TextXAlignment.Left
 		title.TextTruncate = Enum.TextTruncate.AtEnd
 		title.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
+		local titleTransparency = theme.PrimaryTextTransparency or 0.15
 		title.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+		title.TextTransparency = titleTransparency
+		title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), titleTransparency)
 		title.Position = UDim2.fromOffset(padding, 8)
 		title.Size = UDim2.new(1, -padding * 2, 0, titleHeight - 8)
 		title.Parent = main
-		ThemeManager.BindColor(title, "TextColor3", "PrimaryTextColor")
-		ThemeManager.BindTransparency(title, "TextTransparency", "PrimaryTextTransparency")
 		self._title = title
 	end
 
@@ -151,19 +203,21 @@ function Console:_build()
 	panel.BackgroundTransparency = 0.15
 	panel.Parent = main
 	self._panel = panel
-	ThemeManager.BindColor(panel, "BackgroundColor3", "InputBackgroundColor")
 
 	local panelCorner = Instance.new("UICorner")
 	panelCorner.CornerRadius = UDim.new(0, 6)
 	panelCorner.Parent = panel
 
-	local panelStroke = Instance.new("UIStroke")
-	panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	panelStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	panelStroke.Transparency = 0.9
-	panelStroke.Parent = panel
-	ThemeManager.BindColor(panelStroke, "Color", "StrokeColor")
-	self._panelStroke = panelStroke
+	-- Mask the shadow behind the translucent panel so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, panelShadowBlur)
+	panelShadow.Offset = UDim2.fromOffset(0, panelShadowOffsetY)
+	panelShadow.Transparency = panelShadowRestTransparency
+	panelShadow.Color = theme.PopupShadowColor or theme.NotificationShadowColor or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = panel
+	self._panelShadow = panelShadow
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = UUID.Static("Scroll")
@@ -329,23 +383,6 @@ function Console:SetHeight(height)
 	local top = if self._name then titleHeight else 0
 	self._panel.Size = UDim2.new(1, -padding * 2, 0, self._height)
 	self._main.Size = UDim2.new(1, 0, 0, self._height + top + padding * 2)
-end
-
-function Console:ApplyTheme(newTheme)
-	self._theme = ThemeManager.GetTheme(newTheme)
-	self._panel.BackgroundTransparency = 0.15
-	self._panelStroke.Transparency = 0.9
-end
-
-function Console:Destroy()
-	if self._canvasConn then
-		self._canvasConn:Disconnect()
-		self._canvasConn = nil
-	end
-	if self._main then
-		self._main:Destroy()
-		self._main = nil
-	end
 end
 
 return Console

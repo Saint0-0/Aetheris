@@ -2,8 +2,10 @@
 	Aetheris/Components/Video.luau
 
 	Video player with a configurable source, height and looping, rendered in a
-	CanvasGroup so page fades can carry its transparency. A tagged gradient
-	stays attached for callers that drive `FadeGradient` directly.
+	CanvasGroup so page fades can carry its transparency. Borderless surface
+	with a floating halo shadow; one live theme repaint keeps the fill,
+	transparency and shadow in sync. A tagged gradient stays attached for
+	callers that drive `FadeGradient` directly.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -16,6 +18,11 @@ local Tween = require("../Utils/Tween")
 local UUID = require("../Utils/UUID")
 local Video = {}
 Video.__index = Video
+
+local PANEL_SHADOW_BLUR = 18
+local PANEL_SHADOW_OFFSET_Y = 6
+local PANEL_SHADOW_REST = 0.45
+
 function Video.new(parent, Settings, theme)
 	theme = ThemeManager.GetTheme(theme)
 	Settings = Settings or {}
@@ -27,8 +34,10 @@ function Video.new(parent, Settings, theme)
 	local frame = Instance.new("Frame")
 	frame.Name = UUID.Static("Video")
 	frame.BorderSizePixel = 0
-	frame.BackgroundColor3 = (theme and theme.ComponentBackgroundColor)
-	frame.BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	frame.BackgroundColor3 = (theme and theme.ComponentBackgroundColor) or Color3.fromRGB(255, 255, 255)
+	local frameTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	frame.BackgroundTransparency = frameTransparency
+	frame:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), frameTransparency)
 	frame.Size = UDim2.new(1, 0, 0, height)
 	frame.Position = UDim2.fromScale(0, 0.8891)
 	frame.AnchorPoint = Vector2.new(0, 0)
@@ -38,11 +47,18 @@ function Video.new(parent, Settings, theme)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = frame
-	local stroke = Instance.new("UIStroke")
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = frame
+
+	-- Mask the shadow behind the translucent panel so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, PANEL_SHADOW_BLUR)
+	panelShadow.Offset = UDim2.fromOffset(0, PANEL_SHADOW_OFFSET_Y)
+	panelShadow.Transparency = PANEL_SHADOW_REST
+	panelShadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = frame
+	self._panelShadow = panelShadow
+
 	-- VideoFrame has no transparency of its own, so a CanvasGroup carries page fades.
 	local media = Instance.new("CanvasGroup")
 	media.Name = UUID.Static("VideoMedia")
@@ -76,10 +92,6 @@ function Video.new(parent, Settings, theme)
 	self.Media = media
 	self.VideoFrame = videoFrame
 	self._wantPlay = true
-	ThemeManager.BindColor(frame, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
 	PageAwareness.Register(frame, {
 		OnInactive = function()
 			if self._wantPlay then
@@ -95,15 +107,36 @@ function Video.new(parent, Settings, theme)
 	if not PageAwareness.IsActive(frame) and self._wantPlay then
 		videoFrame:Pause()
 	end
-	self.Destroy = function(_self)
-		if frame and frame.Parent then
-			frame:Destroy()
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
 		end
+		theme = t
+		self._theme = t
+		frame.BackgroundColor3 = t.ComponentBackgroundColor or frame.BackgroundColor3
+		local background = t.ComponentBackgroundTransparency or 0.985
+		frame.BackgroundTransparency = background
+		frame:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), background)
+		panelShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or panelShadow.Color
 	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, frame)
 	ComponentAPI.Apply(self, {
 		Root = frame,
 		Name = Settings.Name,
 		Methods = {
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
+			Destroy = function(_me)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
+				if frame and frame.Parent then
+					frame:Destroy()
+				end
+			end,
 			SetVideo = function(_, newVideoId)
 				videoFrame.Video = newVideoId
 				self._wantPlay = true

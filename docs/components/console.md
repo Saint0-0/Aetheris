@@ -2,6 +2,8 @@
 
 A scrollback log inside a section. Append lines as they happen, keep the last few hundred, and let it follow the bottom.
 
+The console is a borderless card with a title and a borderless translucent inset panel carrying a floating `UIShadow` (blur 18, offset `(0, 6)`, rest 0.45, masked behind the panel so only the outer halo shows); the card, title, panel, shadow colour and line labels repaint live when the theme switches.
+
 ```lua
 local console = section:Console({
 	Name = "Log",

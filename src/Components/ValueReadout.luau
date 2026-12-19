@@ -10,19 +10,27 @@
 local Tween = require("../Utils/Tween")
 local Odometer = require("../Utils/Odometer")
 local ThemeManager = require("../Themes/ThemeManager")
-local ActiveTheme = require("../Themes/ActiveTheme")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 
 local ValueReadout = {}
 ValueReadout.__index = ValueReadout
 
-local REST_STROKE = 1
-local HOVER_STROKE = 0.45
-local FOCUS_STROKE = 0.3
+local DEFAULT_ACCENT = Color3.fromRGB(108, 140, 255)
+local GLOW_BLUR = 16
+local REST_FIELD_TRANSPARENCY = 0.9
+local HOVER_FILL_STEP = 0.12
+local FOCUS_FILL_STEP = 0.14
+local FOCUSED_FILL_TINT = 0.3
+local FOCUSED_GLOW_TRANSPARENCY = 0.35
 
-local STROKE_THICKNESS = 0.7
-local STROKE_COLOR = Color3.fromRGB(80, 80, 80)
+local function accentColor(t)
+	return (t and t.AccentColor) or DEFAULT_ACCENT
+end
+
+local function restFieldTransparency(t)
+	return (t and t.InputBackgroundTransparency) or REST_FIELD_TRANSPARENCY
+end
 
 function ValueReadout.new(parent, opts)
 	opts = opts or {}
@@ -41,7 +49,7 @@ function ValueReadout.new(parent, opts)
 	box.LayoutOrder = opts.LayoutOrder or 0
 	box.BorderSizePixel = 0
 	box.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(30, 30, 34)
-	box.BackgroundTransparency = 1
+	box.BackgroundTransparency = restFieldTransparency(theme)
 	box.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
 	box.TextTransparency = 1
 	box.TextSize = textSize
@@ -53,6 +61,8 @@ function ValueReadout.new(parent, opts)
 	box.PlaceholderColor3 = Color3.fromRGB(100, 100, 100)
 	box.FontFace = Constants.Font(weight)
 	box:SetAttribute(UUID.Static("IsInputBackground"), true)
+	box:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restFieldTransparency(theme))
+	box:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), 1)
 	box.Parent = parent
 	self.Instance = box
 
@@ -79,36 +89,51 @@ function ValueReadout.new(parent, opts)
 	})
 	self.Odometer = odo
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.StrokeColor or STROKE_COLOR
-	stroke.Transparency = REST_STROKE
-	stroke.Thickness = STROKE_THICKNESS
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = box
-	stroke:SetAttribute(UUID.Static("PageFadeBase"), REST_STROKE)
-	self.Stroke = stroke
+	local glow = Instance.new("UIShadow")
+	glow.Name = UUID.Static("FieldGlow")
+	glow.Color = accentColor(theme)
+	glow.Transparency = 1
+	glow.BlurRadius = UDim.new(0, GLOW_BLUR)
+	glow.Spread = UDim2.fromOffset(1, 1)
+	glow.Parent = box
+	glow:SetAttribute(UUID.Static("ThemeLive_Transparency"), 1)
 
 	local focused = false
 	local hovered = false
-	local dimmed = false
 	self._text = ""
 
 	local function sync(animate)
-		local live = ActiveTheme.theme or theme
-		local strokeColor = live.StrokeColor or STROKE_COLOR
-		local strokeAlpha = focused and FOCUS_STROKE or (hovered and HOVER_STROKE or REST_STROKE)
-		local boxAlpha = focused and (live.InputBackgroundTransparency or 0.5) or 1
-		local textAlpha = focused and (live.SecondaryTextTransparency or 0.4) or 1
+		local rest = restFieldTransparency(theme)
+		local baseFill = (theme and theme.InputBackgroundColor) or box.BackgroundColor3
+		local targetFill = baseFill
+		local targetFillTransparency = rest
+		local targetGlow = 1
+		if focused then
+			targetFill = baseFill:Lerp(accentColor(theme), FOCUSED_FILL_TINT)
+			targetFillTransparency = math.max(0, rest - FOCUS_FILL_STEP)
+			targetGlow = FOCUSED_GLOW_TRANSPARENCY
+		elseif hovered then
+			targetFillTransparency = math.max(0, rest - HOVER_FILL_STEP)
+		end
+		local textAlpha = focused and ((theme and theme.SecondaryTextTransparency) or 0.4) or 1
 
-		box.TextTransparency = textAlpha
-		odo:setTransparency((focused or dimmed) and 1 or 0)
+		odo:setTransparency(focused and 1 or 0)
 		if animate then
-			Tween.Play(box, "Fast", { BackgroundTransparency = boxAlpha })
-			Tween.Play(stroke, "Fast", { Color = strokeColor, Transparency = strokeAlpha })
+			Tween.Play(box, "Fast", {
+				BackgroundColor3 = targetFill,
+				BackgroundTransparency = targetFillTransparency,
+				TextTransparency = textAlpha,
+			})
+			Tween.Play(glow, "Fast", { Transparency = targetGlow })
 		else
-			box.BackgroundTransparency = boxAlpha
-			stroke.Color = strokeColor
-			stroke.Transparency = strokeAlpha
+			Tween.CancelProperty(box, "BackgroundColor3")
+			Tween.CancelProperty(box, "BackgroundTransparency")
+			Tween.CancelProperty(box, "TextTransparency")
+			Tween.CancelProperty(glow, "Transparency")
+			box.BackgroundColor3 = targetFill
+			box.BackgroundTransparency = targetFillTransparency
+			box.TextTransparency = textAlpha
+			glow.Transparency = targetGlow
 		end
 	end
 
@@ -157,26 +182,17 @@ function ValueReadout.new(parent, opts)
 		return me._text
 	end
 
-	self.SetDimmed = function(_, on, instant)
-		local target = on == true
-		if target == dimmed then
-			return
-		end
-		dimmed = target
-		sync(instant ~= true)
-	end
-
 	self.ResetInteraction = function()
 		hovered = false
 		Tween.CancelAll(box)
-		Tween.CancelAll(stroke)
+		Tween.CancelAll(glow)
 		sync(false)
 	end
 
 	self.Destroy = function()
 		Tween.CancelAllUnder(box)
 		ThemeManager.UnbindInstance(box)
-		ThemeManager.UnbindInstance(stroke)
+		ThemeManager.UnbindInstance(glow)
 		ThemeManager.UnbindInstance(reel)
 		for _, descendant in ipairs(reel:GetDescendants()) do
 			ThemeManager.UnbindInstance(descendant)
@@ -186,12 +202,15 @@ function ValueReadout.new(parent, opts)
 		end
 	end
 
-	ThemeManager.BindColor(box, "BackgroundColor3", "InputBackgroundColor")
-	ThemeManager.BindColor(box, "TextColor3", "SecondaryTextColor")
 	ThemeManager.OnThemeApplied(function(liveTheme)
 		theme = liveTheme or theme
-		stroke:SetAttribute(UUID.Static("PageFadeBase"), REST_STROKE)
-		sync(true)
+		box.BackgroundColor3 = theme.InputBackgroundColor or box.BackgroundColor3
+		box.TextColor3 = theme.SecondaryTextColor or box.TextColor3
+		glow.Color = accentColor(theme)
+		glow:SetAttribute(UUID.Static("ThemeLive_Transparency"), 1)
+		box:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restFieldTransparency(theme))
+		box:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), 1)
+		sync(false)
 	end, box)
 
 	sync(false)

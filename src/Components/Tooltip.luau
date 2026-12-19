@@ -2,7 +2,8 @@
 	Aetheris/Components/Tooltip.luau
 
 	Floating tooltip created once and reused; :ShowAt positions it, :SetTheme
-	recolours it and :Hide dismisses it.
+	recolours it and :Hide dismisses it. Borderless surface with a floating panel
+	shadow; one live theme repaint keeps it in sync.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -16,6 +17,17 @@ local Tooltip = {}
 Tooltip.__index = Tooltip
 
 local FADE = 0.15
+local PANEL_SHADOW_BLUR = 18
+local PANEL_SHADOW_OFFSET_Y = 6
+local PANEL_SHADOW_REST = 0.45
+
+local function surfaceTransparency(theme)
+	return theme.PopupBackgroundTransparency ~= nil and math.max(theme.PopupBackgroundTransparency, 0.05) or 0.05
+end
+
+local function textTransparency(theme)
+	return theme.PopupTextTransparency or 0
+end
 
 function Tooltip.new(container, theme)
 	theme = ThemeManager.GetTheme(theme)
@@ -27,6 +39,7 @@ function Tooltip.new(container, theme)
 	root.GroupTransparency = 1
 	root.BackgroundColor3 = theme.PopupBackgroundColor or Color3.fromRGB(15, 15, 16)
 	root.BackgroundTransparency = 1
+	root:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), surfaceTransparency(theme))
 	root.AutomaticSize = Enum.AutomaticSize.XY
 	root.Size = UDim2.fromScale(0, 0)
 	root.ZIndex = 2000
@@ -38,19 +51,15 @@ function Tooltip.new(container, theme)
 	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = root
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = 0.85
-	stroke.Thickness = 1
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = root
-
+	-- Mask the shadow behind the translucent panel so only the outer halo shows.
 	local shadow = Instance.new("UIShadow")
-	shadow.Color = theme.PopupShadowColor or Color3.fromRGB(0, 0, 0)
-	shadow.BlurRadius = UDim.new(0, 12)
+	shadow.Name = UUID.Static("PanelShadow")
+	shadow.ShowBehindParent = false
+	shadow.BlurRadius = UDim.new(0, PANEL_SHADOW_BLUR)
+	shadow.Offset = UDim2.fromOffset(0, PANEL_SHADOW_OFFSET_Y)
+	shadow.Color = theme.PopupShadowColor or theme.NotificationShadowColor or Color3.fromRGB(0, 0, 0)
 	shadow.Transparency = 1
 	shadow.Parent = root
-	self._stroke = stroke
 	self._shadow = shadow
 
 	local padding = Instance.new("UIPadding")
@@ -70,6 +79,7 @@ function Tooltip.new(container, theme)
 	label.TextSize = 12
 	label.TextColor3 = theme.PopupTextColor or Color3.fromRGB(255, 255, 255)
 	label.TextTransparency = 1
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency(theme))
 	label.Text = ""
 	label.TextXAlignment = Enum.TextXAlignment.Center
 	label.TextYAlignment = Enum.TextYAlignment.Center
@@ -78,26 +88,45 @@ function Tooltip.new(container, theme)
 
 	self._shown = false
 	self._theme = theme
-	self._surface = theme.PopupBackgroundTransparency ~= nil and math.max(theme.PopupBackgroundTransparency, 0.05)
-		or 0.05
+	self._surface = surfaceTransparency(theme)
+
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		local surface = surfaceTransparency(t)
+		self._surface = surface
+		root.BackgroundColor3 = t.PopupBackgroundColor or root.BackgroundColor3
+		root:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), surface)
+		label.TextColor3 = t.PopupTextColor or label.TextColor3
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency(t))
+		shadow.Color = t.PopupShadowColor or t.NotificationShadowColor or shadow.Color
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, root)
+	self._applyTheme = applyTheme
+	self._unregisterTheme = unregisterTheme
+
 	return self
 end
 
 function Tooltip:SetTheme(theme)
-	theme = ThemeManager.GetTheme(theme)
-	self._theme = theme
-	self._surface = theme.PopupBackgroundTransparency ~= nil and math.max(theme.PopupBackgroundTransparency, 0.05)
-		or 0.05
-	self.Root.BackgroundColor3 = theme.PopupBackgroundColor or Color3.fromRGB(15, 15, 16)
-	self.Label.TextColor3 = theme.PopupTextColor or Color3.fromRGB(255, 255, 255)
-	local stroke = self.Root:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	if self._applyTheme then
+		self._applyTheme(theme)
 	end
-	local shadow = self.Root:FindFirstChildOfClass("UIShadow")
-	if shadow then
-		shadow.Color = theme.PopupShadowColor or Color3.fromRGB(0, 0, 0)
+end
+
+function Tooltip:Destroy()
+	if self._unregisterTheme then
+		self._unregisterTheme()
+		self._unregisterTheme = nil
 	end
+	if self.Root and self.Root.Parent then
+		self.Root:Destroy()
+	end
+	self._shown = false
 end
 
 -- Side is Left, Right, Top or Bottom relative to the anchor.
@@ -138,11 +167,8 @@ function Tooltip:ShowAt(anchor, text, side, gap)
 	local info = TweenInfo.new(FADE)
 	Tween.Play(self.Root, info, { BackgroundTransparency = self._surface or 0.05, GroupTransparency = 0 })
 	Tween.Play(self.Label, info, { TextTransparency = self._theme and (self._theme.PopupTextTransparency or 0) or 0 })
-	if self._stroke then
-		Tween.Play(self._stroke, info, { Transparency = 0.85 })
-	end
 	if self._shadow then
-		Tween.Play(self._shadow, info, { Transparency = 0.5 })
+		Tween.Play(self._shadow, info, { Transparency = PANEL_SHADOW_REST })
 	end
 end
 
@@ -154,14 +180,11 @@ function Tooltip:Hide()
 	local info = TweenInfo.new(FADE)
 	Tween.Play(self.Root, info, { BackgroundTransparency = 1, GroupTransparency = 1 })
 	Tween.Play(self.Label, info, { TextTransparency = 1 })
-	if self._stroke then
-		Tween.Play(self._stroke, info, { Transparency = 1 })
-	end
 	if self._shadow then
 		Tween.Play(self._shadow, info, { Transparency = 1 })
 	end
 	task.delay(FADE, function()
-		if not self._shown and self.Root then
+		if not self._shown and self.Root and self.Root.Parent then
 			self.Root.Visible = false
 		end
 	end)

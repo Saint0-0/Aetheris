@@ -10,7 +10,7 @@ The utility modules are the internal engine of Aetheris, and each one can be req
 | [Icons](utilities/icons.md) | The Lucide icon set as name to rbxassetid, exposed as Aetheris.Icons. |
 | [Odometer](utilities/odometer.md) | Per digit slot reel number roll, used by LiveStat. |
 | [Page Fade](utilities/page-fade.md) | Page transitions on top of Fade, with no CanvasGroup texture blur. |
-| [Fade](utilities/tree-fade.md) | The one fade engine: captures every opacity in a subtree and animates it on one timeline. |
+| [Fade](utilities/fade.md) | The one fade engine: captures every opacity in a subtree and animates it on one timeline. |
 | [KeybindDispatcher](utilities/keybinddispatcher.md) | One shared input listener for every Keybind row. |
 
 ## Requiring a utility

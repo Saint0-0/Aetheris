@@ -552,10 +552,6 @@ local function colorHex(c): string
 	return string.format("#%02X%02X%02X", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255))
 end
 
-function SyntaxHighlight.Tokenize(code: string?, language: string?): { Token }
-	return lex(if type(code) == "string" then code else "", compile(language))
-end
-
 function SyntaxHighlight.Render(code: string?, language: string?, palette: { [string]: any }?): string
 	local tokens = lex(if type(code) == "string" then code else "", compile(language))
 	local parts = {}

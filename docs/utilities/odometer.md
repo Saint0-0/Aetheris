@@ -34,4 +34,5 @@ odo:setTransparency(1)
 | --- | --- |
 | `:snap(text)` | Set the value with no roll. |
 | `:to(text, up)` | Roll toward the value. `up` picks the direction. |
+| `:setColor(color)` | Set the text colour of every glyph. |
 | `:setTransparency(value)` | Set the transparency of every glyph. |

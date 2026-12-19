@@ -162,8 +162,6 @@ function Window.new(Settings)
 	local minimizeKeyConnection
 	local inputEndedConnection
 	local clockStopped = false
-	-- Assigned once the shadow exists; the drag and resize handlers run later.
-	local setWindowMotion
 
 	local ScreenGui = Instance.new("ScreenGui")
 	ScreenGui.Name = Settings.ScreenGuiName or UUID.Static("Aetheris")
@@ -252,9 +250,6 @@ function Window.new(Settings)
 				dragStartPosition = MainFrame.AbsolutePosition
 				dragCurrent = nil
 				dragTarget = nil
-				if setWindowMotion then
-					setWindowMotion(true)
-				end
 
 				if inputEndedConnection then
 					inputEndedConnection:Disconnect()
@@ -267,9 +262,6 @@ function Window.new(Settings)
 						dragging = false
 						dragCurrent = nil
 						dragTarget = nil
-						if setWindowMotion then
-							setWindowMotion(false)
-						end
 						if inputEndedConnection then
 							inputEndedConnection:Disconnect()
 							inputEndedConnection = nil
@@ -316,13 +308,6 @@ function Window.new(Settings)
 	MainFrameShadow.BlurRadius = UDim.new(0, 26)
 	MainFrameShadow.Offset = UDim2.fromOffset(0, 10)
 	MainFrameShadow.Parent = MainFrame
-
-	setWindowMotion = function(moving)
-		local radius = if moving then 18 else 26
-		if MainFrameShadow.BlurRadius.Offset ~= radius then
-			MainFrameShadow.BlurRadius = UDim.new(0, radius)
-		end
-	end
 
 	local MainFrameSizeConstraint = Instance.new("UISizeConstraint")
 	MainFrameSizeConstraint.MinSize = Vector2.new(425, 360)
@@ -630,7 +615,7 @@ function Window.new(Settings)
 	TabList.BorderSizePixel = 0
 	TabList.BackgroundTransparency = 1
 	TabList.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left
-	TabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	TabList.AutomaticCanvasSize = Enum.AutomaticSize.None
 	TabList.Size = UDim2.new(1, 0, 1, -145)
 	TabList.Position = UDim2.fromOffset(0, 94)
 	TabList.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -642,6 +627,46 @@ function Window.new(Settings)
 	TabListLayout.Padding = UDim.new(0, 12)
 	TabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	TabListLayout.Parent = TabList
+
+	-- AutomaticCanvasSize can leave stale scroll extent, so size the canvas from the layout.
+	local TAB_LIST_TRAILING_PAD = 8
+	local function syncTabListCanvas()
+		local content = TabListLayout.AbsoluteContentSize
+		local compact = TabListLayout.FillDirection == Enum.FillDirection.Horizontal
+		local canvasWidth, canvasHeight
+		if compact then
+			local compactPad = TabList:FindFirstChild(UUID.Static("CompactPad"))
+			local leftPad = 0
+			if compactPad and compactPad:IsA("UIPadding") then
+				leftPad = compactPad.PaddingLeft.Offset
+			end
+			canvasWidth = math.ceil(content.X + leftPad + TAB_LIST_TRAILING_PAD)
+			canvasHeight = 0
+		else
+			canvasWidth = 0
+			canvasHeight = math.ceil(content.Y + TAB_LIST_TRAILING_PAD)
+		end
+		local canvasSize = if compact then UDim2.new(0, canvasWidth, 1, 0) else UDim2.fromOffset(0, canvasHeight)
+		if TabList.CanvasSize ~= canvasSize then
+			TabList.CanvasSize = canvasSize
+		end
+		local maxScroll = math.max(
+			(if compact then canvasWidth else canvasHeight)
+				- (if compact then TabList.AbsoluteSize.X else TabList.AbsoluteSize.Y),
+			0
+		)
+		local position = TabList.CanvasPosition
+		local nextX = math.min(position.X, if compact then maxScroll else position.X)
+		local nextY = math.min(position.Y, if compact then position.Y else maxScroll)
+		if nextX ~= position.X or nextY ~= position.Y then
+			TabList.CanvasPosition = Vector2.new(nextX, nextY)
+		end
+	end
+	TabListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncTabListCanvas)
+	TabList:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTabListCanvas)
+	TabList.ChildAdded:Connect(syncTabListCanvas)
+	TabList.ChildRemoved:Connect(syncTabListCanvas)
+	syncTabListCanvas()
 
 	local SearchBar = Instance.new("Frame")
 	SearchBar.Name = UUID.Static("SearchBar")
@@ -657,6 +682,16 @@ function Window.new(Settings)
 	local SearchBoxCorner = Instance.new("UICorner")
 	SearchBoxCorner.CornerRadius = UDim.new(0, 6)
 	SearchBoxCorner.Parent = SearchBar
+
+	-- Fades in while the search box is focused so the field lifts off the sidebar.
+	local SearchBarShadow = Instance.new("UIShadow")
+	SearchBarShadow.Name = UUID.Static("PanelShadow")
+	SearchBarShadow.ShowBehindParent = false
+	SearchBarShadow.BlurRadius = UDim.new(0, 18)
+	SearchBarShadow.Offset = UDim2.fromOffset(0, 6)
+	SearchBarShadow.Transparency = 1
+	SearchBarShadow.Color = theme.PopupShadowColor or theme.NotificationShadowColor or Color3.fromRGB(0, 0, 0)
+	SearchBarShadow.Parent = SearchBar
 
 	local SearchBoxStroke = Instance.new("UIStroke")
 	SearchBoxStroke.Transparency = 1
@@ -711,6 +746,7 @@ function Window.new(Settings)
 		SearchBar:SetAttribute(UUID.Static("IsSearchFocused"), true)
 		local liveTheme = self._theme or theme
 		Tween.Play(SearchBar, "Fast", { BackgroundTransparency = liveTheme.SearchBarBackgroundTransparency or 0 })
+		Tween.Play(SearchBarShadow, "Fast", { Transparency = 0.45 })
 		SearchBoxStroke.Color = liveTheme.StrokeColor or SearchBoxStroke.Color
 		Tween.Play(SearchBoxStroke, "Fast", { Transparency = liveTheme.StrokeTransparency or 0.95 })
 		Tween.Play(SearchIcon, "Fast", { ImageTransparency = 0.2 })
@@ -719,6 +755,7 @@ function Window.new(Settings)
 	SearchBox.FocusLost:Connect(function()
 		SearchBar:SetAttribute(UUID.Static("IsSearchFocused"), false)
 		Tween.Play(SearchBar, "Fast", { BackgroundTransparency = 1 })
+		Tween.Play(SearchBarShadow, "Fast", { Transparency = 1 })
 		Tween.Play(SearchBoxStroke, "Fast", { Transparency = 1 })
 		Tween.Play(SearchIcon, "Fast", { ImageTransparency = 0.5 })
 		Tween.Play(SearchBarBottomDivider, "Fast", { BackgroundTransparency = 0.9 })
@@ -1312,9 +1349,6 @@ function Window.new(Settings)
 					resizeScale = 1
 				end
 				resizeStartSize = MainFrame.AbsoluteSize / resizeScale
-				if setWindowMotion then
-					setWindowMotion(true)
-				end
 
 				if inputEndedConnection then
 					inputEndedConnection:Disconnect()
@@ -1327,9 +1361,6 @@ function Window.new(Settings)
 						resizing = false
 						updateResizeVisual()
 						stopResizeSteps()
-						if setWindowMotion then
-							setWindowMotion(false)
-						end
 						if inputEndedConnection then
 							inputEndedConnection:Disconnect()
 							inputEndedConnection = nil
@@ -1469,7 +1500,6 @@ function Window.new(Settings)
 				tabListAnchor = TabList.AnchorPoint,
 				tabListFill = TabListLayout.FillDirection,
 				tabListScrollDir = TabList.ScrollingDirection,
-				tabListAutoSize = TabList.AutomaticCanvasSize,
 				tabListVBarPos = TabList.VerticalScrollBarPosition,
 				tabListParent = TabList.Parent,
 				tabListZ = TabList.ZIndex,
@@ -1554,8 +1584,7 @@ function Window.new(Settings)
 				TabList.ScrollingDirection = Enum.ScrollingDirection.X
 				TabList:SetAttribute(UUID.Static("CompactNoScrollbar"), true)
 				ScrollBar.SetEnabled(tabListScrollBar, false)
-				TabList.AutomaticCanvasSize = Enum.AutomaticSize.X
-				TabList.CanvasSize = UDim2.fromScale(0, 1)
+				TabList.AutomaticCanvasSize = Enum.AutomaticSize.None
 				TabList.CanvasPosition = Vector2.new(0, 0)
 				TabList.AnchorPoint = Vector2.new(0.5, 0)
 				TabList.Position = UDim2.new(0.5, 0, 0, 65)
@@ -1610,6 +1639,7 @@ function Window.new(Settings)
 				end
 				MainFrameSizeConstraint.MinSize = Vector2.new(425, 380)
 				TabList.Position = UDim2.new(0.5, 0, 0, 60)
+				syncTabListCanvas()
 				Tween.Play(TabList, "Smooth", { Position = UDim2.new(0.5, 0, 0, 65) })
 			else
 				Tween.CancelProperty(Content, "Position")
@@ -1635,7 +1665,7 @@ function Window.new(Settings)
 				TabList.ScrollingDirection = saved.tabListScrollDir
 				TabList:SetAttribute(UUID.Static("CompactNoScrollbar"), false)
 				ScrollBar.SetEnabled(tabListScrollBar, true)
-				TabList.AutomaticCanvasSize = saved.tabListAutoSize
+				TabList.AutomaticCanvasSize = Enum.AutomaticSize.None
 				TabList.VerticalScrollBarPosition = saved.tabListVBarPos
 				TabListLayout.FillDirection = saved.tabListFill
 				TabListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -1673,6 +1703,7 @@ function Window.new(Settings)
 					self.TabGroup:SetCompact(false)
 				end
 				MainFrameSizeConstraint.MinSize = saved.minSize
+				syncTabListCanvas()
 				saved = nil
 			end
 		end
@@ -1925,12 +1956,11 @@ function Window.new(Settings)
 		grad.Rotation = 0
 		grad.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0.000, 0),
-			NumberSequenceKeypoint.new(0.134, 0.3),
-			NumberSequenceKeypoint.new(0.242, 0.53125),
-			NumberSequenceKeypoint.new(0.371, 0.69375),
-			NumberSequenceKeypoint.new(0.484, 0.80625),
-			NumberSequenceKeypoint.new(0.590, 0.91875),
-			NumberSequenceKeypoint.new(0.681, 0.975),
+			NumberSequenceKeypoint.new(0.150, 0.09),
+			NumberSequenceKeypoint.new(0.320, 0.30),
+			NumberSequenceKeypoint.new(0.500, 0.52),
+			NumberSequenceKeypoint.new(0.680, 0.74),
+			NumberSequenceKeypoint.new(0.850, 0.93),
 			NumberSequenceKeypoint.new(1.000, 1),
 		})
 		grad.Parent = back
@@ -2049,6 +2079,7 @@ function Window.new(Settings)
 		end
 		minimizeState = "minimizing"
 		self._minimized = true
+		ScrollBar.DismissAll()
 		if self._popover then
 			self._popover:Hide()
 		end
@@ -2064,7 +2095,7 @@ function Window.new(Settings)
 		PageFade.Hide(MainFrame, false, function()
 			MainFrame.Visible = false
 			-- Components retract after the window is invisible, so the collapse is never in plain sight.
-			PageAwareness.Refresh()
+			PageAwareness.Refresh(true)
 			pillHovered = false
 			pill.Visible = true
 			pill.BackgroundTransparency = 0.05
@@ -2089,8 +2120,9 @@ function Window.new(Settings)
 		Sound.Play("UIOpen")
 		tooltip:Hide()
 		MainFrame.Visible = true
-		-- Components expand before the fade starts so a slider fill moves with the opening animation.
-		PageAwareness.Refresh()
+		ScrollBar.RestoreAll()
+		-- Components settle before the fade starts so the opening fade restores a settled page.
+		PageAwareness.Refresh(true)
 		for _, layer in ipairs(minimizedPageLayers) do
 			if layer.Parent then
 				PageFade.Show(layer, false, nil, PageFade.WINDOW_PRESET)
@@ -2359,12 +2391,15 @@ function Window.new(Settings)
 		refreshWallpapers(t)
 
 		local searchFocused = SearchBar:GetAttribute(UUID.Static("IsSearchFocused"))
+		SearchBarShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or SearchBarShadow.Color
 		if searchFocused then
 			SearchBar.BackgroundTransparency = t.SearchBarBackgroundTransparency or 0
 			SearchBoxStroke.Transparency = t.StrokeTransparency or 0.95
+			SearchBarShadow.Transparency = 0.45
 		else
 			SearchBar.BackgroundTransparency = 1
 			SearchBoxStroke.Transparency = 1
+			SearchBarShadow.Transparency = 1
 		end
 
 		if me._refreshPill then
@@ -2509,28 +2544,68 @@ function Window:NavigateTo(name)
 	if type(name) ~= "string" or name == "" then
 		return false
 	end
-	local settingsTab = self.SettingsTabGroup and self.SettingsTabGroup:SetActiveTabByName(name)
+	local settingsGroup = self.SettingsTabGroup
+	local settingsTab
+	if settingsGroup then
+		for _, candidate in ipairs(settingsGroup.Tabs) do
+			if candidate.Name == name then
+				settingsTab = candidate
+				break
+			end
+		end
+	end
 	if settingsTab then
+		local fromMain = self.SettingsPages ~= nil and not self.SettingsPages.Visible
+		local same = settingsGroup.ActiveTab == settingsTab
+		if fromMain then
+			local currentMain = self.TabGroup and self.TabGroup.ActiveTab
+			if currentMain and currentMain.ContentScroller then
+				PageAwareness.SetActiveIn(currentMain.ContentScroller, false, true)
+			end
+		end
 		if self.TabContent then
 			self.TabContent.Visible = false
 		end
 		if self.SettingsPages then
 			self.SettingsPages.Visible = true
 		end
-		self.SettingsTabGroup:RefreshTitle()
-		PageAwareness.Refresh()
+		settingsGroup:SetActiveTab(settingsTab)
+		settingsGroup:RefreshTitle()
+		if fromMain and same then
+			PageAwareness.Refresh()
+		end
 		return true
 	end
-	local tab = self.TabGroup and self.TabGroup:SetActiveTabByName(name)
+	local tabGroup = self.TabGroup
+	local tab
+	if tabGroup then
+		for _, candidate in ipairs(tabGroup.Tabs) do
+			if candidate.Name == name then
+				tab = candidate
+				break
+			end
+		end
+	end
 	if tab then
+		local wasSettings = self.SettingsPages ~= nil and self.SettingsPages.Visible
+		local same = tabGroup.ActiveTab == tab
+		if wasSettings then
+			local activeSettings = settingsGroup and settingsGroup.ActiveTab
+			if activeSettings and activeSettings.Page then
+				PageAwareness.SetActiveIn(activeSettings.Page, false, true)
+			end
+		end
 		if self.SettingsPages then
 			self.SettingsPages.Visible = false
 		end
 		if self.TabContent then
 			self.TabContent.Visible = true
 		end
-		self.TabGroup:SyncTitle()
-		PageAwareness.Refresh()
+		tabGroup:SetActiveTab(tab)
+		tabGroup:SyncTitle()
+		if wasSettings and same then
+			PageAwareness.Refresh()
+		end
 		return true
 	end
 	return false
@@ -2669,6 +2744,29 @@ function Window:Tab(name, icon)
 	return tab
 end
 
+function Window:Plugins(name, icon, opts)
+	local options = table.clone(opts or {})
+	local tabName = name or options.Title or "Plugins"
+	options.Title = options.Title or tabName
+	local tab = self.TabGroup:Tab({
+		Name = tabName,
+		Icon = icon,
+		FullWidth = true,
+	})
+	if self._refreshPill then
+		self._refreshPill()
+	end
+	local HubUI = require("../Hub/HubUI")
+	local page, err = HubUI.new(self, tab, options)
+	if not page then
+		return nil, err
+	end
+	self:OnDestroy(function()
+		page:Destroy()
+	end)
+	return page
+end
+
 function Window:Divider()
 	return self.TabGroup:Divider()
 end
@@ -2745,6 +2843,7 @@ function Window:DropdownPopUp(id, Settings)
 	end
 
 	Settings.Theme = self._theme
+	Settings.Window = self
 
 	if not self._dropdownPopups then
 		self._dropdownPopups = {}

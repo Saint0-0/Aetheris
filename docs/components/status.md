@@ -2,6 +2,8 @@
 
 A small readout panel: a heading plus up to eight coloured lines. Handy for live API or server state.
 
+The panel is borderless with a soft floating `UIShadow` halo behind the translucent fill. The fill, shadow, heading and entry text repaint live on theme switches, and `ApplyTheme(theme?)` reapplies the same treatment.
+
 ```lua
 local status = section:Status({
 	Name = "API status",
@@ -37,6 +39,7 @@ Eight entries is the cap. Anything past that is dropped.
 | `:SetName(string)` | Change the heading. |
 | `:SetVisible(bool)` | Show or hide. |
 | `:GetVisible()` | Returns whether it is showing. |
+| `:ApplyTheme(theme?)` | Reapply the panel fill, shadow and text colours. |
 | `:Destroy()` | Remove the panel. |
 
 ## Screenshot

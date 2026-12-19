@@ -19,7 +19,6 @@ local TextService = game:GetService("TextService")
 local Tween = require("../Utils/Tween")
 local UUID = require("../Utils/UUID")
 local Sound = require("../Utils/Sound")
-local Aurora = require("../Utils/Aurora")
 local Odometer = require("../Utils/Odometer")
 local Security = require("../Utils/Security")
 local ThemeManager = require("../Themes/ThemeManager")
@@ -57,13 +56,26 @@ local CARD_GAP = 10
 local function loadingCardHeight(_stepCount)
 	return KEY_HEIGHT
 end
-local HEADER_ROW_Y = HEADER_HEIGHT / 2 - 4
-local HEADER_CLOSE = 28
-local HEADER_INSET = 12
+local HEADER_CLOSE = 30
+local HEADER_INSET = 16
+local CORNER_SHELL = 20
+local SHADOW_BLUR = 40
+local SHADOW_OFFSET_Y = 12
+local SHADOW_REST = 0.28
+local CARD_BG_REST = 0.72
+local CARD_BG_HOVER = 0.56
+local FIELD_BG_REST = 0.72
+local FIELD_BG_FOCUS = 0.56
+local TILE_BOTTOM = 0.82
+local CLOSE_BG_REST = 0.55
+local CLOSE_BG_HOVER = 0.4
+local CLOSE_ICON_REST = 0.3
+local CLOSE_ICON_HOVER = 0
+local LIFT = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
+local CLOSE_ICON = Icons["x"] or Icons["circle-x"] or "rbxassetid://76821953846248"
 
 local PRELOAD_IMAGES = {
 	"rbxassetid://92458734285074",
@@ -211,23 +223,63 @@ local function agoText(timestamp)
 	return math.floor(seconds / 86400) .. "d ago"
 end
 
+local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 local FALLBACK_NEUTRAL = Color3.fromRGB(34, 34, 38)
+local FALLBACK_ACCENT = Color3.fromRGB(96, 165, 250)
+local FALLBACK_TEXT = Color3.new(1, 1, 1)
+local FALLBACK_SECONDARY = Color3.fromRGB(200, 200, 200)
 local AURORA_TINT = 0.14
 
 local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
-local function cardBase(theme)
-	return (theme and theme.PopupNeutralColor) or (theme and theme.ComponentBackgroundColor) or FALLBACK_NEUTRAL
+local function contrastText(color)
+	if isDark(color) then
+		return Color3.fromRGB(255, 255, 255)
+	end
+	return Color3.fromRGB(18, 18, 20)
 end
 
-local function stampCardGradient(gradient, theme)
-	local base = cardBase(theme)
+local function themeBase(theme)
+	return (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
+end
+
+local function themeNeutral(theme)
+	return (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
+end
+
+local function themeText(theme)
+	return (theme and (theme.PopupTextColor or theme.TitleTextColor)) or FALLBACK_TEXT
+end
+
+local function themeAccent(theme)
+	return (theme and (theme.AccentColor or theme.PrimaryColor)) or FALLBACK_ACCENT
+end
+
+local function themePrimary(theme)
+	return (theme and theme.PrimaryTextColor) or FALLBACK_TEXT
+end
+
+local function themeSecondary(theme)
+	return (theme and theme.SecondaryTextColor) or FALLBACK_SECONDARY
+end
+
+local function titleTransparency(theme)
+	return math.clamp(((theme and theme.PopupTextTransparency) or 0.2) * 0.5, 0.02, 0.25)
+end
+
+local function secondaryTransparency(theme)
+	return (theme and theme.SecondaryTextTransparency) or 0.4
+end
+
+-- A 35 deg corner wash tinted by the card or icon colour.
+local function stampCardGradient(gradient, theme, tint)
+	local base = themeNeutral(theme)
 	local bottom = if isDark(base) then 0.72 else 0.9
 	local corner = Color3.new(1, 1, 1)
-	if theme and theme.AccentColor then
-		corner = corner:Lerp(theme.AccentColor, AURORA_TINT)
+	if tint ~= nil then
+		corner = corner:Lerp(tint, AURORA_TINT)
 	end
 	gradient.Rotation = 35
 	gradient.Color = ColorSequence.new({
@@ -237,11 +289,22 @@ local function stampCardGradient(gradient, theme)
 	})
 end
 
+local function addSheen(parent)
+	return new("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.new(TILE_BOTTOM, TILE_BOTTOM, TILE_BOTTOM)),
+		}),
+		Parent = parent,
+	})
+end
+
 local function tileFill(tint, base)
 	if isDark(base) then
-		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
+		return base:Lerp(tint, 0.42):Lerp(Color3.new(0, 0, 0), 0.32)
 	end
-	return base:Lerp(tint, 0.3)
+	return base:Lerp(tint, 0.2)
 end
 
 local function neutralTile(base)
@@ -254,32 +317,65 @@ end
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
-		return Color3.fromHSV(h, math.min(s, 0.75), math.max(v, 0.92))
+		return Color3.fromHSV(h, math.min(s, 0.72), math.max(v, 0.95))
 	end
-	return color:Lerp(Color3.new(0, 0, 0), 0.3)
+	return color:Lerp(Color3.new(0, 0, 0), 0.25)
 end
 
-local function rememberGradient(self, gradient)
+local function rememberGradient(self, gradient, tint, accentTint)
 	self._cardGradients = self._cardGradients or {}
-	self._cardGradients[#self._cardGradients + 1] = gradient
+	self._cardGradients[#self._cardGradients + 1] = {
+		Gradient = gradient,
+		Tint = tint,
+		Accent = accentTint == true,
+	}
 end
 
-local function rememberTile(self, tile, glyph, rim, tint, preserve)
+local function rememberTile(self, tile, glyph, tint)
 	self._tiles = self._tiles or {}
-	self._tiles[#self._tiles + 1] = { Tile = tile, Glyph = glyph, Rim = rim, Tint = tint, Preserve = preserve }
+	self._tiles[#self._tiles + 1] = { Tile = tile, Glyph = glyph, Tint = tint }
 end
 
 local function restampTiles(self, theme)
-	local base = cardBase(theme)
-	local accent = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
+	local base = themeBase(theme)
 	for _, record in ipairs(self._tiles or {}) do
-		local tint = record.Tint or accent
+		local tint = record.Tint or themeAccent(theme)
 		record.Tile.BackgroundColor3 = tileFill(tint, base)
-		if not record.Preserve then
+		if record.Glyph then
 			record.Glyph.ImageColor3 = accentText(tint, isDark(base))
 		end
-		if record.Rim then
-			record.Rim.Color = tint
+	end
+end
+
+local function rememberGlassCard(self, card)
+	self._glassCards = self._glassCards or {}
+	self._glassCards[#self._glassCards + 1] = card
+end
+
+local function rememberHover(self, inst, prop, rest)
+	self._hoverResets = self._hoverResets or {}
+	self._hoverResets[#self._hoverResets + 1] = { Inst = inst, Prop = prop, Rest = rest }
+end
+
+local function bindHover(self, button, hoverProps, restProps, icon, iconHoverProps, iconRestProps)
+	button.MouseEnter:Connect(function()
+		Tween.Play(button, LIFT, hoverProps)
+		if icon and iconHoverProps then
+			Tween.Play(icon, LIFT, iconHoverProps)
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		Tween.Play(button, LIFT, restProps)
+		if icon and iconRestProps then
+			Tween.Play(icon, LIFT, iconRestProps)
+		end
+	end)
+	for prop, rest in pairs(restProps) do
+		rememberHover(self, button, prop, rest)
+	end
+	if icon and iconRestProps then
+		for prop, rest in pairs(iconRestProps) do
+			rememberHover(self, icon, prop, rest)
 		end
 	end
 end
@@ -337,14 +433,13 @@ local function buildCard(self)
 	local uiScale = tonumber(SettingsStore.Get("UIScale")) or 1
 	local cardScale = cardScaleFor(viewport, uiScale)
 	local loadingHeight = loadingCardHeight(#self._steps)
-	self._loadingHeight = loadingHeight
 
 	local card = new("CanvasGroup", {
 		Name = UUID.Static("Card"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(CARD_WIDTH, loadingHeight),
-		BackgroundColor3 = theme.WindowColor or Color3.fromRGB(15, 15, 16),
+		BackgroundColor3 = themeBase(theme),
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		GroupTransparency = 1,
@@ -353,7 +448,6 @@ local function buildCard(self)
 	self._card = card
 
 	local cardScaleObject = new("UIScale", { Scale = cardScale, Parent = card })
-	self._cardScaleObject = cardScaleObject
 	if camera then
 		self._viewportConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
 			if card.Parent then
@@ -361,41 +455,49 @@ local function buildCard(self)
 			end
 		end)
 	end
-	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = card })
-	new("UIGradient", {
-		Name = UUID.Static("CardWash"),
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.new(0.9, 0.9, 0.9)),
-			ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-		}),
-		Parent = card,
-	})
-	local stroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-		Transparency = 0,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = card,
-	})
-	new("UIGradient", {
-		Name = UUID.Static("CardRim"),
-		Rotation = 90,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.84),
-			NumberSequenceKeypoint.new(0.5, 0.92),
-			NumberSequenceKeypoint.new(1, 0.78),
-		}),
-		Parent = stroke,
-	})
+	new("UICorner", { CornerRadius = UDim.new(0, CORNER_SHELL), Parent = card })
 	local shadow = new("UIShadow", {
-		Color = theme.MainframeShadowColor or Color3.new(0, 0, 0),
-		Transparency = 0.45,
-		BlurRadius = UDim.new(0, 26),
-		Offset = UDim2.fromOffset(0, 10),
+		Color = theme.PopupShadowColor or theme.NotificationShadowColor or Color3.new(0, 0, 0),
+		Transparency = SHADOW_REST,
+		BlurRadius = UDim.new(0, SHADOW_BLUR),
+		Offset = UDim2.fromOffset(0, SHADOW_OFFSET_Y),
 		Parent = card,
 	})
 	shadow:SetAttribute(UUID.Static("PageFadeBase"), shadow.Transparency)
+
+	local aura = new("Frame", {
+		Name = UUID.Static("Aura"),
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, 0),
+		BackgroundColor3 = themeAccent(theme),
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+		ZIndex = 12,
+		Parent = card,
+	})
+	new("UICorner", { CornerRadius = UDim.new(0, CORNER_SHELL), Parent = aura })
+	new("UIGradient", {
+		Rotation = 35,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.78),
+			NumberSequenceKeypoint.new(0.25, 0.94),
+			NumberSequenceKeypoint.new(0.55, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Parent = aura,
+	})
+	self._aura = aura
+
+	local content = new("Frame", {
+		Name = UUID.Static("Content"),
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 13,
+		Parent = card,
+	})
+	self._content = content
 
 	local clip = new("Frame", {
 		Name = UUID.Static("Clip"),
@@ -404,20 +506,13 @@ local function buildCard(self)
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 0,
-		Parent = card,
+		Parent = content,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = clip })
-	self._aurora = Aurora.new(clip, {
-		Theme = theme,
-		Transparency = 0.45,
-		Enabled = false,
-		Position = UDim2.fromOffset(SPLIT_X, 0),
-		Size = UDim2.new(0, CARD_WIDTH - SPLIT_X, 1, 0),
-	})
+	new("UICorner", { CornerRadius = UDim.new(0, CORNER_SHELL), Parent = clip })
 
 	-- Without a backdrop image the artwork keeps a theme wash and a brand mark.
-	local artBase = cardBase(theme)
-	local artAccent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+	local artBase = themeNeutral(theme)
+	local artAccent = themeAccent(theme)
 	-- Tinted rather than darkened: on Obsidian the base is already near black.
 	artBase = artBase:Lerp(artAccent, if isDark(artBase) then 0.1 else 0)
 	local artwork = new("Frame", {
@@ -462,7 +557,7 @@ local function buildCard(self)
 		ZIndex = 1,
 		Parent = artwork,
 	})
-	local bgFade = new("UIGradient", {
+	new("UIGradient", {
 		Name = UUID.Static("BackdropFade"),
 		Rotation = 0,
 		Transparency = NumberSequence.new({
@@ -482,7 +577,7 @@ local function buildCard(self)
 		ZIndex = 2,
 		Parent = artwork,
 	})
-	local artScrimGradient = new("UIGradient", {
+	new("UIGradient", {
 		Name = UUID.Static("ArtScrimFade"),
 		Rotation = 0,
 		Transparency = NumberSequence.new({
@@ -501,7 +596,7 @@ local function buildCard(self)
 		ZIndex = 2,
 		Parent = artwork,
 	})
-	local topScrimGradient = new("UIGradient", {
+	new("UIGradient", {
 		Name = UUID.Static("TopScrimFade"),
 		Rotation = 90,
 		Transparency = NumberSequence.new({
@@ -521,7 +616,7 @@ local function buildCard(self)
 		ZIndex = 2,
 		Parent = artwork,
 	})
-	local bottomScrimGradient = new("UIGradient", {
+	new("UIGradient", {
 		Name = UUID.Static("BottomScrimFade"),
 		Rotation = 90,
 		Transparency = NumberSequence.new({
@@ -530,17 +625,11 @@ local function buildCard(self)
 		}),
 		Parent = bottomScrim,
 	})
-	self._artwork = artwork
 	self._artWash = artWash
 	self._artMark = artMark
-	self._bgImage = bgImage
-	self._bgFade = bgFade
 	self._artScrim = artScrim
-	self._artScrimGradient = artScrimGradient
 	self._topScrim = topScrim
-	self._topScrimGradient = topScrimGradient
 	self._bottomScrim = bottomScrim
-	self._bottomScrimGradient = bottomScrimGradient
 
 	-- Scrims only earn their place over a photo; otherwise they flatten the tint.
 	local hasArt = self._background ~= nil
@@ -554,7 +643,7 @@ local function buildCard(self)
 		Size = UDim2.new(1, 0, 0, 46),
 		BackgroundTransparency = 1,
 		ZIndex = 5,
-		Parent = card,
+		Parent = content,
 	})
 	do
 		local dragging = false
@@ -614,43 +703,37 @@ local function buildCard(self)
 		BackgroundTransparency = 1,
 		GroupTransparency = 1,
 		ZIndex = 4,
-		Parent = card,
+		Parent = content,
 	})
 	self._headerGroup = headerGroup
 
-	local brandBase = cardBase(theme)
-	local brandAccent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+	local tileBase = themeBase(theme)
+	local accent = themeAccent(theme)
 	local brandTile = new("Frame", {
 		Name = UUID.Static("BrandTile"),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(18, 35),
 		Size = UDim2.fromOffset(32, 32),
-		BackgroundColor3 = tileFill(brandAccent, brandBase),
+		BackgroundColor3 = tileFill(accent, tileBase),
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		Parent = headerGroup,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 9), Parent = brandTile })
-	local brandRim = new("UIStroke", {
-		Color = brandAccent,
-		Transparency = 0.8,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = brandTile,
-	})
+	addSheen(brandTile)
 	local brandIcon = new("ImageLabel", {
 		Name = UUID.Static("BrandIcon"),
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Image = "rbxassetid://92458734285074",
-		ImageColor3 = Color3.new(1, 1, 1),
+		ImageColor3 = accentText(accent, isDark(tileBase)),
 		ScaleType = Enum.ScaleType.Crop,
 		ZIndex = 4,
 		Parent = brandTile,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 9), Parent = brandIcon })
-	rememberTile(self, brandTile, brandIcon, brandRim, nil, true)
+	rememberTile(self, brandTile, brandIcon)
 
 	local title = new("TextLabel", {
 		Name = UUID.Static("Title"),
@@ -660,8 +743,9 @@ local function buildCard(self)
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
 		Text = self._opts.Title or "Aetheris",
-		TextSize = 15,
-		TextColor3 = theme.TitleTextColor or Color3.new(1, 1, 1),
+		TextSize = 14,
+		TextColor3 = themeText(theme),
+		TextTransparency = titleTransparency(theme),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
@@ -671,12 +755,13 @@ local function buildCard(self)
 		Name = UUID.Static("Subtitle"),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(66, 45),
-		Size = UDim2.new(1, -(CONTENT_PAD + 44 + 120), 0, 12),
+		Size = UDim2.new(1, -(CONTENT_PAD + 44 + 120), 0, 14),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = "Key System",
-		TextSize = 10,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		TextSize = 11,
+		TextColor3 = themeSecondary(theme),
+		TextTransparency = secondaryTransparency(theme),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
@@ -685,47 +770,47 @@ local function buildCard(self)
 
 	local closeButton = new("ImageButton", {
 		Name = UUID.Static("CloseButton"),
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -HEADER_INSET, 0, HEADER_ROW_Y),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -HEADER_INSET, 0, 10),
 		Size = UDim2.fromOffset(HEADER_CLOSE, HEADER_CLOSE),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.92,
+		BackgroundColor3 = themeNeutral(theme),
+		BackgroundTransparency = CLOSE_BG_REST,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		ZIndex = 6,
-		Parent = card,
+		Parent = content,
 	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = closeButton })
 	local closeIcon = new("ImageLabel", {
 		Name = UUID.Static("CloseIcon"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(16, 16),
+		Size = UDim2.fromOffset(14, 14),
 		BackgroundTransparency = 1,
 		Image = CLOSE_ICON,
-		ImageColor3 = theme.PopupTextColor or Color3.fromRGB(255, 255, 255),
-		ImageTransparency = 0.35,
+		ImageColor3 = themeText(theme),
+		ImageTransparency = CLOSE_ICON_REST,
 		ZIndex = 6,
 		Parent = closeButton,
 	})
 	closeButton.MouseEnter:Connect(function()
-		Tween.Play(closeButton, ICON_IN, { BackgroundTransparency = 0.86 })
-		Tween.Play(closeIcon, ICON_IN, { ImageTransparency = 0 })
+		Tween.Play(closeButton, ICON_IN, { BackgroundTransparency = CLOSE_BG_HOVER })
+		Tween.Play(closeIcon, ICON_IN, { ImageTransparency = CLOSE_ICON_HOVER })
 	end)
 	closeButton.MouseLeave:Connect(function()
-		Tween.Play(closeButton, ICON_OUT, { BackgroundTransparency = 0.92 })
-		Tween.Play(closeIcon, ICON_OUT, { ImageTransparency = 0.35 })
+		Tween.Play(closeButton, ICON_OUT, { BackgroundTransparency = CLOSE_BG_REST })
+		Tween.Play(closeIcon, ICON_OUT, { ImageTransparency = CLOSE_ICON_REST })
 	end)
+	rememberHover(self, closeButton, "BackgroundTransparency", CLOSE_BG_REST)
+	rememberHover(self, closeIcon, "ImageTransparency", CLOSE_ICON_REST)
 	closeButton.MouseButton1Click:Connect(function()
 		self:_dismiss()
 	end)
 	self._closeButton = closeButton
 	self._closeIcon = closeIcon
-	self._headerStrokes = {}
 
 	self._title = title
 	self._subtitle = subtitle
-	self._stroke = stroke
 	self._shadow = shadow
 end
 
@@ -738,38 +823,35 @@ local function buildIntro(self)
 		Size = UDim2.new(0, CARD_WIDTH - SPLIT_X, 1, -HEADER_HEIGHT),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
-		Parent = self._card,
+		Parent = self._content,
 	})
 	self._introBody = body
 
+	local base = themeBase(theme)
+	local neutral = themeNeutral(theme)
+	local accent = themeAccent(theme)
 	local ringSize = 78
 	local ring = new("Frame", {
 		Name = UUID.Static("IntroRing"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.42),
 		Size = UDim2.fromOffset(ringSize, ringSize),
-		BackgroundTransparency = 1,
+		BackgroundColor3 = neutral:Lerp(accent, if isDark(base) then 0.26 else 0.14),
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
 		ZIndex = 4,
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
-	local ringStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-		Transparency = 0.2,
-		Thickness = 2,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = ring,
-	})
 	local comet = new("UIGradient", {
-		Color = ColorSequence.new(theme.AccentColor or Color3.fromRGB(14, 45, 178)),
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(0.14, 0.28),
-			NumberSequenceKeypoint.new(0.32, 0.86),
-			NumberSequenceKeypoint.new(1, 0.86),
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.4, Color3.new(0.62, 0.62, 0.62)),
+			ColorSequenceKeypoint.new(0.75, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
 		}),
 		Rotation = 0,
-		Parent = ringStroke,
+		Parent = ring,
 	})
 
 	local halo = new("Frame", {
@@ -777,7 +859,7 @@ local function buildIntro(self)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(62, 62),
-		BackgroundColor3 = theme.AccentColor or Color3.fromRGB(96, 165, 250),
+		BackgroundColor3 = accent,
 		BackgroundTransparency = 0.9,
 		BorderSizePixel = 0,
 		ZIndex = 3,
@@ -790,27 +872,19 @@ local function buildIntro(self)
 		{ BackgroundTransparency = 0.95 }
 	)
 
-	local introBase = cardBase(theme)
-	local introAccent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
 	local tile = new("Frame", {
 		Name = UUID.Static("IntroTile"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(46, 46),
-		BackgroundColor3 = tileFill(introAccent, introBase),
+		BackgroundColor3 = tileFill(accent, base),
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		Parent = ring,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = tile })
-	local tileRim = new("UIStroke", {
-		Color = introAccent,
-		Transparency = 0.8,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = tile,
-	})
+	addSheen(tile)
 	local introGlyph = new("ImageLabel", {
 		Name = UUID.Static("IntroIcon"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -818,14 +892,14 @@ local function buildIntro(self)
 		Size = UDim2.fromOffset(26, 26),
 		BackgroundTransparency = 1,
 		Image = "rbxassetid://92458734285074",
-		ImageColor3 = accentText(introAccent, isDark(introBase)),
+		ImageColor3 = accentText(accent, isDark(base)),
 		ScaleType = Enum.ScaleType.Fit,
 		ZIndex = 4,
 		Parent = tile,
 	})
-	rememberTile(self, tile, introGlyph, tileRim)
+	rememberTile(self, tile, introGlyph)
 
-	new("TextLabel", {
+	local introTitle = new("TextLabel", {
 		Name = UUID.Static("IntroBrand"),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0.5, ringSize / 2 + 18),
@@ -834,12 +908,13 @@ local function buildIntro(self)
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
 		Text = self._opts.Title or "Aetheris",
 		TextSize = 15,
-		TextColor3 = theme.TitleTextColor or Color3.new(1, 1, 1),
+		TextColor3 = themeText(theme),
+		TextTransparency = titleTransparency(theme),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 4,
 		Parent = body,
 	})
-	new("TextLabel", {
+	local introHint = new("TextLabel", {
 		Name = UUID.Static("IntroHint"),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0.5, ringSize / 2 + 38),
@@ -848,14 +923,18 @@ local function buildIntro(self)
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = "Getting things ready",
 		TextSize = 11,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		TextColor3 = themeSecondary(theme),
+		TextTransparency = secondaryTransparency(theme),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 4,
 		Parent = body,
 	})
 
+	self._introRing = ring
 	self._introComet = comet
 	self._introHalo = halo
+	self._introTitle = introTitle
+	self._introHint = introHint
 	self._introSpin = Tween.StartSpin(comet, { Rotation = 360 }, "SpinBurst")
 	self._introFadeTargets = captureFade(body)
 end
@@ -863,8 +942,8 @@ end
 -- Fills the left half during load, then hands it to the key card stack.
 local function buildSplash(self)
 	local theme = self._theme
-	local base = cardBase(theme)
-	local accent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+	local base = themeBase(theme)
+	local accent = themeAccent(theme)
 	local heroY = 0.44
 
 	local splash = new("CanvasGroup", {
@@ -872,40 +951,23 @@ local function buildSplash(self)
 		Size = UDim2.new(0, SPLIT_X, 1, 0),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
-		Parent = self._card,
+		Parent = self._content,
 	})
 	self._splash = splash
 
-	local tile = new("Frame", {
-		Name = UUID.Static("SplashTile"),
+	local glyph = new("ImageLabel", {
+		Name = UUID.Static("SplashGlyph"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, heroY),
 		Size = UDim2.fromOffset(64, 64),
-		BackgroundColor3 = tileFill(accent, base),
-		BorderSizePixel = 0,
+		BackgroundTransparency = 1,
+		Image = "rbxassetid://92458734285074",
+		ImageColor3 = accentText(accent, isDark(base)),
+		ScaleType = Enum.ScaleType.Fit,
 		ZIndex = 3,
 		Parent = splash,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 16), Parent = tile })
-	local tileRim = new("UIStroke", {
-		Color = accent,
-		Transparency = 0.75,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = tile,
-	})
-	local glyph = new("ImageLabel", {
-		Name = UUID.Static("SplashGlyph"),
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Image = "rbxassetid://92458734285074",
-		ImageColor3 = Color3.new(1, 1, 1),
-		ScaleType = Enum.ScaleType.Crop,
-		ZIndex = 3,
-		Parent = tile,
-	})
-	new("UICorner", { CornerRadius = UDim.new(0, 16), Parent = glyph })
-	rememberTile(self, tile, glyph, tileRim, nil, true)
+	self._splashGlyph = glyph
 
 	local title = new("TextLabel", {
 		Name = UUID.Static("SplashTitle"),
@@ -916,7 +978,8 @@ local function buildSplash(self)
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
 		Text = self._opts.Title or "Aetheris",
 		TextSize = 17,
-		TextColor3 = theme.TitleTextColor or Color3.new(1, 1, 1),
+		TextColor3 = themeText(theme),
+		TextTransparency = titleTransparency(theme),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
@@ -930,42 +993,36 @@ local function buildSplash(self)
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, heroY, 70),
 		Size = UDim2.fromOffset(64, 20),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.03, 1),
+		BackgroundColor3 = accent,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		Visible = version ~= nil,
 		ZIndex = 3,
 		Parent = splash,
 	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = chip })
-	local chipStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.new(1, 1, 1),
-		Transparency = 0.9,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = chip,
-	})
 	local chipText = new("TextLabel", {
 		Name = UUID.Static("SplashVersion"),
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		FontFace = Constants.Font(Enum.FontWeight.Medium),
+		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
 		Text = if version ~= nil then "v" .. tostring(version) else "",
-		TextSize = 10,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		TextSize = 11,
+		TextColor3 = contrastText(accent),
+		TextTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 3,
 		Parent = chip,
 	})
 	self._splashChip = chip
-	self._splashChipStroke = chipStroke
 	self._splashChipText = chipText
 end
 
 local function buildLoading(self)
 	local theme = self._theme
-	local base = cardBase(theme)
-	local accent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+	local base = themeBase(theme)
+	local neutral = themeNeutral(theme)
+	local accent = themeAccent(theme)
 
 	local body = new("CanvasGroup", {
 		Name = UUID.Static("LoadingBody"),
@@ -975,7 +1032,7 @@ local function buildLoading(self)
 		GroupTransparency = 1,
 		Visible = false,
 		ZIndex = 3,
-		Parent = self._card,
+		Parent = self._content,
 	})
 	self._loadingBody = body
 
@@ -998,7 +1055,8 @@ local function buildLoading(self)
 		ZIndex = 3,
 		Parent = statusRow,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = statusTile })
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = statusTile })
+	addSheen(statusTile)
 	local statusGlyph = new("ImageLabel", {
 		Name = UUID.Static("StatusGlyph"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1010,7 +1068,7 @@ local function buildLoading(self)
 		ZIndex = 3,
 		Parent = statusTile,
 	})
-	local statusScale = new("UIScale", { Scale = 1, Parent = statusTile })
+	rememberTile(self, statusTile, statusGlyph)
 
 	local statusTitle = new("TextLabel", {
 		Name = UUID.Static("StatusTitle"),
@@ -1021,7 +1079,7 @@ local function buildLoading(self)
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
 		Text = Locale.resolve("Preparing"),
 		TextSize = 14,
-		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+		TextColor3 = themePrimary(theme),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
@@ -1036,33 +1094,25 @@ local function buildLoading(self)
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = Locale.resolve("Getting things ready"),
 		TextSize = 10,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		TextColor3 = themeSecondary(theme),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
 		Parent = statusRow,
 	})
 
-	local chipTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.03, 1)
 	local percentChip = new("Frame", {
 		Name = UUID.Static("PercentChip"),
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.fromScale(1, 0.5),
 		Size = UDim2.fromOffset(48, 22),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = chipTransparency,
+		BackgroundColor3 = accent,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = statusRow,
 	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = percentChip })
-	local chipStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.new(1, 1, 1),
-		Transparency = 0.9,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = percentChip,
-	})
 	local percentHolder = new("Frame", {
 		Name = UUID.Static("Percent"),
 		Size = UDim2.fromScale(1, 1),
@@ -1071,10 +1121,10 @@ local function buildLoading(self)
 		Parent = percentChip,
 	})
 	local percent = Odometer.new(percentHolder, {
-		textSize = 11,
+		textSize = 12,
 		height = 14,
 		alignment = Enum.HorizontalAlignment.Center,
-		textColor = theme.PrimaryTextColor,
+		textColor = contrastText(accent),
 	})
 	percent:snap("0%")
 
@@ -1082,8 +1132,8 @@ local function buildLoading(self)
 		Name = UUID.Static("BarTrack"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 58),
 		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, 6),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.03, 1),
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = CARD_BG_REST,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 3,
@@ -1131,24 +1181,17 @@ local function buildLoading(self)
 		Name = UUID.Static("Steps"),
 		Position = UDim2.fromOffset(CONTENT_PAD, STEPS_TOP),
 		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, stepsHeight),
-		BackgroundColor3 = base,
-		BackgroundTransparency = 0,
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = CARD_BG_REST,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = stepsCard })
 	local stepsGradient = new("UIGradient", { Parent = stepsCard })
-	stampCardGradient(stepsGradient, theme)
-	rememberGradient(self, stepsGradient)
-	ThemeManager.BindColor(stepsCard, "BackgroundColor3", "PopupNeutralColor")
-	local stepsStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.new(1, 1, 1),
-		Transparency = 0.9,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = stepsCard,
-	})
+	stampCardGradient(stepsGradient, theme, accent)
+	rememberGradient(self, stepsGradient, accent, true)
+	rememberGlassCard(self, stepsCard)
 	local stepsPad = new("UIPadding", { Parent = stepsCard })
 	stepsPad.PaddingTop = UDim.new(0, 6)
 	stepsPad.PaddingBottom = UDim.new(0, 6)
@@ -1175,7 +1218,7 @@ local function buildLoading(self)
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
 			Size = UDim2.fromOffset(18, 18),
-			BackgroundColor3 = neutralTile(base),
+			BackgroundColor3 = neutralTile(neutral),
 			BorderSizePixel = 0,
 			Parent = row,
 		})
@@ -1187,11 +1230,10 @@ local function buildLoading(self)
 			Size = UDim2.fromOffset(11, 11),
 			BackgroundTransparency = 1,
 			Image = Icons[step.Icon] or Icons["circle"],
-			ImageColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+			ImageColor3 = themeSecondary(theme),
 			ImageTransparency = 0.35,
 			Parent = tile,
 		})
-		local scale = new("UIScale", { Scale = 1, Parent = tile })
 		local label = new("TextLabel", {
 			Name = UUID.Static("StepLabel"),
 			AnchorPoint = Vector2.new(0, 0.5),
@@ -1201,7 +1243,7 @@ local function buildLoading(self)
 			FontFace = Constants.Font(Enum.FontWeight.Medium),
 			Text = step.Label,
 			TextSize = 12,
-			TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+			TextColor3 = themeSecondary(theme),
 			TextTransparency = 0.15,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1216,7 +1258,7 @@ local function buildLoading(self)
 			FontFace = Constants.Font(Enum.FontWeight.Medium),
 			Text = Locale.resolve("Queued"),
 			TextSize = 10,
-			TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+			TextColor3 = themeSecondary(theme),
 			TextTransparency = 0.45,
 			TextXAlignment = Enum.TextXAlignment.Right,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1227,13 +1269,12 @@ local function buildLoading(self)
 			Glyph = glyph,
 			Label = label,
 			Status = status,
-			Scale = scale,
 			Icon = Icons[step.Icon] or Icons["circle"],
 			State = "pending",
 		}
 	end
 
-	new("TextLabel", {
+	local loadingHint = new("TextLabel", {
 		Name = UUID.Static("LoadingHint"),
 		Position = UDim2.fromOffset(CONTENT_PAD, STEPS_TOP + stepsHeight + HINT_GAP),
 		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, HINT_H),
@@ -1241,40 +1282,41 @@ local function buildLoading(self)
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = Locale.resolve("This only takes a moment."),
 		TextSize = 10,
-		TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200),
+		TextColor3 = themeSecondary(theme),
 		TextTransparency = 0.3,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 3,
 		Parent = body,
 	})
+	self._loadingHint = loadingHint
 
 	self._stepRows = rows
 	self._stepIndex = 1
 	self._statusRow = statusRow
 	self._statusTile = statusTile
 	self._statusGlyph = statusGlyph
-	self._statusScale = statusScale
 	self._statusTitle = statusTitle
 	self._statusSub = statusSub
 	self._percentChip = percentChip
-	self._percentChipStroke = chipStroke
 	self._barTrack = barTrack
 	self._barFill = fill
 	self._barGradient = fillGradient
 	self._sheenGradient = sheenGradient
 	self._sheenSpin = Tween.StartSpin(sheenGradient, { Offset = Vector2.new(1, 0) }, "SpinBurst")
-	self._stepsStroke = stepsStroke
 	self._stepsCard = stepsCard
 	self._percent = percent
 end
 
-local function paintStepRow(self, row, state, animate)
+local function paintStepRow(self, row, state)
 	if not row then
 		return
 	end
 	local theme = self._theme
-	local base = cardBase(theme)
-	local accent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+	local base = themeBase(theme)
+	local neutral = themeNeutral(theme)
+	local accent = themeAccent(theme)
+	local secondary = themeSecondary(theme)
+	local primary = themePrimary(theme)
 	local onDark = isDark(base)
 	row.State = state
 	if row.Pulse then
@@ -1290,21 +1332,21 @@ local function paintStepRow(self, row, state, animate)
 		row.Tile.BackgroundColor3 = tileFill(SUCCESS_COLOR, base)
 		row.Glyph.Image = Icons["check"] or row.Icon
 		row.Glyph.ImageColor3 = accentText(SUCCESS_COLOR, onDark)
-		row.Label.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+		row.Label.TextColor3 = secondary
 		row.Status.Text = Locale.resolve("Done")
 		row.Status.TextColor3 = accentText(SUCCESS_COLOR, onDark)
 	elseif state == "failed" then
 		row.Tile.BackgroundColor3 = tileFill(ERROR_COLOR, base)
 		row.Glyph.Image = Icons["x"] or row.Icon
 		row.Glyph.ImageColor3 = accentText(ERROR_COLOR, onDark)
-		row.Label.TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1)
+		row.Label.TextColor3 = primary
 		row.Status.Text = Locale.resolve("Failed")
 		row.Status.TextColor3 = accentText(ERROR_COLOR, onDark)
 	elseif state == "active" then
 		row.Tile.BackgroundColor3 = tileFill(accent, base)
 		row.Glyph.Image = row.Icon
 		row.Glyph.ImageColor3 = accentText(accent, onDark)
-		row.Label.TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1)
+		row.Label.TextColor3 = primary
 		row.Status.Text = Locale.resolve("Working")
 		row.Status.TextColor3 = accentText(accent, onDark)
 		row.Pulse =
@@ -1312,25 +1354,20 @@ local function paintStepRow(self, row, state, animate)
 				BackgroundTransparency = 0.3,
 			})
 	else
-		row.Tile.BackgroundColor3 = neutralTile(base)
+		row.Tile.BackgroundColor3 = neutralTile(neutral)
 		row.Glyph.Image = row.Icon
-		row.Glyph.ImageColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+		row.Glyph.ImageColor3 = secondary
 		row.Glyph.ImageTransparency = 0.35
-		row.Label.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+		row.Label.TextColor3 = secondary
 		row.Label.TextTransparency = 0.15
 		row.Status.Text = Locale.resolve("Queued")
-		row.Status.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+		row.Status.TextColor3 = secondary
 		row.Status.TextTransparency = 0.45
-	end
-
-	if animate ~= false and (state == "done" or state == "failed") then
-		row.Scale.Scale = 0.86
-		Tween.Play(row.Scale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
 	end
 end
 
 local function setStepState(self, index, state)
-	paintStepRow(self, self._stepRows[index], state, true)
+	paintStepRow(self, self._stepRows[index], state)
 end
 
 local function setProgress(self, fraction, label)
@@ -1345,23 +1382,6 @@ local function setProgress(self, fraction, label)
 	if label and self._statusSub then
 		self._statusSub.Text = string.format("Step %d of %d · %s", self._stepIndex or 1, #self._steps, label)
 	end
-end
-
-local function buttonMotion(button)
-	local scale = new("UIScale", { Parent = button, Scale = 1 })
-	button.MouseEnter:Connect(function()
-		Tween.Play(scale, "HoverIn", { Scale = 1.02 })
-	end)
-	button.MouseLeave:Connect(function()
-		Tween.Play(scale, "HoverOut", { Scale = 1 })
-	end)
-	button.MouseButton1Down:Connect(function()
-		Tween.Play(scale, "Fast", { Scale = 0.97 })
-	end)
-	button.MouseButton1Up:Connect(function()
-		Tween.Play(scale, "HoverIn", { Scale = 1.02 })
-	end)
-	return scale
 end
 
 local function copyLink(self, url, title, description)
@@ -1400,10 +1420,11 @@ end
 
 local function buildKeyPhase(self)
 	local theme = self._theme
-	local base = cardBase(theme)
-	local accent = theme.AccentColor or Color3.fromRGB(108, 140, 255)
-	local secondary = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
-	local primary = theme.PrimaryTextColor or Color3.new(1, 1, 1)
+	local base = themeBase(theme)
+	local neutral = themeNeutral(theme)
+	local accent = themeAccent(theme)
+	local secondary = themeSecondary(theme)
+	local primary = themePrimary(theme)
 	local DISCORD_TINT = Color3.fromRGB(88, 101, 242)
 	local PREMIUM_TINT = Color3.fromRGB(240, 178, 76)
 
@@ -1414,7 +1435,7 @@ local function buildKeyPhase(self)
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 3,
-		Parent = self._card,
+		Parent = self._content,
 	})
 	self._keyBody = body
 
@@ -1426,11 +1447,10 @@ local function buildKeyPhase(self)
 		GroupTransparency = 1,
 		Visible = false,
 		ZIndex = 3,
-		Parent = self._card,
+		Parent = self._content,
 	})
 	self._leftPanel = leftPanel
 	self._leftCards = {}
-	self._tintedCards = {}
 	local leftY = LEFT_TOP
 
 	local function shell(name, x, y, w, h, tint)
@@ -1438,8 +1458,8 @@ local function buildKeyPhase(self)
 			Name = UUID.Static(name),
 			Position = UDim2.fromOffset(x, y),
 			Size = UDim2.fromOffset(w, h),
-			BackgroundColor3 = if tint then base:Lerp(tint, 0.12) else base,
-			BackgroundTransparency = 0,
+			BackgroundColor3 = neutral,
+			BackgroundTransparency = CARD_BG_REST,
 			BorderSizePixel = 0,
 			GroupTransparency = 1,
 			ZIndex = 3,
@@ -1447,32 +1467,24 @@ local function buildKeyPhase(self)
 		})
 		new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = card })
 		local gradient = new("UIGradient", { Parent = card })
-		stampCardGradient(gradient, theme)
-		rememberGradient(self, gradient)
-		local stroke = new("UIStroke", {
-			Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-			Transparency = 0.9,
-			Thickness = 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			Parent = card,
-		})
-		if tint then
-			self._tintedCards[#self._tintedCards + 1] = { Card = card, Tint = tint, Amount = 0.12 }
-		end
-		return card, stroke
+		local gradientTint = tint or accent
+		stampCardGradient(gradient, theme, gradientTint)
+		rememberGradient(self, gradient, gradientTint, tint == nil)
+		rememberGlassCard(self, card)
+		return card, gradient
 	end
 
-	local function hover(card, stroke, rest)
-		local scale = new("UIScale", { Parent = card, Scale = 1 })
+	local function hover(card, gradient)
 		card.MouseEnter:Connect(function()
-			Tween.Play(scale, "HoverIn", { Scale = 1.012 })
-			Tween.Play(stroke, "Fast", { Transparency = math.max(0.45, rest - 0.3) })
+			Tween.Play(card, LIFT, { BackgroundTransparency = CARD_BG_HOVER })
+			Tween.Play(gradient, LIFT, { Offset = Vector2.new(0.08, 0.08) })
 		end)
 		card.MouseLeave:Connect(function()
-			Tween.Play(scale, "HoverOut", { Scale = 1 })
-			Tween.Play(stroke, "Fast", { Transparency = rest })
+			Tween.Play(card, LIFT, { BackgroundTransparency = CARD_BG_REST })
+			Tween.Play(gradient, LIFT, { Offset = Vector2.zero })
 		end)
-		return scale
+		rememberHover(self, card, "BackgroundTransparency", CARD_BG_REST)
+		rememberHover(self, gradient, "Offset", Vector2.zero)
 	end
 
 	local function register(card, height)
@@ -1498,7 +1510,7 @@ local function buildKeyPhase(self)
 	----------------------------------------------------------------- executor
 	local execName = getExecutorName()
 	local execStatus, execColor = getExecutorStatus()
-	local execCard, execStroke = shell("ExecutorCard", CONTENT_PAD, leftY, PANEL_W, 88)
+	local execCard = shell("ExecutorCard", CONTENT_PAD, leftY, PANEL_W, 88)
 	register(execCard, 88)
 
 	local execTile = new("Frame", {
@@ -1512,6 +1524,7 @@ local function buildKeyPhase(self)
 		Parent = execCard,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = execTile })
+	addSheen(execTile)
 	local execGlyph = new("ImageLabel", {
 		Name = UUID.Static("ExecutorGlyph"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1525,7 +1538,7 @@ local function buildKeyPhase(self)
 	})
 	rememberTile(self, execTile, execGlyph)
 
-	new("TextLabel", {
+	local execCaption = new("TextLabel", {
 		Name = UUID.Static("ExecutorCaption"),
 		Position = UDim2.fromOffset(68, 21),
 		Size = UDim2.fromOffset(PANEL_W - 68 - 96, 10),
@@ -1547,19 +1560,13 @@ local function buildKeyPhase(self)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -14, 0.5, 0),
 		Size = UDim2.fromOffset(chipW, 20),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = CARD_BG_REST,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = execCard,
 	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = statusChip })
-	local statusStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.new(1, 1, 1),
-		Transparency = 0.9,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = statusChip,
-	})
 	local statusDot = new("Frame", {
 		Name = UUID.Static("StatusDot"),
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -1602,7 +1609,7 @@ local function buildKeyPhase(self)
 		Parent = execCard,
 	})
 
-	new("TextLabel", {
+	local execHint = new("TextLabel", {
 		Name = UUID.Static("ExecutorHint"),
 		Position = UDim2.fromOffset(68, 54),
 		Size = UDim2.fromOffset(PANEL_W - 68 - 14, 12),
@@ -1618,19 +1625,18 @@ local function buildKeyPhase(self)
 		Parent = execCard,
 	})
 
-	self._execCard = execCard
-	self._execStroke = execStroke
+	self._execCaption = execCaption
 	self._execNameLabel = execNameLabel
+	self._execHint = execHint
 	self._statusChip = statusChip
-	self._statusStroke = statusStroke
 	self._statusLabel = statusLabel
 
 	----------------------------------------------------------------- discord
 	if self._discordLink or self._discordGuildId then
 		local dcW = PANEL_W - 24
-		local dcCard, dcStroke = shell("DiscordCard", CONTENT_PAD, leftY, dcW, 102, DISCORD_TINT)
+		local dcCard, dcGradient = shell("DiscordCard", CONTENT_PAD, leftY, dcW, 102, DISCORD_TINT)
 		register(dcCard, 102)
-		hover(dcCard, dcStroke, 0.9)
+		hover(dcCard, dcGradient)
 
 		local dcTile = new("Frame", {
 			Name = UUID.Static("DiscordTile"),
@@ -1655,6 +1661,7 @@ local function buildKeyPhase(self)
 			})
 			new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = dcImage })
 		else
+			addSheen(dcTile)
 			local dcGlyph = new("ImageLabel", {
 				Name = UUID.Static("DiscordGlyph"),
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1666,7 +1673,7 @@ local function buildKeyPhase(self)
 				ZIndex = 3,
 				Parent = dcTile,
 			})
-			rememberTile(self, dcTile, dcGlyph, nil, DISCORD_TINT)
+			rememberTile(self, dcTile, dcGlyph, DISCORD_TINT)
 		end
 
 		local dcTitle = new("TextLabel", {
@@ -1723,8 +1730,8 @@ local function buildKeyPhase(self)
 			Name = UUID.Static("DiscordRefresh"),
 			Position = UDim2.fromOffset(dcW - 38, 10),
 			Size = UDim2.fromOffset(26, 26),
-			BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-			BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+			BackgroundColor3 = neutral,
+			BackgroundTransparency = CARD_BG_REST,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = "",
@@ -1732,13 +1739,6 @@ local function buildKeyPhase(self)
 			Parent = dcCard,
 		})
 		new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dcRefresh })
-		local dcRefreshStroke = new("UIStroke", {
-			Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-			Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
-			Thickness = 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			Parent = dcRefresh,
-		})
 		local dcRefreshIcon = new("ImageLabel", {
 			Name = UUID.Static("RefreshIcon"),
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1751,12 +1751,15 @@ local function buildKeyPhase(self)
 			ZIndex = 4,
 			Parent = dcRefresh,
 		})
-		dcRefresh.MouseEnter:Connect(function()
-			Tween.Play(dcRefreshIcon, "Fast", { ImageTransparency = 0 })
-		end)
-		dcRefresh.MouseLeave:Connect(function()
-			Tween.Play(dcRefreshIcon, "Fast", { ImageTransparency = 0.2 })
-		end)
+		bindHover(
+			self,
+			dcRefresh,
+			{ BackgroundTransparency = CARD_BG_HOVER },
+			{ BackgroundTransparency = CARD_BG_REST },
+			dcRefreshIcon,
+			{ ImageTransparency = 0 },
+			{ ImageTransparency = 0.2 }
+		)
 		dcRefresh.MouseButton1Click:Connect(function()
 			self:_refreshDiscord(true)
 		end)
@@ -1767,22 +1770,20 @@ local function buildKeyPhase(self)
 		end
 
 		self._dcCard = dcCard
-		self._dcStroke = dcStroke
 		self._dcTitle = dcTitle
 		self._dcSub = dcSub
 		self._dcStats = dcStats
 		self._dcSuccessHex = successHex
 		self._dcRefresh = dcRefresh
-		self._dcRefreshStroke = dcRefreshStroke
 		self._dcRefreshIcon = dcRefreshIcon
 	end
 
 	----------------------------------------------------------------- premium
 	if self._premiumLink then
 		local premiumW = PANEL_W - 56
-		local premiumCard, premiumStroke = shell("PremiumCard", CONTENT_PAD, leftY, premiumW, 64, PREMIUM_TINT)
+		local premiumCard, premiumGradient = shell("PremiumCard", CONTENT_PAD, leftY, premiumW, 64, PREMIUM_TINT)
 		register(premiumCard, 64)
-		hover(premiumCard, premiumStroke, 0.9)
+		hover(premiumCard, premiumGradient)
 
 		local premiumTile = new("Frame", {
 			Name = UUID.Static("PremiumTile"),
@@ -1795,6 +1796,7 @@ local function buildKeyPhase(self)
 			Parent = premiumCard,
 		})
 		new("UICorner", { CornerRadius = UDim.new(0, 9), Parent = premiumTile })
+		addSheen(premiumTile)
 		local premiumGlyph = new("ImageLabel", {
 			Name = UUID.Static("PremiumGlyph"),
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1806,7 +1808,7 @@ local function buildKeyPhase(self)
 			ZIndex = 3,
 			Parent = premiumTile,
 		})
-		rememberTile(self, premiumTile, premiumGlyph, nil, PREMIUM_TINT)
+		rememberTile(self, premiumTile, premiumGlyph, PREMIUM_TINT)
 
 		local premiumTitle = new("TextLabel", {
 			Name = UUID.Static("PremiumTitle"),
@@ -1854,19 +1856,18 @@ local function buildKeyPhase(self)
 		premiumCard.MouseLeave:Connect(function()
 			Tween.Play(premiumChevron, "Fast", { ImageTransparency = 0.3 })
 		end)
+		rememberHover(self, premiumChevron, "ImageTransparency", 0.3)
 		clickArea(premiumCard).MouseButton1Click:Connect(function()
 			copyLink(self, self._premiumLink, "Premium link copied", "Open it in your browser to continue.")
 		end)
 
-		self._premiumCard = premiumCard
-		self._premiumStroke = premiumStroke
 		self._premiumTitleLabel = premiumTitle
 		self._premiumSubLabel = premiumSub
 		self._premiumChevron = premiumChevron
 	end
 
 	------------------------------------------------------------------ right side
-	new("TextLabel", {
+	local keyEyebrow = new("TextLabel", {
 		Name = UUID.Static("KeyEyebrow"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 14),
 		Size = UDim2.fromOffset(PANEL_W, 10),
@@ -1880,6 +1881,7 @@ local function buildKeyPhase(self)
 		ZIndex = 3,
 		Parent = body,
 	})
+	self._keyEyebrow = keyEyebrow
 	local heading = new("TextLabel", {
 		Name = UUID.Static("KeyHeading"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 27),
@@ -1914,8 +1916,8 @@ local function buildKeyPhase(self)
 		Name = UUID.Static("KeyInput"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 92),
 		Size = UDim2.fromOffset(PANEL_W, 44),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = theme.InputBackgroundTransparency or 0.9,
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = FIELD_BG_REST,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
@@ -1923,28 +1925,13 @@ local function buildKeyPhase(self)
 		PlaceholderColor3 = secondary,
 		Text = "",
 		TextSize = 13,
-		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+		TextColor3 = primary,
 		ClearTextOnFocus = false,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 3,
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = field })
-	local fieldStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.fromRGB(80, 80, 80),
-		Transparency = math.max(theme.StrokeTransparency or 0.95, 0.85),
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = field,
-	})
-	fieldStroke:SetAttribute(UUID.Static("PageFadeBase"), fieldStroke.Transparency)
-	local fieldGlow = new("UIStroke", {
-		Color = accent,
-		Transparency = 1,
-		Thickness = 1.5,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = field,
-	})
 	local PAD = 12
 	local padding = new("UIPadding", { Parent = field })
 	padding.PaddingLeft = UDim.new(0, PAD + 26)
@@ -1962,23 +1949,31 @@ local function buildKeyPhase(self)
 		Parent = field,
 	})
 
+	local function paintFieldFocus(focused, live)
+		if not self._field or not self._field.Parent then
+			return
+		end
+		local neutralNow = themeNeutral(live)
+		local accentNow = themeAccent(live)
+		Tween.Play(self._field, "Smooth", {
+			BackgroundColor3 = if focused then neutralNow:Lerp(accentNow, 0.12) else neutralNow,
+			BackgroundTransparency = if focused then FIELD_BG_FOCUS else FIELD_BG_REST,
+		})
+	end
+
 	field.Focused:Connect(function()
-		Tween.Play(fieldGlow, "Smooth", { Transparency = 0.6 })
-		Tween.Play(fieldStroke, "Smooth", { Transparency = 1 })
+		self._fieldFocused = true
+		paintFieldFocus(true, self._theme or theme)
 	end)
 	field.FocusLost:Connect(function(enterPressed)
-		Tween.Play(fieldGlow, "Smooth", { Transparency = 1 })
-		local live = self._theme or theme
-		Tween.Play(fieldStroke, "Smooth", {
-			Transparency = math.max(live.StrokeTransparency or 0.95, 0.85),
-		})
+		self._fieldFocused = false
+		paintFieldFocus(false, self._theme or theme)
 		if enterPressed then
 			self:_submitKey()
 		end
 	end)
 	self._field = field
-	self._fieldGlow = fieldGlow
-	self._fieldStroke = fieldStroke
+	self._fieldFocused = false
 	self._keyIcon = keyIcon
 
 	local paste = new("TextButton", {
@@ -1986,8 +1981,8 @@ local function buildKeyPhase(self)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -CONTENT_PAD - 7, 0, 92 + 22),
 		Size = UDim2.fromOffset(30, 30),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = CARD_BG_REST,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
@@ -1995,13 +1990,6 @@ local function buildKeyPhase(self)
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 8), Parent = paste })
-	local pasteStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-		Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = paste,
-	})
 	local pasteIcon = new("ImageLabel", {
 		Name = UUID.Static("PasteIcon"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -2014,18 +2002,19 @@ local function buildKeyPhase(self)
 		ZIndex = 4,
 		Parent = paste,
 	})
-	buttonMotion(paste)
-	paste.MouseEnter:Connect(function()
-		Tween.Play(pasteIcon, "Fast", { ImageTransparency = 0 })
-	end)
-	paste.MouseLeave:Connect(function()
-		Tween.Play(pasteIcon, "Fast", { ImageTransparency = 0.15 })
-	end)
+	bindHover(
+		self,
+		paste,
+		{ BackgroundTransparency = CARD_BG_HOVER },
+		{ BackgroundTransparency = CARD_BG_REST },
+		pasteIcon,
+		{ ImageTransparency = 0 },
+		{ ImageTransparency = 0.15 }
+	)
 	paste.MouseButton1Click:Connect(function()
 		self:_pasteKey()
 	end)
 	self._paste = paste
-	self._pasteStroke = pasteStroke
 	self._pasteIcon = pasteIcon
 
 	local savedHolder = new("ScrollingFrame", {
@@ -2069,7 +2058,14 @@ local function buildKeyPhase(self)
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = continue })
-	buttonMotion(continue)
+	continue.MouseEnter:Connect(function()
+		local live = themeAccent(self._theme or theme)
+		Tween.Play(continue, LIFT, { BackgroundColor3 = live:Lerp(Color3.new(1, 1, 1), 0.12) })
+	end)
+	continue.MouseLeave:Connect(function()
+		Tween.Play(continue, LIFT, { BackgroundColor3 = themeAccent(self._theme or theme) })
+	end)
+	rememberHover(self, continue, "BackgroundColor3", accent)
 	self._continue = continue
 	continue.MouseButton1Click:Connect(function()
 		self:_submitKey()
@@ -2080,27 +2076,20 @@ local function buildKeyPhase(self)
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -CONTENT_PAD, 0, 178),
 		Size = UDim2.fromOffset(128, 44),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = theme.InputBackgroundTransparency or 0.9,
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = CARD_BG_REST,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = Locale.resolve("Get a key"),
 		TextSize = 12,
-		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+		TextColor3 = primary,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 3,
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = getKey })
-	local getKeyStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-		Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = getKey,
-	})
 	local getKeyIcon = new("ImageLabel", {
 		Name = UUID.Static("LinkIcon"),
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -2112,36 +2101,29 @@ local function buildKeyPhase(self)
 		ZIndex = 3,
 		Parent = getKey,
 	})
-	buttonMotion(getKey)
+	bindHover(self, getKey, { BackgroundTransparency = CARD_BG_HOVER }, { BackgroundTransparency = CARD_BG_REST })
 	getKey.MouseButton1Click:Connect(function()
 		local url = self._validator:GetKeyLink()
 		copyLink(self, url)
 	end)
 	self._getKey = getKey
-	self._getKeyStroke = getKeyStroke
 	self._getKeyIcon = getKeyIcon
 
 	local historyCard = new("Frame", {
 		Name = UUID.Static("HistoryCard"),
 		Position = UDim2.fromOffset(CONTENT_PAD, 236),
 		Size = UDim2.fromOffset(PANEL_W, 62),
-		BackgroundColor3 = base,
-		BackgroundTransparency = 0,
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = CARD_BG_REST,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 10), Parent = historyCard })
 	local historyGradient = new("UIGradient", { Parent = historyCard })
-	stampCardGradient(historyGradient, theme)
-	rememberGradient(self, historyGradient)
-	local historyStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-		Transparency = 0.92,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = historyCard,
-	})
+	stampCardGradient(historyGradient, theme, accent)
+	rememberGradient(self, historyGradient, accent, true)
+	rememberGlassCard(self, historyCard)
 
 	local historyTile = new("Frame", {
 		Name = UUID.Static("IconTile"),
@@ -2154,7 +2136,8 @@ local function buildKeyPhase(self)
 		ZIndex = 3,
 		Parent = historyCard,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 9), Parent = historyTile })
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = historyTile })
+	addSheen(historyTile)
 	local historyGlyph = new("ImageLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -2201,37 +2184,27 @@ local function buildKeyPhase(self)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
 		Size = UDim2.fromOffset(78, 26),
-		BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+		BackgroundColor3 = neutral,
+		BackgroundTransparency = CARD_BG_REST,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
 		Text = Locale.resolve("Clear"),
 		TextSize = 10,
-		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+		TextColor3 = primary,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Visible = false,
 		ZIndex = 4,
 		Parent = historyCard,
 	})
 	new("UICorner", { CornerRadius = UDim.new(0, 8), Parent = clearSaved })
-	local clearStroke = new("UIStroke", {
-		Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-		Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = clearSaved,
-	})
-	buttonMotion(clearSaved)
+	bindHover(self, clearSaved, { BackgroundTransparency = CARD_BG_HOVER }, { BackgroundTransparency = CARD_BG_REST })
 	clearSaved.MouseButton1Click:Connect(function()
 		self:_clearSavedKeys()
 	end)
-	self._historyCard = historyCard
-	self._historyStroke = historyStroke
 	self._historyTitle = historyTitle
 	self._historySub = historySub
 	self._clearSaved = clearSaved
-	self._clearSavedStroke = clearStroke
 
 	local footIcon = new("ImageLabel", {
 		Name = UUID.Static("FootIcon"),
@@ -2244,7 +2217,7 @@ local function buildKeyPhase(self)
 		ZIndex = 3,
 		Parent = body,
 	})
-	new("TextLabel", {
+	local footText = new("TextLabel", {
 		Name = UUID.Static("FootText"),
 		Position = UDim2.fromOffset(CONTENT_PAD + 18, 307),
 		Size = UDim2.fromOffset(PANEL_W - 18, 14),
@@ -2260,6 +2233,7 @@ local function buildKeyPhase(self)
 		Parent = body,
 	})
 	self._footIcon = footIcon
+	self._footText = footText
 
 	local notifHolder = new("Frame", {
 		Name = UUID.Static("Notifications"),
@@ -2288,47 +2262,49 @@ local function buildKeyPhase(self)
 	self:_updateHistory()
 end
 local function restampKeyPhase(self, theme)
-	local base = cardBase(theme)
-	local accent = theme.AccentColor or Color3.fromRGB(108, 140, 255)
-	local secondary = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
-	local primaryText = theme.PrimaryTextColor or Color3.new(1, 1, 1)
+	local neutral = themeNeutral(theme)
+	local accent = themeAccent(theme)
+	local secondary = themeSecondary(theme)
+	local primaryText = themePrimary(theme)
 
 	if self._field then
-		self._field.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-		self._field.BackgroundTransparency = theme.InputBackgroundTransparency or 0.9
+		Tween.CancelProperty(self._field, "BackgroundColor3")
+		Tween.CancelProperty(self._field, "BackgroundTransparency")
+		local focused = self._fieldFocused == true
+		self._field.BackgroundColor3 = if focused then neutral:Lerp(accent, 0.12) else neutral
+		self._field.BackgroundTransparency = if focused then FIELD_BG_FOCUS else FIELD_BG_REST
 		self._field.TextColor3 = primaryText
 		self._field.PlaceholderColor3 = secondary
-	end
-	if self._fieldStroke then
-		self._fieldStroke.Color = theme.StrokeColor or Color3.fromRGB(80, 80, 80)
-	end
-	if self._fieldGlow then
-		self._fieldGlow.Color = accent
 	end
 	if self._keyIcon then
 		self._keyIcon.ImageColor3 = accent
 	end
 	if self._paste then
-		self._paste.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-	end
-	if self._pasteStroke then
-		self._pasteStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+		Tween.CancelProperty(self._paste, "BackgroundTransparency")
+		self._paste.BackgroundColor3 = neutral
+		self._paste.BackgroundTransparency = CARD_BG_REST
 	end
 	if self._pasteIcon then
+		Tween.CancelProperty(self._pasteIcon, "ImageTransparency")
 		self._pasteIcon.ImageColor3 = accent
+		self._pasteIcon.ImageTransparency = 0.15
 	end
 	if self._continue then
+		Tween.CancelProperty(self._continue, "BackgroundColor3")
 		self._continue.BackgroundColor3 = accent
+		self._continue.TextColor3 = Color3.new(1, 1, 1)
 	end
 	if self._getKey then
-		self._getKey.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		Tween.CancelProperty(self._getKey, "BackgroundTransparency")
+		self._getKey.BackgroundColor3 = neutral
+		self._getKey.BackgroundTransparency = CARD_BG_REST
 		self._getKey.TextColor3 = primaryText
-	end
-	if self._getKeyStroke then
-		self._getKeyStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
 	end
 	if self._getKeyIcon then
 		self._getKeyIcon.ImageColor3 = accent
+	end
+	if self._keyEyebrow then
+		self._keyEyebrow.TextColor3 = accent
 	end
 	if self._keyHeading then
 		self._keyHeading.TextColor3 = primaryText
@@ -2339,32 +2315,23 @@ local function restampKeyPhase(self, theme)
 	if self._footIcon then
 		self._footIcon.ImageColor3 = accent
 	end
-	if self._execCard then
-		self._execCard.BackgroundColor3 = base
-	end
-	if self._execStroke then
-		self._execStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	if self._footText then
+		self._footText.TextColor3 = secondary
 	end
 	if self._execNameLabel then
 		self._execNameLabel.TextColor3 = primaryText
 	end
-	if self._statusChip then
-		self._statusChip.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+	if self._execCaption then
+		self._execCaption.TextColor3 = secondary
 	end
-	if self._statusStroke then
-		self._statusStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+	if self._execHint then
+		self._execHint.TextColor3 = secondary
+	end
+	if self._statusChip then
+		self._statusChip.BackgroundColor3 = neutral
 	end
 	if self._statusLabel then
 		self._statusLabel.TextColor3 = secondary
-	end
-	for _, record in ipairs(self._tintedCards or {}) do
-		record.Card.BackgroundColor3 = base:Lerp(record.Tint, record.Amount)
-	end
-	if self._dcCard then
-		self._dcCard.BackgroundColor3 = base:Lerp(Color3.fromRGB(88, 101, 242), 0.12)
-	end
-	if self._dcStroke then
-		self._dcStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
 	end
 	if self._dcTitle then
 		self._dcTitle.TextColor3 = primaryText
@@ -2376,19 +2343,14 @@ local function restampKeyPhase(self, theme)
 		self._dcStats.TextColor3 = secondary
 	end
 	if self._dcRefresh then
-		self._dcRefresh.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-	end
-	if self._dcRefreshStroke then
-		self._dcRefreshStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+		Tween.CancelProperty(self._dcRefresh, "BackgroundTransparency")
+		self._dcRefresh.BackgroundColor3 = neutral
+		self._dcRefresh.BackgroundTransparency = CARD_BG_REST
 	end
 	if self._dcRefreshIcon then
+		Tween.CancelProperty(self._dcRefreshIcon, "ImageTransparency")
 		self._dcRefreshIcon.ImageColor3 = accent
-	end
-	if self._premiumCard then
-		self._premiumCard.BackgroundColor3 = base:Lerp(Color3.fromRGB(240, 178, 76), 0.12)
-	end
-	if self._premiumStroke then
-		self._premiumStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+		self._dcRefreshIcon.ImageTransparency = 0.2
 	end
 	if self._premiumTitleLabel then
 		self._premiumTitleLabel.TextColor3 = primaryText
@@ -2397,13 +2359,9 @@ local function restampKeyPhase(self, theme)
 		self._premiumSubLabel.TextColor3 = secondary
 	end
 	if self._premiumChevron then
+		Tween.CancelProperty(self._premiumChevron, "ImageTransparency")
 		self._premiumChevron.ImageColor3 = accent
-	end
-	if self._historyCard then
-		self._historyCard.BackgroundColor3 = base
-	end
-	if self._historyStroke then
-		self._historyStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
+		self._premiumChevron.ImageTransparency = 0.3
 	end
 	if self._historyTitle then
 		self._historyTitle.TextColor3 = primaryText
@@ -2412,14 +2370,13 @@ local function restampKeyPhase(self, theme)
 		self._historySub.TextColor3 = secondary
 	end
 	if self._clearSaved then
-		self._clearSaved.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		Tween.CancelProperty(self._clearSaved, "BackgroundTransparency")
+		self._clearSaved.BackgroundColor3 = neutral
+		self._clearSaved.BackgroundTransparency = CARD_BG_REST
 		self._clearSaved.TextColor3 = primaryText
 	end
-	if self._clearSavedStroke then
-		self._clearSavedStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	end
-	local window = theme.WindowColor or Color3.fromRGB(15, 15, 16)
-	local artBase = base:Lerp(accent, if isDark(base) then 0.1 else 0)
+	local window = theme.WindowColor or FALLBACK_POPUP
+	local artBase = neutral:Lerp(accent, if isDark(neutral) then 0.1 else 0)
 	if self._artWash then
 		self._artWash.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, artBase:Lerp(accent, 0.26)),
@@ -2435,11 +2392,20 @@ local function restampKeyPhase(self, theme)
 		end
 	end
 
+	for _, card in ipairs(self._glassCards or {}) do
+		if card.Parent then
+			Tween.CancelProperty(card, "BackgroundTransparency")
+			card.BackgroundColor3 = neutral
+			card.BackgroundTransparency = CARD_BG_REST
+		end
+	end
 	restampTiles(self, theme)
 	self:_rebuildSavedKeys()
 end
 local function buildSuccess(self)
 	local theme = self._theme
+	local base = themeBase(theme)
+	local onDark = isDark(base)
 
 	local body = new("CanvasGroup", {
 		Name = UUID.Static("SuccessBody"),
@@ -2448,28 +2414,25 @@ local function buildSuccess(self)
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 3,
-		Parent = self._card,
+		Parent = self._content,
 	})
 	self._successBody = body
 
 	local ringSize = 76
-	local ring = new("Frame", {
-		Name = UUID.Static("SuccessRing"),
+	local badge = new("Frame", {
+		Name = UUID.Static("SuccessBadge"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.42),
 		Size = UDim2.fromOffset(ringSize, ringSize),
-		BackgroundTransparency = 1,
+		BackgroundColor3 = tileFill(SUCCESS_COLOR, base),
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = body,
 	})
-	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
-	new("UIStroke", {
-		Color = SUCCESS_COLOR,
-		Transparency = 0.35,
-		Thickness = 2,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = ring,
-	})
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = badge })
+	addSheen(badge)
+	rememberTile(self, badge, nil, SUCCESS_COLOR)
 
 	local check = new("Frame", {
 		Name = UUID.Static("Check"),
@@ -2478,7 +2441,7 @@ local function buildSuccess(self)
 		Size = UDim2.fromOffset(44, 44),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
-		Parent = ring,
+		Parent = badge,
 	})
 	local barShort = new("Frame", {
 		Name = UUID.Static("CheckShort"),
@@ -2486,7 +2449,7 @@ local function buildSuccess(self)
 		Position = UDim2.fromOffset(9, 22),
 		Size = UDim2.fromOffset(0, 5),
 		Rotation = 45,
-		BackgroundColor3 = SUCCESS_COLOR,
+		BackgroundColor3 = accentText(SUCCESS_COLOR, onDark),
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = check,
@@ -2498,7 +2461,7 @@ local function buildSuccess(self)
 		Position = UDim2.fromOffset(19, 32),
 		Size = UDim2.fromOffset(0, 5),
 		Rotation = -45,
-		BackgroundColor3 = SUCCESS_COLOR,
+		BackgroundColor3 = accentText(SUCCESS_COLOR, onDark),
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = check,
@@ -2514,12 +2477,13 @@ local function buildSuccess(self)
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
 		Text = "Key accepted",
 		TextSize = 14,
-		TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+		TextColor3 = themePrimary(theme),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 3,
 		Parent = body,
 	})
 
+	self._successBadge = badge
 	self._successLabel = label
 	self._checkBars = { barShort, barLong }
 	self._successFadeTargets = captureFade(body)
@@ -2689,7 +2653,9 @@ function KeyScreen:_rebuildSavedKeys()
 	self._savedChips = {}
 
 	local theme = self._theme
-	local secondary = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+	local neutral = themeNeutral(theme)
+	local secondary = themeSecondary(theme)
+	local primary = themePrimary(theme)
 	local keys = KeyServices.GetSavedKeys(self._record)
 	if #keys == 0 then
 		local hint = new("TextLabel", {
@@ -2713,31 +2679,24 @@ function KeyScreen:_rebuildSavedKeys()
 		local chip = new("TextButton", {
 			Name = UUID.Static("SavedKey"),
 			Size = UDim2.fromOffset(chipWidth(key), 24),
-			BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255),
-			BackgroundTransparency = math.min((theme.InputBackgroundTransparency or 0.9) + 0.02, 1),
+			BackgroundColor3 = neutral,
+			BackgroundTransparency = CARD_BG_REST,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			FontFace = Constants.Font(Enum.FontWeight.Medium),
 			Text = key,
 			TextSize = 10,
-			TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1),
+			TextColor3 = primary,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 3,
 			Parent = holder,
 		})
 		new("UICorner", { CornerRadius = UDim.new(0, 7), Parent = chip })
-		local chipStroke = new("UIStroke", {
-			Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255),
-			Transparency = math.max(theme.StrokeTransparency or 0.9, 0.85),
-			Thickness = 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			Parent = chip,
-		})
 		local chipPad = new("UIPadding", { Parent = chip })
 		chipPad.PaddingLeft = UDim.new(0, 9)
 		chipPad.PaddingRight = UDim.new(0, 22)
-		buttonMotion(chip)
+		bindHover(self, chip, { BackgroundTransparency = CARD_BG_HOVER }, { BackgroundTransparency = CARD_BG_REST })
 		chip.MouseButton1Click:Connect(function()
 			if self._field then
 				self._field.Text = key
@@ -2786,7 +2745,6 @@ function KeyScreen:_rebuildSavedKeys()
 			}, self._theme):Show()
 		end)
 
-		chipStroke:SetAttribute(UUID.Static("SavedKeyChip"), true)
 		self._savedChips[#self._savedChips + 1] = chip
 	end
 end
@@ -2866,7 +2824,6 @@ function KeyScreen:_refreshDiscord(manual)
 			return
 		end
 		if stats then
-			self._discordStats = stats
 			if stats.Name and self._dcTitle then
 				self._dcTitle.Text = stats.Name
 			end
@@ -2968,10 +2925,20 @@ function KeyScreen:_submitKey()
 				Description = tostring(reason or "key is invalid."),
 				Duration = 5,
 			}, self._theme):Show()
-			Tween.Play(self._fieldGlow, "Fast", { Transparency = 0.15 })
+			local live = self._theme
+			Tween.Play(self._field, "Fast", {
+				BackgroundColor3 = themeNeutral(live):Lerp(ERROR_COLOR, 0.35),
+				BackgroundTransparency = 0.35,
+			})
 			task.delay(0.5, function()
-				if self._fieldGlow then
-					Tween.Play(self._fieldGlow, "Smooth", { Transparency = 1 })
+				if self._field and self._field.Parent then
+					local now = self._theme
+					local focused = self._fieldFocused == true
+					local neutralNow = themeNeutral(now)
+					Tween.Play(self._field, "Smooth", {
+						BackgroundColor3 = if focused then neutralNow:Lerp(themeAccent(now), 0.12) else neutralNow,
+						BackgroundTransparency = if focused then FIELD_BG_FOCUS else FIELD_BG_REST,
+					})
 				end
 			end)
 		end
@@ -3044,10 +3011,6 @@ function KeyScreen:_destroy()
 		self._viewportConn:Disconnect()
 		self._viewportConn = nil
 	end
-	if self._aurora then
-		self._aurora:Destroy()
-		self._aurora = nil
-	end
 	if self._themeUnbind then
 		self._themeUnbind()
 		self._themeUnbind = nil
@@ -3058,8 +3021,6 @@ function KeyScreen:_destroy()
 		self._card = nil
 		self._closeButton = nil
 		self._closeIcon = nil
-		self._execChip = nil
-		self._headerStrokes = nil
 		gui:Destroy()
 	end
 end
@@ -3071,8 +3032,8 @@ function KeyScreen:_setCurrentStep(index)
 		return
 	end
 	local theme = self._theme
-	local base = cardBase(theme)
-	local accent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+	local base = themeBase(theme)
+	local accent = themeAccent(theme)
 	self._statusTitle.Text = step.Label
 	self._statusSub.Text = string.format("Step %d of %d", index, #self._steps)
 	self._statusGlyph.Image = Icons[step.Icon] or Icons["sparkles"]
@@ -3082,14 +3043,6 @@ function KeyScreen:_setCurrentStep(index)
 	self._statusSub.TextTransparency = 0.7
 	Tween.Play(self._statusTitle, "Fast", { TextTransparency = 0 })
 	Tween.Play(self._statusSub, "Fast", { TextTransparency = 0 })
-	if self._statusScale then
-		self._statusScale.Scale = 0.9
-		Tween.Play(
-			self._statusScale,
-			TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-			{ Scale = 1 }
-		)
-	end
 end
 
 function KeyScreen:_runSteps()
@@ -3140,7 +3093,6 @@ function KeyScreen.Run(keyConfig, opts)
 	self._player = Players.LocalPlayer
 	self._secure = opts.SecureMode == true
 	self._dragStyle = opts.DragStyle or "Instant"
-	self._config = keyConfig
 	self._loadingOnly = opts.LoadingOnly == true
 	self._record = if self._loadingOnly then {} else (KeyServices.LoadRecord() or {})
 	self._checking = nil
@@ -3285,78 +3237,148 @@ function KeyScreen.Run(keyConfig, opts)
 	end
 	self._fadeTargets = captureFade(self._card)
 
-	self._themeUnbind = ThemeManager.OnThemeApplied(function(theme)
+	local function applyTheme(theme)
 		self._theme = theme
-		self._title.TextColor3 = theme.TitleTextColor or Color3.new(1, 1, 1)
-		self._subtitle.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
-		if self._closeIcon then
-			self._closeIcon.ImageColor3 = theme.PopupTextColor or Color3.fromRGB(255, 255, 255)
-		end
-		if self._execChip then
-			self._execChip.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-		end
-		for _, headerStroke in ipairs(self._headerStrokes or {}) do
-			headerStroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
-		end
-		self._card.BackgroundColor3 = theme.WindowColor or Color3.fromRGB(15, 15, 16)
+		local base = themeBase(theme)
+		local neutral = themeNeutral(theme)
+		local accent = themeAccent(theme)
+		local text = themeText(theme)
+		local primary = themePrimary(theme)
+		local secondary = themeSecondary(theme)
+
+		self._card.BackgroundColor3 = base
 		self._card.BackgroundTransparency = 0
-		self._stroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
-		self._barGradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, theme.AccentColor or Color3.fromRGB(14, 45, 178)),
-			ColorSequenceKeypoint.new(1, theme.PrimaryColor or Color3.fromRGB(13, 44, 177)),
-		})
-		for _, gradient in ipairs(self._cardGradients or {}) do
-			stampCardGradient(gradient, theme)
+		if self._shadow then
+			self._shadow.Color = theme.PopupShadowColor or theme.NotificationShadowColor or Color3.new(0, 0, 0)
 		end
-		restampKeyPhase(self, theme)
-		self._aurora:SetTheme(theme)
-		if self._statusTitle then
-			self._statusTitle.TextColor3 = theme.PrimaryTextColor or Color3.new(1, 1, 1)
-			self._statusSub.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+		if self._aura then
+			self._aura.BackgroundColor3 = accent
 		end
-		if self._splashTitle then
-			self._splashTitle.TextColor3 = theme.TitleTextColor or Color3.new(1, 1, 1)
+
+		local liveHovers = {}
+		for _, record in ipairs(self._hoverResets or {}) do
+			if record.Inst and record.Inst.Parent then
+				if record.Inst == self._continue and record.Prop == "BackgroundColor3" then
+					record.Rest = accent
+				end
+				Tween.CancelProperty(record.Inst, record.Prop)
+				record.Inst[record.Prop] = record.Rest
+				liveHovers[#liveHovers + 1] = record
+			end
 		end
-		if self._splashChip then
-			self._splashChip.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		self._hoverResets = liveHovers
+
+		for _, card in ipairs(self._glassCards or {}) do
+			if card.Parent then
+				Tween.CancelProperty(card, "BackgroundTransparency")
+				card.BackgroundColor3 = neutral
+				card.BackgroundTransparency = CARD_BG_REST
+			end
 		end
-		if self._splashChipStroke then
-			self._splashChipStroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
+		for _, entry in ipairs(self._cardGradients or {}) do
+			if entry.Gradient.Parent then
+				Tween.CancelProperty(entry.Gradient, "Offset")
+				entry.Gradient.Offset = Vector2.zero
+				stampCardGradient(entry.Gradient, theme, if entry.Accent then accent else entry.Tint)
+			end
 		end
-		if self._splashChipText then
-			self._splashChipText.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+
+		if self._title then
+			self._title.TextColor3 = text
+			self._title.TextTransparency = titleTransparency(theme)
 		end
-		if self._statusTile and self._statusGlyph then
-			local base = cardBase(theme)
-			local accent = theme.AccentColor or Color3.fromRGB(96, 165, 250)
-			self._statusTile.BackgroundColor3 = tileFill(accent, base)
-			self._statusGlyph.ImageColor3 = accentText(accent, isDark(base))
+		if self._subtitle then
+			self._subtitle.TextColor3 = secondary
+			self._subtitle.TextTransparency = secondaryTransparency(theme)
 		end
-		if self._percentChip then
-			self._percentChip.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
+		if self._closeButton then
+			Tween.CancelProperty(self._closeButton, "BackgroundTransparency")
+			self._closeButton.BackgroundColor3 = neutral
+			self._closeButton.BackgroundTransparency = CLOSE_BG_REST
 		end
-		if self._percentChipStroke then
-			self._percentChipStroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
+		if self._closeIcon then
+			Tween.CancelProperty(self._closeIcon, "ImageTransparency")
+			self._closeIcon.ImageColor3 = text
+			self._closeIcon.ImageTransparency = CLOSE_ICON_REST
 		end
-		if self._barTrack then
-			self._barTrack.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-		end
-		if self._barFill then
-			self._barFill.BackgroundColor3 = theme.AccentColor or Color3.fromRGB(96, 165, 250)
-		end
-		if self._stepsStroke then
-			self._stepsStroke.Color = theme.StrokeColor or Color3.new(1, 1, 1)
-		end
-		for _, row in ipairs(self._stepRows or {}) do
-			paintStepRow(self, row, row.State or "pending", false)
-		end
-		if self._introComet then
-			self._introComet.Color = ColorSequence.new(theme.AccentColor or Color3.fromRGB(14, 45, 178))
+
+		if self._introRing then
+			self._introRing.BackgroundColor3 = neutral:Lerp(accent, if isDark(base) then 0.26 else 0.14)
 		end
 		if self._introHalo then
-			self._introHalo.BackgroundColor3 = theme.AccentColor or Color3.fromRGB(96, 165, 250)
+			self._introHalo.BackgroundColor3 = accent
 		end
-	end, self._card)
+		if self._introTitle then
+			self._introTitle.TextColor3 = text
+			self._introTitle.TextTransparency = titleTransparency(theme)
+		end
+		if self._introHint then
+			self._introHint.TextColor3 = secondary
+			self._introHint.TextTransparency = secondaryTransparency(theme)
+		end
+
+		if self._splashGlyph then
+			self._splashGlyph.ImageColor3 = accentText(accent, isDark(base))
+		end
+		if self._splashTitle then
+			self._splashTitle.TextColor3 = text
+			self._splashTitle.TextTransparency = titleTransparency(theme)
+		end
+		if self._splashChip then
+			self._splashChip.BackgroundColor3 = accent
+		end
+		if self._splashChipText then
+			self._splashChipText.TextColor3 = contrastText(accent)
+		end
+
+		if self._statusTitle then
+			self._statusTitle.TextColor3 = primary
+		end
+		if self._statusSub then
+			self._statusSub.TextColor3 = secondary
+		end
+		if self._loadingHint then
+			self._loadingHint.TextColor3 = secondary
+		end
+		if self._percentChip then
+			self._percentChip.BackgroundColor3 = accent
+		end
+		if self._percent then
+			self._percent:setColor(contrastText(accent))
+		end
+		if self._barTrack then
+			self._barTrack.BackgroundColor3 = neutral
+		end
+		if self._barFill then
+			self._barFill.BackgroundColor3 = accent
+		end
+		if self._barGradient then
+			self._barGradient.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, accent),
+				ColorSequenceKeypoint.new(1, theme.PrimaryColor or accent),
+			})
+		end
+		for _, row in ipairs(self._stepRows or {}) do
+			paintStepRow(self, row, row.State or "pending")
+		end
+
+		if self._successBadge then
+			self._successBadge.BackgroundColor3 = tileFill(SUCCESS_COLOR, base)
+		end
+		if self._checkBars then
+			local barColor = accentText(SUCCESS_COLOR, isDark(base))
+			for _, bar in ipairs(self._checkBars) do
+				bar.BackgroundColor3 = barColor
+			end
+		end
+		if self._successLabel then
+			self._successLabel.TextColor3 = primary
+		end
+
+		restampTiles(self, theme)
+		restampKeyPhase(self, theme)
+	end
+	self._themeUnbind = ThemeManager.OnThemeApplied(applyTheme, self._card)
 
 	local signal = Instance.new("BindableEvent")
 	self._resolve = function(passed)

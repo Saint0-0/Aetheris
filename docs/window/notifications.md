@@ -47,10 +47,12 @@ window:UINotification({
 | `Title` | string | Heading line. |
 | `Description` | string | Body text. |
 | `TitleColor` | Color3 | Tint the heading. |
-| `ConfirmText` | string | Left button label. |
-| `CancelText` | string | Right button label. |
+| `ConfirmText` | string | Confirm button label. |
+| `CancelText` | string | Cancel button label. |
 | `OnConfirm` | function | Runs when the player confirms. |
 | `OnCancel` | function | Runs on cancel or escape. |
+
+Cancel sits on the left and Confirm on the right. The dialog is a soft 20 px-corner glass card with a sheen, a tinted circular header tile, a left-aligned title and wrapped description, a 1 px accent divider and pill buttons; Confirm uses the theme `PrimaryColor` with contrast text and an accent glow on hover. It has no `UIStroke`.
 
 Only one modal shows at a time; `window:HidePopups()` closes it early.
 

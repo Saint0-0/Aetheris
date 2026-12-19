@@ -1,14 +1,17 @@
 --[[
 	Aetheris/Popups/ThemePreviewPopUp.luau
 
-	Live miniature window preview rendered as the popup itself. All labels are
-	bars, so the mock reads as a card rather than readable text.
+	Live miniature window preview rendered as a Novoline glass card. All labels
+	are bars, so the mock reads as a card rather than readable text. The shell
+	itself is the miniature window surface, so its fill follows the draft
+	WindowColor / WindowTransparency for preview fidelity.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
 
 --# selene: allow(undefined_variable)
 
+local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local Icons = require("../Assets/Icons")
 local UUID = require("../Utils/UUID")
@@ -17,15 +20,41 @@ local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
 
 local ThemePreviewPopUp = {}
+ThemePreviewPopUp.__index = ThemePreviewPopUp
 
-local SIDEBAR_W = 138
 local POPUP_W, POPUP_H = 548, 328
+local SIDEBAR_W = 138
+local CORNER_SHELL = 20
+local CORNER_INNER = 19
+local CORNER_SECTION = 8
+local CORNER_CARD = 6
+local SHADOW_BLUR = 40
+local SHADOW_OFFSET_Y = 12
+local SHADOW_REST = 0.28
+local ZINDEX_SHELL = 1201
+local ZINDEX_AURA = 12
+local ZINDEX_CONTENT = 13
+local CLOSE_BG_REST = 0.92
+local CLOSE_BG_HOVER = 0.84
+local CLOSE_ICON_REST = 0.3
+local CLOSE_ICON_HOVER = 0
 local WHITE = Color3.new(1, 1, 1)
+local FALLBACK_WINDOW = Color3.fromRGB(18, 18, 20)
+local FALLBACK_ACCENT = Color3.fromRGB(120, 156, 210)
+local FALLBACK_SHADOW = Color3.fromRGB(0, 0, 0)
 
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
 local SCRIPT_LOGO = "rbxassetid://92458734285074"
+
+local function clamp(value, min, max)
+	return math.max(min, math.min(max, value))
+end
+
+local function luminance(color)
+	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
+end
 
 local function ramp(points)
 	local keypoints = {}
@@ -35,20 +64,21 @@ local function ramp(points)
 	return NumberSequence.new(keypoints)
 end
 
+-- A vertical glass sheen: white multiply at the top, a slightly deeper bottom.
+local function stampGlassGradient(gradient, base)
+	local bottom = if luminance(base) < 0.5 then 0.82 else 0.94
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(bottom, bottom, bottom)),
+	})
+end
+
 local function addCorner(inst, radius)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, radius)
 	corner.Parent = inst
 	return corner
-end
-
-local function addStroke(inst, color, transparency)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = color
-	stroke.Transparency = transparency
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = inst
-	return stroke
 end
 
 local function makeFrame(parent, name, position, size)
@@ -74,12 +104,23 @@ local function makeIcon(parent, name, image, position, size)
 	return icon
 end
 
+-- Borderless 1 px rim: the outer frame is painted the stroke colour and an inner
+-- fill sits 1 px inside it, so no stroke instance is needed.
+local function makeRimSurface(parent, name, position, size, radius)
+	local rim = makeFrame(parent, name, position, size)
+	addCorner(rim, radius)
+	local fill = makeFrame(rim, name .. "Fill", UDim2.fromOffset(1, 1), UDim2.new(1, -2, 1, -2))
+	addCorner(fill, math.max(radius - 1, 0))
+	return rim, fill
+end
+
 function ThemePreviewPopUp.new(parent, window)
-	local self = setmetatable({}, { __index = ThemePreviewPopUp })
+	local self = setmetatable({}, ThemePreviewPopUp)
 	self._parent = parent
 	self._window = window
 	self._open = false
 	self._theme = {}
+	self._activeTheme = (window and window._theme) or ThemeManager.GetCurrent()
 
 	local el = {}
 	self._elements = el
@@ -96,31 +137,93 @@ function ThemePreviewPopUp.new(parent, window)
 	local shell = Instance.new("CanvasGroup")
 	shell.Name = UUID.Generate("ThemePreviewShell")
 	shell.BorderSizePixel = 0
-	shell.AnchorPoint = Vector2.new(0.5, 0.5)
-	shell.Position = UDim2.fromScale(0.5, 0.5)
-	shell.Size = UDim2.fromOffset(POPUP_W, POPUP_H)
-	shell.ZIndex = 1201
+	PopupSurface.FitShell(shell)
+	shell.ZIndex = ZINDEX_SHELL
 	shell.Visible = false
 	shell.GroupTransparency = 1
 	shell.Active = true
+	shell.BackgroundColor3 = WHITE
+	shell.BackgroundTransparency = 0.92
 	shell.Parent = parent
 	self._shell = shell
 	el.shell = shell
+	el.shellStroke = shell
 
-	addCorner(shell, 12)
-	local shellStroke = addStroke(shell, WHITE, 0.92)
-	el.shellStroke = shellStroke
+	addCorner(shell, CORNER_SHELL)
 
-	local shellGlow = Instance.new("UIShadow")
-	shellGlow.BlurRadius = UDim.new(0, 22)
-	shellGlow.Color = WHITE
-	shellGlow.Transparency = 0.68
-	shellGlow.Parent = shell
-	el.shellGlow = shellGlow
+	local shellFill = makeFrame(shell, "ShellFill", UDim2.fromOffset(1, 1), UDim2.new(1, -2, 1, -2))
+	addCorner(shellFill, CORNER_INNER)
+	shellFill.BackgroundColor3 = FALLBACK_WINDOW
+	shellFill.BackgroundTransparency = 0
+	el.shellFill = shellFill
 
-	local sidebar = makeFrame(shell, "MiniSidebar", UDim2.fromOffset(0, 0), UDim2.new(0, SIDEBAR_W, 1, 0))
+	local shellGradient = Instance.new("UIGradient")
+	stampGlassGradient(shellGradient, FALLBACK_WINDOW)
+	shellGradient.Parent = shellFill
+	el.shellGradient = shellGradient
+
+	local shellShadow = Instance.new("UIShadow")
+	shellShadow.BlurRadius = UDim.new(0, SHADOW_BLUR)
+	shellShadow.Offset = UDim2.fromOffset(0, SHADOW_OFFSET_Y)
+	shellShadow.Color = FALLBACK_SHADOW
+	shellShadow.Transparency = 1
+	shellShadow.Parent = shell
+	el.shellShadow = shellShadow
+	-- Kept for callers reading the old element name.
+	el.shellGlow = shellShadow
+
+	local aura = makeFrame(shell, "Aura", UDim2.fromOffset(1, 1), UDim2.new(1, -2, 1, -2))
+	aura.BackgroundColor3 = FALLBACK_ACCENT
+	aura.BackgroundTransparency = 0
+	aura.ZIndex = ZINDEX_AURA
+	aura.Parent = shell
+	addCorner(aura, CORNER_INNER)
+	local auraGradient = Instance.new("UIGradient")
+	auraGradient.Rotation = 35
+	auraGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.78),
+		NumberSequenceKeypoint.new(0.25, 0.94),
+		NumberSequenceKeypoint.new(0.55, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	auraGradient.Parent = aura
+	el.aura = aura
+
+	local contentLayer = makeFrame(shell, "Content", UDim2.fromOffset(1, 1), UDim2.new(1, -2, 0, 0))
+	contentLayer.BackgroundTransparency = 1
+	contentLayer.ZIndex = ZINDEX_CONTENT
+	el.contentLayer = contentLayer
+
+	-- The miniature window keeps its authored 548x328 layout; only this textless
+	-- mock is UIScale'd to fit the responsive shell (it has no rendered text).
+	local mock = makeFrame(contentLayer, "Mock", UDim2.fromOffset(0, 0), UDim2.fromOffset(POPUP_W - 2, POPUP_H - 2))
+	mock.BackgroundTransparency = 1
+	mock.ZIndex = ZINDEX_CONTENT
+	el.mock = mock
+	local mockScale = Instance.new("UIScale")
+	mockScale.Scale = 1
+	mockScale.Parent = mock
+
+	local function fitMock()
+		local shellWidth = shell.AbsoluteSize.X
+		if shellWidth <= 2 then
+			return
+		end
+		local scale = (shellWidth - 2) / (POPUP_W - 2)
+		if mockScale.Scale ~= scale then
+			mockScale.Scale = scale
+		end
+		local height = math.ceil((POPUP_H - 2) * scale) + 1
+		if contentLayer.Size.Y.Offset ~= height then
+			contentLayer.Size = UDim2.new(1, -2, 0, height)
+		end
+	end
+	self._scaleConn = shell:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitMock)
+	fitMock()
+
+	local sidebar = makeFrame(mock, "MiniSidebar", UDim2.fromOffset(0, 0), UDim2.new(0, SIDEBAR_W, 1, 0))
 	sidebar.Active = true
-	addCorner(sidebar, 12)
+	addCorner(sidebar, CORNER_INNER)
 	el.sidebar = sidebar
 
 	local logo = Instance.new("ImageLabel")
@@ -204,9 +307,9 @@ function ThemePreviewPopUp.new(parent, window)
 	makeBar(sidebar, "MiniUserNum1", UDim2.new(1, -24, 1, -29), UDim2.fromOffset(12, 5), "muted", 3)
 	makeBar(sidebar, "MiniUserNum2", UDim2.new(1, -21, 1, -19), UDim2.fromOffset(9, 5), "muted", 3)
 
-	local content = makeFrame(shell, "MiniContent", UDim2.fromOffset(SIDEBAR_W, 0), UDim2.new(1, -SIDEBAR_W, 1, 0))
+	local content = makeFrame(mock, "MiniContent", UDim2.fromOffset(SIDEBAR_W, 0), UDim2.new(1, -SIDEBAR_W, 1, 0))
 	content.Active = true
-	addCorner(content, 12)
+	addCorner(content, CORNER_INNER)
 	el.content = content
 
 	local miniWallpaper = Instance.new("ImageLabel")
@@ -216,12 +319,19 @@ function ThemePreviewPopUp.new(parent, window)
 	miniWallpaper.Size = UDim2.fromScale(1, 1)
 	miniWallpaper.ScaleType = Enum.ScaleType.Crop
 	miniWallpaper.Parent = content
-	addCorner(miniWallpaper, 12)
+	addCorner(miniWallpaper, CORNER_INNER)
 	el.miniWallpaper = miniWallpaper
 
 	local melt = Instance.new("UIGradient")
 	melt.Rotation = 90
-	melt.Transparency = ramp({ { 0, 0.05 }, { 0.35, 0.25 }, { 0.7, 0.7 }, { 1, 1 } })
+	melt.Transparency = ramp({
+		{ 0, 0 },
+		{ 0.18, 0 },
+		{ 0.4, 0.45 },
+		{ 0.6, 0.85 },
+		{ 0.78, 1 },
+		{ 1, 1 },
+	})
 	melt.Parent = miniWallpaper
 
 	makeBar(content, "MiniPageTitle", UDim2.fromOffset(16, 14), UDim2.fromOffset(46, 8), "title", 4)
@@ -243,7 +353,7 @@ function ThemePreviewPopUp.new(parent, window)
 	closeBtn.Name = UUID.Static("PreviewClose")
 	closeBtn.BorderSizePixel = 0
 	closeBtn.BackgroundColor3 = WHITE
-	closeBtn.BackgroundTransparency = 0.92
+	closeBtn.BackgroundTransparency = CLOSE_BG_REST
 	closeBtn.AutoButtonColor = false
 	closeBtn.AnchorPoint = Vector2.new(1, 0)
 	closeBtn.Position = UDim2.new(1, -12, 0, 10)
@@ -255,56 +365,52 @@ function ThemePreviewPopUp.new(parent, window)
 	local closeIcon =
 		makeIcon(closeBtn, "PreviewCloseIcon", CLOSE_ICON, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(14, 14))
 	closeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	closeIcon.ImageTransparency = 0.3
+	closeIcon.ImageTransparency = CLOSE_ICON_REST
 	el.closeIcon = closeIcon
 
 	closeBtn.MouseEnter:Connect(function()
-		Tween.Play(closeBtn, ICON_IN, { BackgroundTransparency = 0.84 })
-		Tween.Play(closeIcon, ICON_IN, { ImageTransparency = 0 })
+		Tween.Play(closeBtn, ICON_IN, { BackgroundTransparency = CLOSE_BG_HOVER })
+		Tween.Play(closeIcon, ICON_IN, { ImageTransparency = CLOSE_ICON_HOVER })
 	end)
 	closeBtn.MouseLeave:Connect(function()
-		Tween.Play(closeBtn, ICON_OUT, { BackgroundTransparency = 0.92 })
-		Tween.Play(closeIcon, ICON_OUT, { ImageTransparency = 0.3 })
+		Tween.Play(closeBtn, ICON_OUT, { BackgroundTransparency = CLOSE_BG_REST })
+		Tween.Play(closeIcon, ICON_OUT, { ImageTransparency = CLOSE_ICON_REST })
 	end)
 
 	local function makeSection(name, position, size)
-		local section = makeFrame(content, name, position, size)
-		addCorner(section, 8)
-		local stroke = addStroke(section, WHITE, 0.92)
-		return section, stroke
+		local rim, fill = makeRimSurface(content, name, position, size, CORNER_SECTION)
+		return rim, fill
 	end
 
 	local function makeInnerCard(host, name, position, size)
-		local card = makeFrame(host, name, position, size)
-		addCorner(card, 6)
-		local stroke = addStroke(card, WHITE, 0.94)
-		return card, stroke
+		local rim, fill = makeRimSurface(host, name, position, size, CORNER_CARD)
+		return rim, fill
 	end
 
-	local welcome, welcomeStroke = makeSection("MiniWelcome", UDim2.fromOffset(16, 44), UDim2.fromOffset(208, 122))
+	local welcomeRim, welcome = makeSection("MiniWelcome", UDim2.fromOffset(16, 44), UDim2.fromOffset(208, 122))
 	el.welcome = welcome
-	el.welcomeStroke = welcomeStroke
+	el.welcomeStroke = welcomeRim
 	makeBar(welcome, "MiniWelcomeTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(44, 5), "muted", 3)
 	makeBar(welcome, "MiniWelcomeHeading", UDim2.fromOffset(10, 22), UDim2.fromOffset(120, 7), "title", 3)
 	makeBar(welcome, "MiniWelcomeBody", UDim2.fromOffset(10, 36), UDim2.fromOffset(150, 5), "sub", 3)
 	makeBar(welcome, "MiniWelcomeBody2", UDim2.fromOffset(10, 44), UDim2.fromOffset(108, 5), "sub", 3)
 
-	local welcomeCard, welcomeCardStroke =
+	local welcomeCardRim, welcomeCard =
 		makeInnerCard(welcome, "MiniWelcomeCard", UDim2.fromOffset(10, 58), UDim2.new(1, -20, 0, 28))
 	el.welcomeCard = welcomeCard
-	el.welcomeCardStroke = welcomeCardStroke
+	el.welcomeCardStroke = welcomeCardRim
 	makeBar(welcomeCard, "MiniWelcomeCardBar", UDim2.fromOffset(8, 11), UDim2.fromOffset(92, 5), "text", 3)
 
 	makeBar(welcome, "MiniWelcomePlain", UDim2.fromOffset(10, 94), UDim2.fromOffset(100, 5), "muted", 3)
 
-	local actions, actionsStroke = makeSection("MiniActions", UDim2.fromOffset(236, 44), UDim2.fromOffset(158, 122))
+	local actionsRim, actions = makeSection("MiniActions", UDim2.fromOffset(236, 44), UDim2.fromOffset(158, 122))
 	el.actions = actions
-	el.actionsStroke = actionsStroke
+	el.actionsStroke = actionsRim
 	makeBar(actions, "MiniActionsTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(40, 5), "muted", 3)
 
 	local actionRows = {}
 	for i = 1, 3 do
-		local row, rowStroke =
+		local rowRim, row =
 			makeInnerCard(actions, "MiniAction" .. i, UDim2.fromOffset(10, 22 + (i - 1) * 32), UDim2.new(1, -20, 0, 26))
 		makeBar(row, "MiniActionBar" .. i, UDim2.fromOffset(8, 10), UDim2.fromOffset(70, 5), "text", 3)
 		local icon = makeIcon(
@@ -315,22 +421,25 @@ function ThemePreviewPopUp.new(parent, window)
 			UDim2.fromOffset(10, 10)
 		)
 		icon.AnchorPoint = Vector2.new(0, 0.5)
-		actionRows[i] = { row = row, stroke = rowStroke, icon = icon }
+		actionRows[i] = { row = row, stroke = rowRim, icon = icon }
 	end
 	el.actionRows = actionRows
 
-	local palette, paletteStroke = makeSection("MiniPalette", UDim2.fromOffset(16, 178), UDim2.fromOffset(208, 122))
+	local paletteRim, palette = makeSection("MiniPalette", UDim2.fromOffset(16, 178), UDim2.fromOffset(208, 122))
 	el.palette = palette
-	el.paletteStroke = paletteStroke
+	el.paletteStroke = paletteRim
 	makeBar(palette, "MiniPaletteTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(38, 5), "muted", 3)
 
 	local swatches = {}
 	for i = 1, 4 do
-		local swatch =
-			makeFrame(palette, "MiniSwatch" .. i, UDim2.fromOffset(10 + (i - 1) * 32, 24), UDim2.fromOffset(26, 26))
-		addCorner(swatch, 6)
-		local stroke = addStroke(swatch, WHITE, 0.9)
-		swatches[i] = { frame = swatch, stroke = stroke }
+		local swatchRim, swatch = makeRimSurface(
+			palette,
+			"MiniSwatch" .. i,
+			UDim2.fromOffset(10 + (i - 1) * 32, 24),
+			UDim2.fromOffset(26, 26),
+			CORNER_CARD
+		)
+		swatches[i] = { frame = swatch, stroke = swatchRim }
 	end
 	el.swatches = swatches
 
@@ -344,16 +453,16 @@ function ThemePreviewPopUp.new(parent, window)
 
 	makeBar(palette, "MiniPaletteCaption", UDim2.fromOffset(10, 78), UDim2.fromOffset(120, 5), "muted", 3)
 
-	local secure, secureStroke = makeSection("MiniSecure", UDim2.fromOffset(236, 178), UDim2.fromOffset(158, 122))
+	local secureRim, secure = makeSection("MiniSecure", UDim2.fromOffset(236, 178), UDim2.fromOffset(158, 122))
 	el.secure = secure
-	el.secureStroke = secureStroke
+	el.secureStroke = secureRim
 	makeBar(secure, "MiniSecureTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(70, 5), "muted", 3)
 	makeBar(secure, "MiniSecureBody", UDim2.fromOffset(10, 22), UDim2.fromOffset(110, 5), "sub", 3)
 
-	local secureField, secureFieldStroke =
+	local secureFieldRim, secureField =
 		makeInnerCard(secure, "MiniSecureField", UDim2.fromOffset(10, 38), UDim2.new(1, -20, 0, 26))
 	el.secureField = secureField
-	el.secureFieldStroke = secureFieldStroke
+	el.secureFieldStroke = secureFieldRim
 	makeBar(secureField, "MiniSecureLabel", UDim2.fromOffset(8, 10), UDim2.fromOffset(60, 5), "text", 3)
 
 	local secureDot = makeFrame(secureField, "MiniSecureDot", UDim2.new(1, -15, 0.5, -3), UDim2.fromOffset(6, 6))
@@ -366,6 +475,11 @@ function ThemePreviewPopUp.new(parent, window)
 		self:Dismiss()
 	end)
 
+	local unsubscribeTheme = ThemeManager.OnThemeApplied(function(newTheme)
+		self:ApplyTheme(newTheme)
+	end, shell)
+	self._unsubscribeTheme = unsubscribeTheme
+
 	return self
 end
 
@@ -377,11 +491,12 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	end
 
 	t = t or {}
-	local accent = t.AccentColor or t.PrimaryColor or Color3.fromRGB(120, 156, 210)
+	local live = self._activeTheme or {}
+	local accent = t.AccentColor or t.PrimaryColor or FALLBACK_ACCENT
 	local primary = t.PrimaryColor or accent
 	local secondary = t.SecondaryColor or primary
 	local tertiary = t.TertiaryColor or Color3.fromRGB(150, 150, 150)
-	local windowBg = t.WindowColor or Color3.fromRGB(18, 18, 20)
+	local windowBg = t.WindowColor or FALLBACK_WINDOW
 	local sidebarBg = t.SidebarColor or windowBg
 	local contentBg = t.ContentBackgroundColor or windowBg
 	local compBg = t.ComponentBackgroundColor or Color3.fromRGB(32, 32, 38)
@@ -391,36 +506,46 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	local popupText = t.PopupTextColor or text
 
 	local sectionBg = t.SectionBackgroundColor or compBg
-	local sectionTrans = math.clamp(t.SectionBackgroundTransparency or 0.9, 0, 0.9)
+	local sectionTrans = clamp(t.SectionBackgroundTransparency or 0.9, 0, 0.9)
 	local sectionStrokeColor = t.SectionStrokeColor or WHITE
-	local sectionStrokeTrans = math.clamp(t.SectionStrokeTransparency or 0.92, 0, 0.92)
-	local compTrans = math.clamp(t.ComponentBackgroundTransparency or 0.7, 0, 0.88)
-	local inputTrans = math.clamp(t.InputBackgroundTransparency or 0.4, 0, 0.6)
+	local sectionStrokeTrans = clamp(t.SectionStrokeTransparency or 0.92, 0, 0.92)
+	local cardStrokeTrans = clamp(sectionStrokeTrans + 0.02, 0, 0.95)
+	local compTrans = clamp(t.ComponentBackgroundTransparency or 0.7, 0, 0.88)
+	local inputTrans = clamp(t.InputBackgroundTransparency or 0.4, 0, 0.6)
 	local activeTabBg = t.ActiveTabButtonColor or WHITE
-	local activeTabTrans = math.clamp(t.ActiveTabButtonTransparency or 0.85, 0, 0.85)
+	local activeTabTrans = clamp(t.ActiveTabButtonTransparency or 0.85, 0, 0.85)
 	local activeTabText = t.ActiveTabTextColor or text
 	local inactiveTabText = t.InactiveTabTextColor or subText
 	local searchBg = t.SearchBarBackgroundColor or inputBg
-	local searchTrans = math.clamp(t.SearchBarBackgroundTransparency or 0.5, 0, 0.6)
+	local searchTrans = clamp(t.SearchBarBackgroundTransparency or 0.5, 0, 0.6)
+	local shadowColor = t.PopupShadowColor
+		or t.NotificationShadowColor
+		or live.PopupShadowColor
+		or live.NotificationShadowColor
+		or FALLBACK_SHADOW
 
-	el.shell.BackgroundColor3 = windowBg
-	el.shell.BackgroundTransparency = math.clamp(t.WindowTransparency or 0, 0, 0.9)
-	el.shellStroke.Color = sectionStrokeColor
-	el.shellStroke.Transparency = sectionStrokeTrans
-	el.shellGlow.Color = accent
+	-- The shell IS the miniature window surface, so its fill follows the draft
+	-- WindowColor / WindowTransparency; the outer frame paints the 1 px rim.
+	el.shell.BackgroundColor3 = sectionStrokeColor
+	el.shell.BackgroundTransparency = sectionStrokeTrans
+	el.shellFill.BackgroundColor3 = windowBg
+	el.shellFill.BackgroundTransparency = clamp(t.WindowTransparency or 0, 0, 0.9)
+	stampGlassGradient(el.shellGradient, windowBg)
+	el.shellShadow.Color = shadowColor
+	el.aura.BackgroundColor3 = accent
 
 	el.sidebar.BackgroundColor3 = sidebarBg
-	el.sidebar.BackgroundTransparency = math.clamp(t.SidebarTransparency or 0, 0, 0.9)
+	el.sidebar.BackgroundTransparency = clamp(t.SidebarTransparency or 0, 0, 0.9)
 
 	el.content.BackgroundColor3 = contentBg
-	el.content.BackgroundTransparency = math.clamp(t.ContentBackgroundTransparency or 0, 0, 0.9)
+	el.content.BackgroundTransparency = clamp(t.ContentBackgroundTransparency or 0, 0, 0.9)
 
 	local wp = t.Wallpaper or t.Name
 	local wpAsset = WallpaperManager.GetAsset(wp)
 	if type(wpAsset) == "string" and wpAsset ~= "" then
 		el.miniWallpaper.Image = wpAsset
 	end
-	el.miniWallpaper.ImageTransparency = math.clamp(t.WallpaperTransparency or 0.82, 0, 1)
+	el.miniWallpaper.ImageTransparency = clamp(t.WallpaperTransparency or 0.82, 0, 1)
 
 	local chipColors = {
 		primary = primary,
@@ -451,19 +576,23 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	end
 
 	el.divider.BackgroundColor3 = sectionStrokeColor
-	el.divider.BackgroundTransparency = math.clamp(t.SectionDividerTransparency or 0.85, 0, 0.95)
+	el.divider.BackgroundTransparency = clamp(t.SectionDividerTransparency or 0.85, 0, 0.95)
 	el.avatar.BackgroundColor3 = compBg
 	el.avatar.BackgroundTransparency = compTrans
 	el.avatarIcon.ImageColor3 = subText
 
 	for _, control in ipairs(el.controls) do
 		control.frame.BackgroundColor3 = compBg
-		control.frame.BackgroundTransparency = math.clamp(compTrans + 0.05, 0, 0.95)
+		control.frame.BackgroundTransparency = clamp(compTrans + 0.05, 0, 0.95)
 		control.icon.ImageColor3 = subText
 	end
 
 	el.closeBtn.BackgroundColor3 = WHITE
 	el.closeIcon.ImageColor3 = popupText
+	Tween.CancelProperty(el.closeBtn, "BackgroundTransparency")
+	Tween.CancelProperty(el.closeIcon, "ImageTransparency")
+	el.closeBtn.BackgroundTransparency = CLOSE_BG_REST
+	el.closeIcon.ImageTransparency = CLOSE_ICON_REST
 
 	local sections = {
 		{ el.welcome, el.welcomeStroke },
@@ -474,35 +603,35 @@ function ThemePreviewPopUp:UpdateTheme(t)
 	for _, section in ipairs(sections) do
 		section[1].BackgroundColor3 = sectionBg
 		section[1].BackgroundTransparency = sectionTrans
-		section[2].Color = sectionStrokeColor
-		section[2].Transparency = sectionStrokeTrans
+		section[2].BackgroundColor3 = sectionStrokeColor
+		section[2].BackgroundTransparency = sectionStrokeTrans
 	end
 
 	el.welcomeCard.BackgroundColor3 = compBg
 	el.welcomeCard.BackgroundTransparency = compTrans
-	el.welcomeCardStroke.Color = sectionStrokeColor
-	el.welcomeCardStroke.Transparency = math.clamp(sectionStrokeTrans + 0.02, 0, 0.95)
+	el.welcomeCardStroke.BackgroundColor3 = sectionStrokeColor
+	el.welcomeCardStroke.BackgroundTransparency = cardStrokeTrans
 
 	for _, row in ipairs(el.actionRows) do
 		row.row.BackgroundColor3 = compBg
 		row.row.BackgroundTransparency = compTrans
-		row.stroke.Color = sectionStrokeColor
-		row.stroke.Transparency = math.clamp(sectionStrokeTrans + 0.02, 0, 0.95)
+		row.stroke.BackgroundColor3 = sectionStrokeColor
+		row.stroke.BackgroundTransparency = cardStrokeTrans
 		row.icon.ImageColor3 = subText
 	end
 
 	local swatchColors = { primary, secondary, tertiary, accent }
 	for i, swatch in ipairs(el.swatches) do
 		swatch.frame.BackgroundColor3 = swatchColors[i] or accent
-		swatch.stroke.Color = sectionStrokeColor
-		swatch.stroke.Transparency = math.clamp(sectionStrokeTrans + 0.02, 0, 0.95)
+		swatch.stroke.BackgroundColor3 = sectionStrokeColor
+		swatch.stroke.BackgroundTransparency = cardStrokeTrans
 	end
 	el.paletteGradient.Color = ColorSequence.new(primary, accent)
 
 	el.secureField.BackgroundColor3 = inputBg
 	el.secureField.BackgroundTransparency = inputTrans
-	el.secureFieldStroke.Color = sectionStrokeColor
-	el.secureFieldStroke.Transparency = math.clamp(sectionStrokeTrans + 0.02, 0, 0.95)
+	el.secureFieldStroke.BackgroundColor3 = sectionStrokeColor
+	el.secureFieldStroke.BackgroundTransparency = cardStrokeTrans
 	el.secureDot.BackgroundColor3 = accent
 
 	local toneMap = {
@@ -518,6 +647,11 @@ function ThemePreviewPopUp:UpdateTheme(t)
 		bar.frame.BackgroundColor3 = tone.color
 		bar.frame.BackgroundTransparency = tone.transparency
 	end
+end
+
+function ThemePreviewPopUp:ApplyTheme(themeInput)
+	self._activeTheme = ThemeManager.GetTheme(themeInput)
+	self:UpdateTheme(self._theme)
 end
 
 -- Hit-test the popup rect instead of a full-screen backdrop so the window stays interactive.
@@ -583,28 +717,22 @@ function ThemePreviewPopUp:Open(themeData)
 	end
 
 	local shell = self._shell
-	local glow = self._elements and self._elements.shellGlow
-	local stroke = self._elements and self._elements.shellStroke
-	local restBackground = shell.BackgroundTransparency
-	local restStroke = stroke and stroke.Transparency or 0
+	local shadow = self._elements and self._elements.shellShadow
+	if not shell then
+		return
+	end
+	Tween.CancelAllUnder(shell)
 	shell.Visible = true
 	shell.GroupTransparency = 1
-	shell.BackgroundTransparency = 1
+	if shadow then
+		shadow.Transparency = 1
+	end
 	PopupSurface.ChromeIn(shell)
-	if glow then
-		glow.Transparency = 1
-	end
-	if stroke then
-		stroke.Transparency = 1
-	end
 	self:_connectOutsideClick()
 
-	Tween.Play(shell, "Fast", { BackgroundTransparency = restBackground, GroupTransparency = 0 })
-	if glow then
-		Tween.Play(glow, "Fast", { Transparency = 0.5 })
-	end
-	if stroke then
-		Tween.Play(stroke, "Fast", { Transparency = restStroke })
+	Tween.Play(shell, "Fast", { GroupTransparency = 0 })
+	if shadow then
+		Tween.Play(shadow, "Fast", { Transparency = SHADOW_REST })
 	end
 end
 
@@ -619,17 +747,13 @@ function ThemePreviewPopUp:Close()
 	self:_disconnectOutsideClick()
 
 	local shell = self._shell
-	local glow = self._elements and self._elements.shellGlow
-	local stroke = self._elements and self._elements.shellStroke
+	local shadow = self._elements and self._elements.shellShadow
 	if shell then
 		PopupSurface.ChromeOut(shell)
-		Tween.Play(shell, "Fast", { BackgroundTransparency = 1, GroupTransparency = 1 })
+		Tween.Play(shell, "Fast", { GroupTransparency = 1 })
 	end
-	if glow then
-		Tween.Play(glow, "Fast", { Transparency = 1 })
-	end
-	if stroke then
-		Tween.Play(stroke, "Fast", { Transparency = 1 })
+	if shadow then
+		Tween.Play(shadow, "Fast", { Transparency = 1 })
 	end
 
 	if self._hideTimer then
@@ -658,11 +782,20 @@ function ThemePreviewPopUp:Destroy()
 		self._window._activePopUp = nil
 	end
 	self:_disconnectOutsideClick()
+	if type(self._unsubscribeTheme) == "function" then
+		self._unsubscribeTheme()
+		self._unsubscribeTheme = nil
+	end
 	if self._hideTimer then
 		task.cancel(self._hideTimer)
 		self._hideTimer = nil
 	end
+	if self._scaleConn then
+		self._scaleConn:Disconnect()
+		self._scaleConn = nil
+	end
 	if self._shell then
+		Tween.CancelAllUnder(self._shell)
 		self._shell:Destroy()
 		self._shell = nil
 	end

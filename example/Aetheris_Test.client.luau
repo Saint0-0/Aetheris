@@ -55,7 +55,7 @@ local window, windowError = Aetheris:CreateWindow({
 			AccentColor = Color3.fromRGB(149, 255, 188),
 		},
 	},
-	Theme = "Alabaster",
+	Theme = "Obsidian",
 	Version = "1.2.0",
 	Changelog = {
 		{
@@ -181,6 +181,148 @@ local farmTab = window:Tab("Farm", ico("sprout"))
 local followTab = window:Tab("Follow", ico("users"))
 local spotsTab = window:Tab("Spots", ico("map-pin"))
 local extraTab = window:Tab("Extra", ico("box"))
+-- Hub items come in three kinds: Plugin, Script and UIConfig. GameIds targets an
+-- item to specific games; the page compares them with its GameId option, which
+-- defaults to the current game's game.GameId. For a catalog shared with other
+-- players, use literal IDs instead (for example GameIds = { 1234567890 }). Omit
+-- GameIds or set Universal = true to show an item in every game.
+local pluginsPage = window:Plugins("Plugins", ico("plug"), {
+	Title = "Plugins & Scripts",
+	Description = "Install a demo plugin, save its config, browse the inline source, apply a JSON UI config and run a sample script only after you confirm the consent prompt.",
+	Sources = {
+		{
+			Id = "demo-inline",
+			Name = "Inline demo source",
+			Type = "inline",
+			Items = {
+				{
+					Id = "plugin:demo-speed",
+					Name = "Speed Control",
+					Kind = "plugin",
+					Universal = true,
+					Version = "1.0.0",
+					Author = "Aetheris Demo",
+					AuthorSubtitle = "Aetheris Team",
+					Verified = true,
+					Category = "Utility",
+					Description = "Sample plugin offered by the inline source. Install it to apply its UI settings and demo spots, and save its JSON config in this game's plugin folder.",
+					Icon = "gauge",
+					Tags = { "demo", "speed" },
+					UpdatedAt = os.time() - 3 * 3600,
+					Config = {
+						enabled = true,
+						speed = 24,
+						UI = { CompactMode = "auto", SpinsEnabled = true },
+						Spots = {
+							["Demo Boss"] = {
+								cheese = { x = 0, y = 10, z = 0 },
+								safe = { x = 0, y = 10, z = 6 },
+							},
+						},
+					},
+				},
+				{
+					Id = "script:demo-hello",
+					Name = "Hello Script",
+					Kind = "script",
+					Universal = true,
+					Version = "1.0.0",
+					Author = "Aetheris Demo",
+					AuthorSubtitle = "Sample scripts",
+					Category = "Examples",
+					Description = "Harmless sample script from the inline source. It only prints after you install it and confirm the Run prompt.",
+					Icon = "file-code",
+					Tags = { "demo", "script" },
+					UpdatedAt = os.time() - 5 * 86400,
+					Code = [==[
+print("[Aetheris Demo] Hello from the Plugins & Scripts Hub.")
+return function()
+	print("[Aetheris Demo] Hub script cleanup finished.")
+end
+]==],
+				},
+			},
+		},
+	},
+})
+if pluginsPage then
+	pluginsPage:OnApplyPlugin(function(def, settings)
+		if type(settings.Spots) ~= "table" then
+			return
+		end
+		local names = {}
+		for boss in pairs(settings.Spots) do
+			names[#names + 1] = tostring(boss)
+		end
+		table.sort(names)
+		print(string.format("[Aetheris Demo] %s applied spots: %s", tostring(def.Name), table.concat(names, ", ")))
+	end)
+	-- Game-specific plugin: GameIds = { game.GameId } matches this game only, and
+	-- with Image unset the card uses the game thumbnail by default.
+	pluginsPage:Plugin({
+		Id = "plugin:demo-notes",
+		Name = "Session Notes",
+		Kind = "plugin",
+		GameIds = { game.GameId },
+		Version = "1.0.0",
+		Author = "Aetheris Demo",
+		AuthorSubtitle = "Aetheris Team",
+		Verified = true,
+		Category = "Utility",
+		Description = "Registered directly with page:Plugin() for this game and stored as a JSON config in this game's plugin folder.",
+		Icon = "notebook-pen",
+		Tags = { "demo", "local" },
+		UpdatedAt = os.time() - 400 * 86400,
+		Config = { notes = {} },
+	})
+	-- Game-specific script: GameIds can list one ID or several.
+	pluginsPage:Script({
+		Id = "script:demo-counter",
+		Name = "Count With Consent",
+		Kind = "script",
+		GameIds = { game.GameId },
+		Version = "1.0.0",
+		Author = "Aetheris Demo",
+		AuthorSubtitle = "Automation",
+		Category = "Examples",
+		Description = "Registered directly with page:Script(); runs only after install and the explicit consent dialog.",
+		Icon = "terminal",
+		Tags = { "demo", "script" },
+		UpdatedAt = os.time() - 12 * 86400,
+		Code = [==[
+for index = 1, 3 do
+	print("[Aetheris Demo] consent script tick", index)
+	task.wait(0.25)
+end
+return function()
+	print("[Aetheris Demo] consent script cleanup.")
+end
+]==],
+	})
+	-- Game-specific UI config: imports JSON UI settings and applies them to the
+	-- Aetheris window. It is a UI config item, not a regular Aetheris component.
+	pluginsPage:UIConfig({
+		Id = "uiconfig:demo-compact",
+		Name = "Compact UI Preset",
+		Kind = "uiconfig",
+		GameIds = { game.GameId },
+		Version = "1.0.0",
+		Author = "Aetheris Demo",
+		AuthorSubtitle = "UI presets",
+		Category = "Interface",
+		Description = "Registered directly with page:UIConfig(). Applies its saved JSON UI settings when installed, updated or applied.",
+		Icon = "sliders-horizontal",
+		Tags = { "demo", "ui" },
+		UpdatedAt = os.time() - 6 * 86400,
+		Config = {
+			UI = {
+				Theme = "Default",
+				CompactMode = "auto",
+				SpinsEnabled = true,
+			},
+		},
+	})
+end
 local benchTab = window:Tab("Benchmark", ico("gauge"))
 
 local heroSection = homeTab:Section({ Name = "Welcome", Side = "Left" })
@@ -1661,8 +1803,8 @@ local function runBenchmark()
 		)
 	)
 
-	local originalTheme = window._themeName or "Alabaster"
-	local otherTheme = if originalTheme == "Alabaster" then "Basalt" else "Alabaster"
+	local originalTheme = window._themeName or "Obsidian"
+	local otherTheme = if originalTheme == "Obsidian" then "Basalt" else "Obsidian"
 	before = benchStats()
 	local themeMs = benchElapsedMs(function()
 		window:SetTheme(otherTheme)
@@ -1680,7 +1822,7 @@ local function runBenchmark()
 		)
 	)
 
-	local themeSample = { "Verdant", "Lazuli", "Alabaster", "Glacier", "Basalt", "Marl", "Onyx", "Saffron" }
+	local themeSample = { "Verdant", "Lazuli", "Obsidian", "Glacier", "Basalt", "Marl", "Onyx", "Saffron" }
 	local themeCycle = {}
 	for _, name in ipairs(themeSample) do
 		if Aetheris.ThemeDefinitions[name] ~= nil then
@@ -1851,7 +1993,7 @@ local function runMemoryTest()
 		return
 	end
 	local themeDefinitions = Aetheris.ThemeDefinitions or {}
-	local originalTheme = window._themeName or "Alabaster"
+	local originalTheme = window._themeName or "Obsidian"
 	local holder
 	local interactionHolder
 
@@ -1904,7 +2046,7 @@ local function runMemoryTest()
 		local destroyKb = collectHeapKb() - baselineKb
 		local destroyInstances = uiInstanceCount() - baselineInstances
 
-		local themeNames = { "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Alabaster" }
+		local themeNames = { "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Obsidian" }
 		local themes = {}
 		for _, name in ipairs(themeNames) do
 			if themeDefinitions[name] ~= nil then
@@ -2117,7 +2259,7 @@ local function runPageSwitchTest()
 	end
 
 	local original = group.ActiveTab
-	local originalTheme = window._themeName or "Alabaster"
+	local originalTheme = window._themeName or "Obsidian"
 
 	local function visibleLayers()
 		local names = {}
@@ -2138,7 +2280,7 @@ local function runPageSwitchTest()
 		end
 
 		local themes = Aetheris.ThemeDefinitions or {}
-		for _, name in ipairs({ "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Alabaster" }) do
+		for _, name in ipairs({ "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Obsidian" }) do
 			if name ~= originalTheme and themes[name] then
 				window:SetTheme(name)
 				break
@@ -2194,9 +2336,9 @@ local function runFadeTest()
 	benchConsole:Clear()
 	benchReport("Component fade test: minimize, audit every opacity, restore, audit again")
 
-	local TreeFade = Aetheris.TreeFade
-	if not TreeFade or not TreeFade.Targets then
-		benchReport("Fade test SKIP | this Aetheris build does not expose TreeFade.Targets")
+	local Fade = Aetheris.Fade
+	if not Fade or not Fade.Targets then
+		benchReport("Fade test SKIP | this Aetheris build does not expose Fade.Targets")
 		benchRunning = false
 		return
 	end
@@ -2208,13 +2350,13 @@ local function runFadeTest()
 
 	local function collectTargets()
 		local out = {}
-		for _, entry in ipairs(TreeFade.Targets(window.MainFrame, true, false)) do
+		for _, entry in ipairs(Fade.Targets(window.MainFrame, true, false)) do
 			out[#out + 1] = entry
 		end
 		local page = window:GetActivePage()
 		local layer = page and page.Parent
 		if layer then
-			for _, entry in ipairs(TreeFade.Targets(layer, false, false)) do
+			for _, entry in ipairs(Fade.Targets(layer, false, false)) do
 				out[#out + 1] = entry
 			end
 		end
@@ -2392,7 +2534,7 @@ benchControls:Button({
 })
 
 print(
-	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra, Benchmark"
+	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra, Plugins, Benchmark"
 )
 print("[Aetheris Demo] Active tab:", window.TabGroup.ActiveTab.Name)
 print(
@@ -2400,6 +2542,9 @@ print(
 )
 print(
 	"[Aetheris Demo] Secure mode off (AETHERIS_SECUREMODE = false); Component API: SetName, SetVisible/GetVisible, Destroy, Status:AddEntry."
+)
+print(
+	"[Aetheris Demo] Plugins tab uses window:Plugins(); demo plugins and scripts are registered but scripts never auto-run."
 )
 
 local demoLoopStart = os.clock()

@@ -2,6 +2,8 @@
 
 A single on/off choice. Use it on its own for one option, or add it to a [Radio Button Group](radio-button-group.md) for a set.
 
+Clicking anywhere on the row selects the option, not just the radio control. The control is borderless with no `UIStroke` and no `UIScale`: hover and press brighten the holder fill in place, while the selected check fades in and expands to 1.2x on hover, so rendered text never snaps. A wallpaper sheen thumb sits behind the selected fill. The label, holder, button fill, check and sheen repaint live on theme switches, and `ApplyTheme(theme?)` reapplies the same treatment.
+
 ```lua
 section:RadioButton({
 	Name = "Enable mode",
@@ -31,7 +33,8 @@ section:RadioButton({
 | `:SetVisible(bool)` | Show or hide. |
 | `:GetVisible()` | Returns whether it is showing. |
 | `:EnableSpinning(bool)` | Turn the fill animation on or off. |
-| `:Destroy()` | Remove the button and its bindings. |
+| `:ApplyTheme(theme?)` | Reapply theme colours, the wallpaper sheen thumb and the current selected state. |
+| `:Destroy()` | Remove the button and its live theme hook. |
 
 ## Screenshot
 

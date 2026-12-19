@@ -18,6 +18,10 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `Aetheris.ThemeManager` | table | Theme lookup and bindings: `GetTheme`, `ApplyTheme`, `Bind`, `BindColor`, `BindTransparency`, `Unbind`. `GetDebugStats` reports the binding array length, live count, dropped count and compaction threshold for benchmarks. |
 | `Aetheris.ThemeDefinitions` | table | The named theme tables, one entry per theme. |
 | `Aetheris.Interaction` | table | Transient interaction reset registry: `Register` and `ResetUnder`. `GetDebugStats` reports the number of roots currently holding a reset for benchmarks. |
+| `Aetheris.HubSchema` | table | Pure Hub definitions: normalization, stable IDs, SHA-256 checksums, compatibility, library helpers, search and filter/sort. |
+| `Aetheris.HubStore` | table | Hub persistence: per-game plugin configs, script records, library, source cache and archive. |
+| `Aetheris.HubCatalog` | table | Hub catalog sources, providers, timeout handling, caching and offline fallback. |
+| `Aetheris.HubRunner` | table | Consent-gated script execution, stop and run-state tracking. |
 | `Aetheris.SetAuroraTexture(id)` | function | Point the aurora glow at an uploaded texture. Pass nil to go back to the built in glow. |
 
 ## CreateWindow settings
@@ -44,6 +48,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | Method | Description |
 | --- | --- |
 | `:Tab(name, icon)` | Create a tab and return it. |
+| `:Plugins(name, icon, opts)` | Create a full-width Plugins & Scripts page and return its controller. See [Plugins & Scripts Hub](hub.md). |
 | `:Divider()` | A sidebar divider between tabs. |
 | `:SetTitle(text)` | Change the window title. |
 | `:SetFont(asset)` | Swap the font family across the window and persist the choice. |
@@ -73,5 +78,9 @@ The window also carries helpers the library calls itself:
 | `:ApplyTheme(theme)` | Run a theme pass over the window shell. |
 | `:GetActivePage()` | The page the sidebar search filters: the active settings page, else the active tab content. |
 | `:ApplySearch()` | Apply the current search text to that page. |
+
+## Plugins & Scripts Hub
+
+`window:Plugins(...)` returns a page controller with `Plugin`, `Script`, `AddItem`, `AddSource`, `RemoveSource`, `Refresh`, `GetInstalledPlugins`, `GetScripts`, `GetLibrary`, `GetRunner`, `GetStore`, `GetCatalog`, `GetState`, `OnChange` and `Destroy`. Definitions, sources, storage and the consent flow are covered in [Plugins & Scripts Hub](hub.md).
 
 See Components for the per component option tables and methods.

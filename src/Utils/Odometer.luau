@@ -310,6 +310,19 @@ function Odometer:snap(text)
 	self:_render(text, false, true)
 end
 
+function Odometer:setColor(color)
+	self.textColor = color
+	for _, slot in pairs(self.slots) do
+		if slot.static then
+			slot.static.TextColor3 = color
+		end
+		if slot.reel then
+			slot.reel.current.TextColor3 = color
+			slot.reel.incoming.TextColor3 = color
+		end
+	end
+end
+
 function Odometer:setTransparency(target)
 	self.transparency = target
 	for _, slot in pairs(self.slots) do

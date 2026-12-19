@@ -1,8 +1,10 @@
 --[[
 	Aetheris/Components/Button.luau
 
-	Clickable action row with a hover/press bounce and an optional fingerprint
-	icon. Clicks run the callback and flash without stacking on rapid input.
+	Clickable action row with colour-only hover feedback, a background click
+	bounce (the surface scales, never the rendered text) and an optional
+	fingerprint icon. Clicks run the callback and flash without stacking on
+	rapid input.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -31,11 +33,27 @@ function Button.new(parent, Settings, theme)
 		LabelWidth = 0.486,
 		LabelPosition = UDim2.new(0, 10, 0.5, 0),
 		BackgroundColor = (theme and theme.ComponentBackgroundColor),
-		BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985,
-		CornerRadius = 6,
+		BackgroundTransparency = 1,
 		ComponentContainer = true,
+		BindLabelColor = false,
+		BindLabelTransparency = false,
 	})
 	label.ZIndex = 2
+	local surface = Instance.new("Frame")
+	surface.Name = UUID.Static("ButtonSurface")
+	surface.BorderSizePixel = 0
+	surface.BackgroundColor3 = (theme and theme.ComponentBackgroundColor) or Color3.fromRGB(31, 32, 34)
+	surface.BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	surface.AnchorPoint = Vector2.new(0.5, 0.5)
+	surface.Size = UDim2.fromScale(1, 1)
+	surface.Position = UDim2.fromScale(0.5, 0.5)
+	surface.Parent = row
+	local surfaceCorner = Instance.new("UICorner")
+	surfaceCorner.CornerRadius = UDim.new(0, 6)
+	surfaceCorner.Parent = surface
+	local surfaceScale = Instance.new("UIScale")
+	surfaceScale.Scale = 1
+	surfaceScale.Parent = surface
 	local buttonColor = Instance.new("Frame")
 	buttonColor.Name = UUID.Static("ButtonColor")
 	buttonColor.BorderSizePixel = 0
@@ -44,7 +62,7 @@ function Button.new(parent, Settings, theme)
 	buttonColor.AnchorPoint = Vector2.new(0.5, 0.5)
 	buttonColor.Size = UDim2.fromScale(1, 1)
 	buttonColor.Position = UDim2.fromScale(0.5, 0.5)
-	buttonColor.Parent = row
+	buttonColor.Parent = surface
 	local colorCorner = Instance.new("UICorner")
 	colorCorner.CornerRadius = UDim.new(0, 6)
 	colorCorner.Parent = buttonColor
@@ -62,48 +80,61 @@ function Button.new(parent, Settings, theme)
 	local fpAspect = Instance.new("UIAspectRatioConstraint")
 	fpAspect.DominantAxis = Enum.DominantAxis.Height
 	fpAspect.Parent = fingerprint
-	local stroke = Instance.new("UIStroke")
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	stroke.Thickness = 0.7
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = row
 	self.Row = row
 	self.Label = label
 	self.ButtonColor = buttonColor
 	self.Fingerprint = fingerprint
 	self.Callback = callback
-	self._clicking = false
 	local FINGERPRINT_BASE = 0.5
-	local BUTTONCOLOR_BASE = 1
-	local scale = Instance.new("UIScale")
-	scale.Scale = 1
-	scale.Parent = row
+	local FINGERPRINT_HOVER = 0.2
 	local isHovered = false
+	local bounceToken = 0
+
+	local function rowRestTransparency(t)
+		return (t and t.ComponentBackgroundTransparency) or 0.985
+	end
+
+	local function rowHoverTransparency(t)
+		return math.clamp(rowRestTransparency(t) - 0.12, 0, 1)
+	end
+
 	row.MouseEnter:Connect(function()
 		isHovered = true
+		Tween.CancelProperty(surface, "BackgroundTransparency")
+		Tween.Play(surface, "Smooth", {
+			BackgroundTransparency = rowHoverTransparency(theme),
+		})
 		Tween.CancelAll(fingerprint)
 		Tween.Play(fingerprint, "Smooth", {
-			ImageTransparency = 0.2,
+			ImageTransparency = FINGERPRINT_HOVER,
 		})
-		Tween.Play(scale, "HoverIn", { Scale = 1.02 })
 	end)
 	row.MouseLeave:Connect(function()
 		isHovered = false
+		Tween.CancelProperty(surface, "BackgroundTransparency")
+		Tween.Play(surface, "Smooth", {
+			BackgroundTransparency = rowRestTransparency(theme),
+		})
 		Tween.CancelAll(fingerprint)
 		Tween.Play(fingerprint, "Smooth", {
 			ImageTransparency = FINGERPRINT_BASE,
 		})
-		Tween.Play(scale, "HoverOut", { Scale = 1 })
-	end)
-	row.MouseButton1Down:Connect(function()
-		Tween.Play(scale, "Fast", { Scale = 0.97 })
-	end)
-	row.MouseButton1Up:Connect(function()
-		Tween.Play(scale, "HoverIn", { Scale = isHovered and 1.02 or 1 })
 	end)
 	local function performClick()
-		Tween.CancelAll(buttonColor)
+		bounceToken += 1
+		local token = bounceToken
+		Tween.Play(surfaceScale, "PressIn", {
+			Scale = 0.96,
+		})
+		task.delay(0.08, function()
+			if bounceToken ~= token or not row.Parent then
+				return
+			end
+			Tween.Play(surfaceScale, "PressOut", {
+				Scale = 1,
+			})
+		end)
+		Tween.CancelProperty(buttonColor, "BackgroundTransparency")
 		Tween.CancelAll(fingerprint)
 		Tween.Play(buttonColor, "Click", {
 			BackgroundTransparency = 0.15,
@@ -116,38 +147,54 @@ function Button.new(parent, Settings, theme)
 				return
 			end
 			Tween.Play(buttonColor, "Release", {
-				BackgroundTransparency = BUTTONCOLOR_BASE,
+				BackgroundTransparency = 1,
 			})
 			Tween.Play(fingerprint, "Smooth", {
-				ImageTransparency = isHovered and 0.2 or FINGERPRINT_BASE,
+				ImageTransparency = isHovered and FINGERPRINT_HOVER or FINGERPRINT_BASE,
 			})
 		end)
 		self.Callback()
 	end
 	row.MouseButton1Click:Connect(performClick)
-	ThemeManager.BindColor(row, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(row, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(buttonColor, "BackgroundColor3", "PrimaryColor")
-	ThemeManager.BindColor(fingerprint, "ImageColor3", "AccentColor")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	-- Interaction transparencies are not theme-bound, so re-stamp them on a switch.
-	local function restampInteractionBases()
-		fingerprint.ImageTransparency = isHovered and 0.2 or FINGERPRINT_BASE
-		buttonColor.BackgroundTransparency = BUTTONCOLOR_BASE
+
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		row.BackgroundColor3 = t.ComponentBackgroundColor or row.BackgroundColor3
+		surface.BackgroundColor3 = t.ComponentBackgroundColor or surface.BackgroundColor3
+		local restTransparency = rowRestTransparency(t)
+		surface:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restTransparency)
+		Tween.CancelProperty(surface, "BackgroundTransparency")
+		surface.BackgroundTransparency = isHovered and rowHoverTransparency(t) or restTransparency
+		label.TextColor3 = t.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+		local textTransparency = t.PrimaryTextTransparency or 0.45
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		Tween.CancelProperty(label, "TextTransparency")
+		label.TextTransparency = textTransparency
+		buttonColor.BackgroundColor3 = t.PrimaryColor or buttonColor.BackgroundColor3
+		Tween.CancelProperty(buttonColor, "BackgroundTransparency")
+		buttonColor.BackgroundTransparency = 1
+		fingerprint.ImageColor3 = t.AccentColor or fingerprint.ImageColor3
+		Tween.CancelProperty(fingerprint, "ImageTransparency")
+		fingerprint.ImageTransparency = isHovered and FINGERPRINT_HOVER or FINGERPRINT_BASE
 	end
-	local unregisterTheme = ThemeManager.OnThemeApplied(restampInteractionBases, row)
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
 
 	local function resetInteraction()
 		isHovered = false
-		Tween.CancelAll(scale)
+		bounceToken += 1
+		Tween.CancelAll(surface)
+		Tween.CancelAll(surfaceScale)
 		Tween.CancelAll(fingerprint)
 		Tween.CancelAll(buttonColor)
-		scale.Scale = 1
+		surfaceScale.Scale = 1
+		surface.BackgroundTransparency = rowRestTransparency(theme)
 		fingerprint.ImageTransparency = FINGERPRINT_BASE
-		buttonColor.BackgroundTransparency = BUTTONCOLOR_BASE
+		buttonColor.BackgroundTransparency = 1
 	end
 
 	self.Destroy = function(_self)
@@ -155,11 +202,10 @@ function Button.new(parent, Settings, theme)
 			unregisterTheme()
 			unregisterTheme = nil
 		end
-		ThemeManager.UnbindInstance(row)
-		ThemeManager.UnbindInstance(label)
-		ThemeManager.UnbindInstance(buttonColor)
-		ThemeManager.UnbindInstance(fingerprint)
-		ThemeManager.UnbindInstance(stroke)
+		bounceToken += 1
+		Tween.CancelAll(row)
+		Tween.CancelAll(surface)
+		Tween.CancelAll(surfaceScale)
 		Tween.CancelAll(buttonColor)
 		Tween.CancelAll(fingerprint)
 		if row.Parent then
@@ -175,6 +221,9 @@ function Button.new(parent, Settings, theme)
 		Methods = {
 			Click = function()
 				performClick()
+			end,
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
 			end,
 		},
 	})

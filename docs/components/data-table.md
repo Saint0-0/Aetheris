@@ -1,6 +1,6 @@
 # Data Table
 
-A compact field card for changing records. Clicking it opens a modal popup with the rows, a search field and sortable column headers; the card itself shows the name and the current row and column counts. Columns share the row width by weight, so the popup always fits; there is no fixed-pixel width option.
+A compact borderless field card for changing records. Clicking it opens a responsive glass modal popup (61.1% of the popup layer plus 40 px wide, clamped to 360–408 px) with the rows, a search field and sortable column headers; the card itself shows the name and the current row and column counts. The card, accent icon tile, glyph, title, subtitle and chevron repaint live when the theme switches, and hover brightens only the fill and chevron opacity. Columns share the row width by weight, so they fit the card without a fixed-pixel width option.
 
 ```lua
 local table = section:DataTable({
@@ -54,7 +54,7 @@ table:SetRows({
 | `OnRowClick` | function | `function(id, row)`, fired on every row click whether `Selectable` is on or off. Action-button clicks do not fire it. |
 | `OnSelectionChanged` | function | `function(id, row)`, fired only when the selected id actually changes. `id` and `row` are `nil` when the selection clears. |
 
-Clicking a column label in the popup sorts by it; clicking the active column again flips the direction. The search field filters across every column's formatted text after a short debounce. A close button in the header (the same circle as the changelog and key screen), click-off and the tab switch all dismiss the popup; the body scrolls on both axes, the column bar stays synced to the horizontal position, and opening the popup plays the shared popup sound.
+The popup is a glass card (20 px corners, tinted header tile, accent divider) sized from the shared `PopupSurface.FitShell` shell then widened by 40 px: centered at 61.1% of the popup layer plus 40 px, clamped to 360–408 px wide and at most 480 px tall, with the height following the rows up to `MaxRows` and then scrolling. Its header splits title and search responsively (title at least 80 px, search 120–176 px), and width changes recompute the column layout and rebuild the column bar and rows cleanly without leaving old rows behind. Clicking a column label in the header bar sorts by it; clicking the active column again flips the direction. The search field sits in the header and matches the Hub/Plugins search bar (field fill with a 1 px stroke, brighter fill and stroke focus, and a clear button that appears once text is entered, drawn with an undo glyph); it filters across every column's formatted text after a short debounce. The round close button in the header, click-off and the tab switch all dismiss the popup; the body scrolls on both axes, the column bar stays synced to the horizontal position, and opening the popup plays the shared popup sound. When the columns or row actions overflow horizontally, two small circular neutral chevron hints float at the body's left and right edges: the right one shows while more content lies to the right, the left one appears once scrolled, and both hide when everything fits or the matching end is reached. Rows and sort buttons are borderless neutral pills, and action buttons are borderless pills tinted with the theme accent.
 
 ### Actions
 
@@ -74,7 +74,7 @@ Four actions fit at the default width; five need either `MaxActions = 5` or an o
 | `Color` | Color3, string or function | Static colour, hex string, or a function `(value, row) -> Color3`. |
 | `EmptyText` | string | Text for a `nil` value. Defaults to an em dash. |
 
-Columns are weighted, never pixel-sized: every row is divided by the total weight, so the popup scales with the window instead of overflowing it. If the weighted result would fall below `MinColumnWidth`, columns keep that minimum and the body scrolls horizontally.
+Columns are weighted, never pixel-sized: every row is divided by the total weight across the popup's inner width (360–408 px shell minus 32 px of side padding). If the weighted result would fall below `MinColumnWidth`, columns keep that minimum and the body scrolls horizontally and shows the chevron scroll hints.
 
 ## Rows
 

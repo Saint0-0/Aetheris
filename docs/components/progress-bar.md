@@ -2,6 +2,8 @@
 
 A filled bar for values between a min and a max. Useful for health, XP, or anything that moves on its own.
 
+Progress bars are borderless; the label, readout, track fill, gradient sheen and track shadow repaint together on a live theme switch, and a custom `Color` stays fixed when one is given.
+
 ```lua
 local bar = section:ProgressBar({
 	Name = "Health",
@@ -42,7 +44,7 @@ end)
 | `:SetName(string)` | Change the label. |
 | `:SetVisible(bool)` | Show or hide. |
 | `:EnableSpinning(bool)` | Turn the gradient animation on or off. |
-| `:Destroy()` | Remove the bar and its bindings. |
+| `:Destroy()` | Remove the bar. |
 
 ## Screenshot
 

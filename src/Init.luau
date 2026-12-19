@@ -18,6 +18,10 @@ local ThemeDefinitions = require("./Themes/ThemeDefinitions")
 local Interaction = require("./Utils/Interaction")
 local Fade = require("./Utils/Fade")
 local PageFade = require("./Utils/PageFade")
+local HubSchema = require("./Hub/HubSchema")
+local HubStore = require("./Hub/HubStore")
+local HubCatalog = require("./Hub/HubCatalog")
+local HubRunner = require("./Hub/HubRunner")
 
 local Aetheris = {}
 
@@ -27,8 +31,11 @@ Aetheris.ThemeManager = ThemeManager
 Aetheris.ThemeDefinitions = ThemeDefinitions
 Aetheris.Interaction = Interaction
 Aetheris.Fade = Fade
-Aetheris.TreeFade = Fade
 Aetheris.PageFade = PageFade
+Aetheris.HubSchema = HubSchema
+Aetheris.HubStore = HubStore
+Aetheris.HubCatalog = HubCatalog
+Aetheris.HubRunner = HubRunner
 
 function Aetheris.SetAuroraTexture(id)
 	Aurora.SetTexture(id)

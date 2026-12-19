@@ -13,7 +13,6 @@ local ComponentAPI = require("../Utils/ComponentAPI")
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentRow = require("./ComponentRow")
 local ValueReadout = require("./ValueReadout")
-local PageAwareness = require("../Utils/PageAwareness")
 local UUID = require("../Utils/UUID")
 local Stepper = {}
 Stepper.__index = Stepper
@@ -34,7 +33,11 @@ function Stepper.new(parent, Settings, theme)
 		RowName = name .. "Stepper",
 		Theme = theme,
 		LabelWidth = 0.48591,
+		Clickable = true,
+		BindLabelColor = false,
+		BindLabelTransparency = false,
 	})
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), label.TextTransparency)
 	local readout = ValueReadout.new(row, {
 		Theme = theme,
 		Size = UDim2.new(0, 50, 0.6, 0),
@@ -45,6 +48,11 @@ function Stepper.new(parent, Settings, theme)
 		CornerRadius = 6,
 		ClearTextOnFocus = false,
 	})
+	row.MouseButton1Click:Connect(function()
+		if not readout.Instance:IsFocused() then
+			readout.Instance:CaptureFocus()
+		end
+	end)
 
 	local controls = Instance.new("Frame")
 	controls.Name = UUID.Static("StepControls")
@@ -62,7 +70,6 @@ function Stepper.new(parent, Settings, theme)
 	controlsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	controlsLayout.Parent = controls
 
-	local dimmed = false
 	local stepResets = {}
 	local function makeStepButton(icon, order)
 		local btn = Instance.new("ImageButton")
@@ -72,39 +79,31 @@ function Stepper.new(parent, Settings, theme)
 		btn.Image = Icons[icon]
 		btn.ImageColor3 = theme.AccentColor
 		btn.ImageTransparency = 0.15
+		btn:SetAttribute(UUID.Static("ThemeLive_ImageTransparency"), 0.15)
 		btn.BackgroundTransparency = 1
 		btn.LayoutOrder = order
 		btn.Size = UDim2.fromOffset(20, 20)
 		btn.Parent = controls
-		local scale = Instance.new("UIScale")
-		scale.Scale = 1
-		scale.Parent = btn
 		local hovered = false
 		btn.MouseEnter:Connect(function()
 			hovered = true
-			if dimmed then
-				return
-			end
 			Tween.Play(btn, "Fast", { ImageTransparency = 0 })
-			Tween.Play(scale, "HoverIn", { Scale = 1.08 })
 		end)
 		btn.MouseLeave:Connect(function()
 			hovered = false
-			Tween.Play(btn, "Fast", { ImageTransparency = dimmed and 1 or 0.15 })
-			Tween.Play(scale, "HoverOut", { Scale = 1 })
+			Tween.Play(btn, "Fast", { ImageTransparency = 0.15 })
 		end)
 		btn.MouseButton1Down:Connect(function()
-			Tween.Play(scale, "Fast", { Scale = 0.9 })
+			Tween.Play(btn, "Fast", { ImageTransparency = 0.35 })
 		end)
 		btn.MouseButton1Up:Connect(function()
-			Tween.Play(scale, "HoverIn", { Scale = hovered and 1.08 or 1 })
+			Tween.Play(btn, "Fast", { ImageTransparency = hovered and 0 or 0.15 })
 		end)
 		table.insert(stepResets, function()
 			hovered = false
 			Tween.CancelAll(btn)
-			Tween.CancelAll(scale)
-			btn.ImageTransparency = dimmed and 1 or 0.15
-			scale.Scale = 1
+			btn.ImageColor3 = (theme and theme.AccentColor) or btn.ImageColor3
+			btn.ImageTransparency = 0.15
 		end)
 		return btn
 	end
@@ -113,7 +112,6 @@ function Stepper.new(parent, Settings, theme)
 	self.Row = row
 	self.Label = label
 	self.InputBox = readout.Instance
-	self.InputStroke = readout.Stroke
 	self.StepUp = stepUp
 	self.StepDown = stepDown
 	self.Controls = controls
@@ -153,6 +151,23 @@ function Stepper.new(parent, Settings, theme)
 		end
 	end
 
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		label.TextColor3 = t.PrimaryTextColor or label.TextColor3
+		local labelTransparency = t.PrimaryTextTransparency or 0.45
+		label.TextTransparency = labelTransparency
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), labelTransparency)
+		for _, reset in ipairs(stepResets) do
+			reset()
+		end
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
+
 	ComponentAPI.Apply(self, {
 		Root = row,
 		Label = label,
@@ -160,6 +175,9 @@ function Stepper.new(parent, Settings, theme)
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
 		Methods = {
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
 			SetValue = function(me, value, noCallback)
 				local oldValue = me._currentValue
 				local clamped = math.clamp(value, me.Min, me.Max)
@@ -193,40 +211,15 @@ function Stepper.new(parent, Settings, theme)
 				Tween.CancelAll(stepUp)
 				Tween.CancelAll(stepDown)
 				readout:Destroy()
-				ThemeManager.UnbindInstance(label)
-				ThemeManager.UnbindInstance(stepUp)
-				ThemeManager.UnbindInstance(stepDown)
-				ThemeManager.UnbindInstance(controls)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
 				if me.Row and me.Row.Parent then
 					me.Row:Destroy()
 				end
 			end,
 		},
-	})
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(stepUp, "ImageColor3", "AccentColor")
-	ThemeManager.BindColor(stepDown, "ImageColor3", "AccentColor")
-
-	PageAwareness.Register(row, {
-		Gate = "PageAnimations",
-		OnInactive = function(instant)
-			dimmed = true
-			readout:SetDimmed(true, instant)
-			if instant then
-				stepUp.ImageTransparency = 1
-				stepDown.ImageTransparency = 1
-			else
-				Tween.Play(stepUp, "Fast", { ImageTransparency = 1 })
-				Tween.Play(stepDown, "Fast", { ImageTransparency = 1 })
-			end
-		end,
-		OnActive = function()
-			dimmed = false
-			readout:SetDimmed(false)
-			Tween.Play(stepUp, "Fast", { ImageTransparency = 0.15 })
-			Tween.Play(stepDown, "Fast", { ImageTransparency = 0.15 })
-		end,
 	})
 
 	return self

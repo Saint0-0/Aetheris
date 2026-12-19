@@ -3,7 +3,8 @@
 
 	Text field that hugs its content: the shown string is measured once and
 	cached, then the width tweens within limits. Supports Numeric input and
-	ClearOnFocus.
+	ClearOnFocus. Clicking the row or field focuses it; the field lights up
+	while focused.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 	Based on Rayfield Gen 2 code (MPL-2.0)
@@ -14,7 +15,6 @@ local TextService = game:GetService("TextService")
 
 local Tween = require("../Utils/Tween")
 local ThemeManager = require("../Themes/ThemeManager")
-local ActiveTheme = require("../Themes/ActiveTheme")
 local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
@@ -32,11 +32,15 @@ local PAD_X = 15
 local LABEL_GAP = 20
 
 local RESIZE_INFO = TweenInfo.new(0.4, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
-local FOCUS_INFO = TweenInfo.new(0.15, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local SETTLE_INFO = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local REST_TEXT_TRANSPARENCY = 0.6
 local REST_FIELD_TRANSPARENCY = 0.9
+local DEFAULT_ACCENT = Color3.fromRGB(108, 140, 255)
+local GLOW_BLUR = 20
+local FOCUSED_FILL_TINT = 0.3
+local FOCUSED_GLOW_TRANSPARENCY = 0.35
+local FLASH_GLOW_TRANSPARENCY = 0.55
 
 -- The field accepts "5^3" as well as plain numbers.
 local function parseExp(text)
@@ -87,13 +91,27 @@ function TextInput.new(parent, Settings, theme)
 	local numeric = Settings.Numeric == true
 	local clearOnFocus = Settings.ClearOnFocus == true
 
+	local function accentColor(t)
+		return (t and t.AccentColor) or DEFAULT_ACCENT
+	end
+	local function restFieldTransparency(t)
+		return (t and t.InputBackgroundTransparency) or REST_FIELD_TRANSPARENCY
+	end
+	local function restLabelTransparency(t)
+		return (t and t.PrimaryTextTransparency) or 0.45
+	end
+
 	local row, label = ComponentRow.new(parent, {
 		Name = name,
 		RowName = name .. "TextInput",
 		Theme = theme,
+		Clickable = true,
 		LabelAutoSize = true,
 		LabelWidth = 0.48591,
+		BindLabelColor = false,
+		BindLabelTransparency = false,
 	})
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), label.TextTransparency)
 
 	local font = Constants.Font(Enum.FontWeight.Medium)
 
@@ -103,7 +121,7 @@ function TextInput.new(parent, Settings, theme)
 	field.Position = UDim2.fromScale(1, 0.5)
 	field.Size = UDim2.fromOffset(FIELD_MIN_W, FIELD_HEIGHT)
 	field.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-	field.BackgroundTransparency = theme.InputBackgroundTransparency or REST_FIELD_TRANSPARENCY
+	field.BackgroundTransparency = restFieldTransparency(theme)
 	field.BorderSizePixel = 0
 	field.TextSize = TEXT_SIZE
 	field.TextXAlignment = Enum.TextXAlignment.Center
@@ -118,58 +136,31 @@ function TextInput.new(parent, Settings, theme)
 	field.FontFace = font
 	field.Text = default
 	field:SetAttribute(UUID.Static("IsInputBackground"), true)
+	field:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), REST_TEXT_TRANSPARENCY)
+	field:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restFieldTransparency(theme))
 	field.Parent = row
 
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = field
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.StrokeColor or Color3.fromRGB(80, 80, 80)
-	stroke.Transparency = theme.StrokeTransparency or 0.95
-	stroke.Thickness = 0.7
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke:SetAttribute(UUID.Static("PageFadeBase"), theme.StrokeTransparency or 0.95)
-	stroke.Parent = field
-
 	local glow = Instance.new("UIShadow")
 	glow.Name = UUID.Static("FieldGlow")
-	glow.Color = theme.AccentColor or Color3.fromRGB(108, 140, 255)
+	glow.Color = accentColor(theme)
 	glow.Transparency = 1
-	glow.BlurRadius = UDim.new(0, 20)
+	glow.BlurRadius = UDim.new(0, GLOW_BLUR)
 	glow.Spread = UDim2.fromOffset(1, 1)
 	glow.Parent = field
+	glow:SetAttribute(UUID.Static("ThemeLive_Transparency"), 1)
 
 	local constraint = Instance.new("UISizeConstraint")
 	constraint.MinSize = Vector2.new(FIELD_MIN_W, FIELD_HEIGHT)
 	constraint.MaxSize = Vector2.new(FIELD_MAX_W, FIELD_HEIGHT)
 	constraint.Parent = field
 
-	local function activeTheme()
-		return ActiveTheme.theme or theme
-	end
-
 	local hovered = false
-
-	local function restFieldTransparency()
-		local t = activeTheme()
-		return (t and t.InputBackgroundTransparency) or REST_FIELD_TRANSPARENCY
-	end
-
-	local function restStrokeTransparency()
-		local t = activeTheme()
-		return (t and t.StrokeTransparency) or 0.95
-	end
-
-	local function brightStroke(bright)
-		local t = activeTheme()
-		local rest = (t and t.StrokeTransparency) or 0.95
-		Tween.Play(stroke, FOCUS_INFO, {
-			Transparency = bright and 0.3 or rest,
-			Color = (t and t.StrokeColor) or Color3.fromRGB(80, 80, 80),
-		})
-		stroke:SetAttribute(UUID.Static("PageFadeBase"), rest)
-	end
+	local focused = false
+	local flashToken = 0
 
 	local function maxWidth()
 		local rowW = row.AbsoluteSize.X
@@ -189,23 +180,54 @@ function TextInput.new(parent, Settings, theme)
 			field.Size = UDim2.fromOffset(w, FIELD_HEIGHT)
 		end
 	end
-	self._sizeBox = sizeBox
 
-	local function setFocused(lookFocused)
-		Tween.Play(field, FOCUS_INFO, {
-			TextTransparency = lookFocused and 0 or REST_TEXT_TRANSPARENCY,
-		})
-		brightStroke(lookFocused or hovered)
+	local function applyVisual(animate)
+		local rest = restFieldTransparency(theme)
+		local baseFill = (theme and theme.InputBackgroundColor) or field.BackgroundColor3
+		local accent = accentColor(theme)
+		local labelRest = restLabelTransparency(theme)
+		local targetFill = baseFill
+		local targetFillTransparency = rest
+		local targetGlow = 1
+		local targetLabel = labelRest
+		local targetText = REST_TEXT_TRANSPARENCY
+		if focused then
+			targetFill = baseFill:Lerp(accent, FOCUSED_FILL_TINT)
+			targetFillTransparency = math.max(0, rest - 0.14)
+			targetGlow = FOCUSED_GLOW_TRANSPARENCY
+			targetLabel = math.max(0, labelRest - 0.35)
+			targetText = 0
+		elseif hovered then
+			targetFillTransparency = math.max(0, rest - 0.12)
+		end
+		if animate then
+			Tween.Play(field, "Fast", {
+				BackgroundColor3 = targetFill,
+				BackgroundTransparency = targetFillTransparency,
+				TextTransparency = targetText,
+			})
+			Tween.Play(glow, "Fast", { Transparency = targetGlow })
+			Tween.Play(label, "Fast", { TextTransparency = targetLabel })
+		else
+			Tween.CancelProperty(field, "BackgroundColor3")
+			Tween.CancelProperty(field, "BackgroundTransparency")
+			Tween.CancelProperty(field, "TextTransparency")
+			Tween.CancelProperty(glow, "Transparency")
+			Tween.CancelProperty(label, "TextTransparency")
+			field.BackgroundColor3 = targetFill
+			field.BackgroundTransparency = targetFillTransparency
+			field.TextTransparency = targetText
+			glow.Transparency = targetGlow
+			label.TextTransparency = targetLabel
+		end
 	end
 
-	local flashToken = 0
 	local function flash()
-		local t = activeTheme()
-		local accent = t.AccentColor or Color3.fromRGB(108, 140, 255)
+		local accent = accentColor(theme)
 		flashToken += 1
 		local token = flashToken
-		Tween.Play(stroke, FOCUS_INFO, { Color = accent, Transparency = 0.1 })
-		Tween.Play(glow, FOCUS_INFO, { Color = accent, Transparency = 0.55 })
+		glow.Color = accent
+		Tween.Play(glow, "Fast", { Transparency = FLASH_GLOW_TRANSPARENCY })
 		task.delay(0.28, function()
 			if token ~= flashToken then
 				return
@@ -213,11 +235,9 @@ function TextInput.new(parent, Settings, theme)
 			if not field.Parent then
 				return
 			end
-			brightStroke(field:IsFocused() or hovered)
-			Tween.Play(glow, SETTLE_INFO, { Transparency = 1 })
+			Tween.Play(glow, SETTLE_INFO, { Transparency = focused and FOCUSED_GLOW_TRANSPARENCY or 1 })
 		end)
 	end
-	self._flash = flash
 
 	field:GetPropertyChangedSignal("Text"):Connect(function()
 		if numeric then
@@ -231,11 +251,13 @@ function TextInput.new(parent, Settings, theme)
 	end)
 
 	field.Focused:Connect(function()
-		setFocused(true)
+		focused = true
+		applyVisual(true)
 	end)
 
 	field.FocusLost:Connect(function()
-		setFocused(false)
+		focused = false
+		applyVisual(true)
 
 		if clearOnFocus and field.Text == "" and default ~= "" then
 			field.Text = default
@@ -254,7 +276,6 @@ function TextInput.new(parent, Settings, theme)
 			text = tostring(n)
 		end
 
-		local changed = text ~= default
 		default = text
 		if field.Text ~= text then
 			field.Text = text
@@ -263,34 +284,28 @@ function TextInput.new(parent, Settings, theme)
 		if Settings.Callback then
 			Settings.Callback(text)
 		end
-		if changed then
-			flash()
-		end
 	end)
 
 	field.MouseEnter:Connect(function()
 		hovered = true
-		brightStroke(true)
+		applyVisual(true)
 	end)
 	field.MouseLeave:Connect(function()
 		hovered = false
+		applyVisual(true)
+	end)
+
+	row.MouseButton1Click:Connect(function()
 		if not field:IsFocused() then
-			brightStroke(false)
+			field:CaptureFocus()
 		end
 	end)
+
 	local function resetInteraction()
 		hovered = false
-		local t = activeTheme()
-		local rest = (t and t.StrokeTransparency) or 0.95
-		Tween.CancelProperty(stroke, "Transparency")
-		Tween.CancelProperty(stroke, "Color")
-		Tween.CancelProperty(glow, "Transparency")
-		Tween.CancelProperty(field, "TextTransparency")
-		stroke.Color = (t and t.StrokeColor) or Color3.fromRGB(80, 80, 80)
-		stroke.Transparency = rest
-		glow.Transparency = 1
-		field.TextTransparency = REST_TEXT_TRANSPARENCY
-		stroke:SetAttribute(UUID.Static("PageFadeBase"), rest)
+		focused = false
+		flashToken += 1
+		applyVisual(false)
 	end
 
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -300,30 +315,29 @@ function TextInput.new(parent, Settings, theme)
 		sizeBox(false)
 	end)
 
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(field, "BackgroundColor3", "InputBackgroundColor")
-	ThemeManager.BindTransparency(field, "BackgroundTransparency", "InputBackgroundTransparency")
-	ThemeManager.BindColor(field, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindColor(field, "PlaceholderColor3", "SecondaryTextColor")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	ThemeManager.BindColor(glow, "Color", "AccentColor")
-
-	field.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(240, 240, 240)
-	field.PlaceholderColor3 = theme.SecondaryTextColor or Color3.fromRGB(170, 170, 170)
-	field.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-	field.BackgroundTransparency = restFieldTransparency()
-	stroke.Color = theme.StrokeColor or Color3.fromRGB(80, 80, 80)
-	stroke.Transparency = restStrokeTransparency()
-	glow.Color = theme.AccentColor or Color3.fromRGB(108, 140, 255)
-	glow.Transparency = 1
-
-	ThemeManager.OnThemeApplied(function()
-		field.TextTransparency = field:IsFocused() and 0 or REST_TEXT_TRANSPARENCY
-	end, field)
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		label.TextColor3 = t.PrimaryTextColor or label.TextColor3
+		local labelTransparency = restLabelTransparency(t)
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), labelTransparency)
+		field.TextColor3 = t.PrimaryTextColor or field.TextColor3
+		field.PlaceholderColor3 = t.SecondaryTextColor or field.PlaceholderColor3
+		field.BackgroundColor3 = t.InputBackgroundColor or field.BackgroundColor3
+		field:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), REST_TEXT_TRANSPARENCY)
+		field:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restFieldTransparency(t))
+		glow.Color = accentColor(t)
+		glow:SetAttribute(UUID.Static("ThemeLive_Transparency"), 1)
+		applyVisual(false)
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
 
 	sizeBox(false)
+	applyVisual(false)
 	task.defer(function()
 		sizeBox(false)
 	end)
@@ -339,6 +353,9 @@ function TextInput.new(parent, Settings, theme)
 			sizeBox(false)
 		end,
 		Methods = {
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
 			GetText = function()
 				return field.Text
 			end,
@@ -357,13 +374,14 @@ function TextInput.new(parent, Settings, theme)
 			end,
 			Flash = flash,
 			Destroy = function(_self)
+				flashToken += 1
 				Tween.CancelAll(field)
-				Tween.CancelAll(stroke)
 				Tween.CancelAll(glow)
-				ThemeManager.UnbindInstance(label)
-				ThemeManager.UnbindInstance(field)
-				ThemeManager.UnbindInstance(stroke)
-				ThemeManager.UnbindInstance(glow)
+				Tween.CancelAll(label)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
 				if row and row.Parent then
 					row:Destroy()
 				end

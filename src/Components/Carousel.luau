@@ -3,7 +3,9 @@
 
 	Stacked page carousel of up to MAX_ITEMS image or video pages. Clicking the
 	media crossfades to the next page; the frosted indicator shows the current
-	page (with playback progress) and off-view videos pause.
+	page (with playback progress) and off-view videos pause. Borderless surface
+	with a floating halo shadow; one live theme repaint keeps fill,
+	transparency, shadow and indicator in sync.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -33,6 +35,9 @@ local INDICATOR_PAD_Y = 6
 local INDICATOR_INSET = 10
 local FADE_PRESET = "Smooth"
 local HIDE_DELAY = 0.34
+local PANEL_SHADOW_BLUR = 18
+local PANEL_SHADOW_OFFSET_Y = 6
+local PANEL_SHADOW_REST = 0.45
 
 -- Local files require the executor's custom-asset API; both spellings exist.
 local customAssetFn = (typeof(getcustomasset) == "function" and getcustomasset)
@@ -150,19 +155,54 @@ function Carousel.new(parent, Settings, theme)
 	self.Frame = container
 
 	round(container, CORNER)
-	local stroke = Instance.new("UIStroke")
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = container
-	ThemeManager.BindColor(container, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(container, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
+
+	-- Mask the shadow behind the translucent panel so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, PANEL_SHADOW_BLUR)
+	panelShadow.Offset = UDim2.fromOffset(0, PANEL_SHADOW_OFFSET_Y)
+	panelShadow.Transparency = PANEL_SHADOW_REST
+	panelShadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = container
+	self._panelShadow = panelShadow
+
+	local indicatorShadow
+	local blobs = {}
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		container.BackgroundColor3 = t.ComponentBackgroundColor or container.BackgroundColor3
+		container.BackgroundTransparency = t.ComponentBackgroundTransparency or 0.985
+		container:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), container.BackgroundTransparency)
+		panelShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or panelShadow.Color
+		if indicatorShadow then
+			indicatorShadow.Color = t.PopupShadowColor or indicatorShadow.Color
+		end
+		for _, blob in ipairs(blobs) do
+			blob.Dot.BackgroundColor3 = t.PrimaryTextColor or blob.Dot.BackgroundColor3
+			blob.Pill.BackgroundColor3 = t.PrimaryTextColor or blob.Pill.BackgroundColor3
+			blob.Fill.BackgroundColor3 = t.AccentColor or blob.Fill.BackgroundColor3
+			blob.Glow.Color = t.AccentColor or blob.Glow.Color
+		end
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, container)
 
 	if count == 0 then
 		warn("[Aetheris] Carousel needs at least one { assetId, kind } item")
-		ComponentAPI.Apply(self, { Root = container, Name = Settings.Name })
+		ComponentAPI.Apply(self, {
+			Root = container,
+			Name = Settings.Name,
+			Methods = {
+				ApplyTheme = function(_, newTheme)
+					applyTheme(newTheme)
+				end,
+			},
+		})
 		return self
 	end
 
@@ -191,18 +231,11 @@ function Carousel.new(parent, Settings, theme)
 	indicator.Parent = viewport
 	pill(indicator)
 
-	local indicatorStroke = Instance.new("UIStroke")
-	indicatorStroke.Color = Color3.fromRGB(255, 255, 255)
-	indicatorStroke.Transparency = 0.84
-	indicatorStroke.Thickness = 1
-	indicatorStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	indicatorStroke.Parent = indicator
-	local indicatorShadow = Instance.new("UIShadow")
+	indicatorShadow = Instance.new("UIShadow")
 	indicatorShadow.Color = (theme and theme.PopupShadowColor) or Color3.fromRGB(0, 0, 0)
 	indicatorShadow.Transparency = 0.55
 	indicatorShadow.BlurRadius = UDim.new(0, 12)
 	indicatorShadow.Parent = indicator
-	ThemeManager.BindColor(indicatorShadow, "Color", "PopupShadowColor")
 
 	local indicatorLayout = Instance.new("UIListLayout")
 	indicatorLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -217,7 +250,6 @@ function Carousel.new(parent, Settings, theme)
 	indicatorPadding.PaddingBottom = UDim.new(0, INDICATOR_PAD_Y)
 	indicatorPadding.Parent = indicator
 
-	local blobs = {}
 	local visuals = {}
 	local videoFrames = {}
 
@@ -236,43 +268,39 @@ function Carousel.new(parent, Settings, theme)
 		dot.AnchorPoint = Vector2.new(0.5, 0.5)
 		dot.Position = UDim2.fromScale(0.5, 0.5)
 		dot.Size = UDim2.fromOffset(DOT, DOT)
-		dot.BackgroundColor3 = Color3.new(1, 1, 1)
+		dot.BackgroundColor3 = (theme and theme.PrimaryTextColor) or Color3.new(1, 1, 1)
 		dot.BackgroundTransparency = 0.5
 		dot.BorderSizePixel = 0
 		dot.Visible = i ~= 1
 		dot.ZIndex = 12
 		dot.Parent = slot
 		pill(dot)
-		ThemeManager.BindColor(dot, "BackgroundColor3", "PrimaryTextColor")
 
 		local activePill = Instance.new("Frame")
 		activePill.Name = UUID.Static("Pill")
 		activePill.Size = UDim2.fromScale(1, 1)
-		activePill.BackgroundColor3 = Color3.new(1, 1, 1)
+		activePill.BackgroundColor3 = (theme and theme.PrimaryTextColor) or Color3.new(1, 1, 1)
 		activePill.BackgroundTransparency = 0.7
 		activePill.BorderSizePixel = 0
 		activePill.Visible = i == 1
 		activePill.ZIndex = 12
 		activePill.Parent = slot
 		pill(activePill)
-		ThemeManager.BindColor(activePill, "BackgroundColor3", "PrimaryTextColor")
 		local pillGlow = Instance.new("UIShadow")
 		pillGlow.Color = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
 		pillGlow.Transparency = 0.6
 		pillGlow.BlurRadius = UDim.new(0, 6)
 		pillGlow.Parent = activePill
-		ThemeManager.BindColor(pillGlow, "Color", "AccentColor")
 
 		local fill = Instance.new("Frame")
 		fill.Name = UUID.Static("PillFill")
 		fill.Size = UDim2.fromScale(if i == 1 then (page.Video and 0 or 1) else 0, 1)
-		fill.BackgroundColor3 = Color3.new(1, 1, 1)
+		fill.BackgroundColor3 = (theme and theme.AccentColor) or Color3.new(1, 1, 1)
 		fill.BackgroundTransparency = 0
 		fill.BorderSizePixel = 0
 		fill.ZIndex = 13
 		fill.Parent = activePill
 		pill(fill)
-		ThemeManager.BindColor(fill, "BackgroundColor3", "AccentColor")
 
 		blobs[i] = { Slot = slot, Dot = dot, Pill = activePill, Fill = fill, Glow = pillGlow }
 
@@ -339,7 +367,6 @@ function Carousel.new(parent, Settings, theme)
 	clickCatcher.Size = UDim2.fromScale(1, 1)
 	clickCatcher.ZIndex = 10
 	clickCatcher.Parent = viewport
-	self._clickCatcher = clickCatcher
 	clickCatcher.MouseButton1Click:Connect(function()
 		if self._pageCount > 1 then
 			self:_goTo((self._index + 1) % self._pageCount)
@@ -443,10 +470,17 @@ function Carousel.new(parent, Settings, theme)
 			GetHeight = function(me)
 				return me._height
 			end,
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
 		},
 	})
 
 	self.Destroy = function(me)
+		if unregisterTheme then
+			unregisterTheme()
+			unregisterTheme = nil
+		end
 		if progressConn then
 			progressConn:Disconnect()
 			progressConn = nil

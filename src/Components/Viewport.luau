@@ -2,7 +2,9 @@
 	Aetheris/Components/Viewport.luau
 
 	Player card: a ViewportFrame rendering a live character clone beside
-	customisable info rows and a slim health bar.
+	customisable info rows and a slim health bar. Borderless surface with a
+	floating halo shadow around the character viewport; one live theme repaint
+	keeps the card, viewport, health bar, info text and shadow in sync.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -37,6 +39,9 @@ local ORBIT_SPEED = 0.35
 local HEALTH_LOW = Color3.fromRGB(226, 70, 70)
 local HEALTH_MID = Color3.fromRGB(245, 195, 75)
 local HEALTH_HIGH = Color3.fromRGB(85, 220, 110)
+local PANEL_SHADOW_BLUR = 18
+local PANEL_SHADOW_OFFSET_Y = 6
+local PANEL_SHADOW_REST = 0.45
 local function healthColour(ratio)
 	ratio = math.clamp(ratio, 0, 1)
 	if ratio < 0.5 then
@@ -84,19 +89,16 @@ function Viewport.new(parent, Settings, theme)
 	local frame = Instance.new("Frame")
 	frame.Name = UUID.Static("Viewport")
 	frame.BorderSizePixel = 0
-	frame.BackgroundColor3 = (theme and theme.ComponentBackgroundColor)
-	frame.BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	frame.BackgroundColor3 = (theme and theme.ComponentBackgroundColor) or Color3.fromRGB(255, 255, 255)
+	local frameTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	frame.BackgroundTransparency = frameTransparency
+	frame:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), frameTransparency)
 	frame.Size = UDim2.new(1, 0, 0, height)
 	frame.AnchorPoint = Vector2.new(0, 0)
 	frame.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	frame:SetAttribute(UUID.Static("IsComponentContainer"), true)
 	frame.Parent = parent
 	newCorner(frame, 6)
-	local stroke = Instance.new("UIStroke")
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = frame
 
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Static("ViewportHolder")
@@ -116,7 +118,9 @@ function Viewport.new(parent, Settings, theme)
 	viewport.Name = UUID.Static("PlayerViewport")
 	viewport.BorderSizePixel = 0
 	viewport.BackgroundColor3 = (theme and theme.InputBackgroundColor) or Color3.fromRGB(28, 33, 44)
-	viewport.BackgroundTransparency = (theme and theme.InputBackgroundTransparency) or 0
+	local viewportTransparency = (theme and theme.InputBackgroundTransparency) or 0
+	viewport.BackgroundTransparency = viewportTransparency
+	viewport:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), viewportTransparency)
 	viewport.AnchorPoint = Vector2.new(0, 0)
 	viewport.Position = UDim2.fromScale(0, 0)
 	viewport.Size = UDim2.new(1, -viewportRight, 1, 0)
@@ -128,7 +132,18 @@ function Viewport.new(parent, Settings, theme)
 	viewport.Parent = holder
 	newCorner(viewport, 4)
 
-	local healthTrack, healthStroke, healthFill
+	-- Mask the shadow behind the translucent viewport so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, PANEL_SHADOW_BLUR)
+	panelShadow.Offset = UDim2.fromOffset(0, PANEL_SHADOW_OFFSET_Y)
+	panelShadow.Transparency = PANEL_SHADOW_REST
+	panelShadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = viewport
+	self._panelShadow = panelShadow
+
+	local healthTrack, healthFill
 	if healthBar then
 		healthTrack = Instance.new("Frame")
 		healthTrack.Name = UUID.Static("HealthTrack")
@@ -137,14 +152,11 @@ function Viewport.new(parent, Settings, theme)
 		healthTrack.Position = UDim2.new(1, -4, 0.5, 0)
 		healthTrack.Size = UDim2.new(0, 4, 1, -5)
 		healthTrack.BackgroundColor3 = (theme and theme.InputBackgroundColor) or Color3.fromRGB(28, 33, 44)
-		healthTrack.BackgroundTransparency = (theme and theme.InputBackgroundTransparency) or 0
+		local healthTransparency = (theme and theme.InputBackgroundTransparency) or 0
+		healthTrack.BackgroundTransparency = healthTransparency
+		healthTrack:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), healthTransparency)
 		healthTrack.Parent = holder
 		newCorner(healthTrack, 2)
-		healthStroke = Instance.new("UIStroke")
-		healthStroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-		healthStroke.Color = (theme and theme.StrokeColor)
-		healthStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		healthStroke.Parent = healthTrack
 
 		healthFill = Instance.new("Frame")
 		healthFill.Name = UUID.Static("HealthFill")
@@ -165,6 +177,7 @@ function Viewport.new(parent, Settings, theme)
 	local worldModel = Instance.new("WorldModel")
 	worldModel.Parent = viewport
 
+	local captionLabels = {}
 	local valueLabels = {}
 	if showInfo then
 		local infoColumn = Instance.new("Frame")
@@ -199,9 +212,10 @@ function Viewport.new(parent, Settings, theme)
 			caption.FontFace = Constants.Font(Enum.FontWeight.Bold)
 			caption.TextSize = 10
 			caption.TextXAlignment = Enum.TextXAlignment.Right
+			caption.TextColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(150, 150, 150)
 			caption.Text = spec.caption
-			ThemeManager.BindColor(caption, "TextColor3", "TertiaryColor")
 			caption.Parent = row
+			captionLabels[index] = caption
 
 			local value = Instance.new("TextLabel")
 			value.Name = UUID.Static("Value")
@@ -214,6 +228,10 @@ function Viewport.new(parent, Settings, theme)
 			value.TextSize = 13
 			value.TextXAlignment = Enum.TextXAlignment.Right
 			value.TextTruncate = Enum.TextTruncate.AtEnd
+			value.TextColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
+			local valueTransparency = (theme and theme.PrimaryTextTransparency) or 0.3
+			value.TextTransparency = valueTransparency
+			value:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), valueTransparency)
 			value.Text = if spec.text ~= nil then tostring(spec.text) .. (spec.suffix or "") else ""
 			value.Parent = row
 			valueLabels[index] = value
@@ -364,22 +382,40 @@ function Viewport.new(parent, Settings, theme)
 		self._pageActive = false
 	end
 
-	ThemeManager.BindColor(frame, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	ThemeManager.BindColor(viewport, "BackgroundColor3", "InputBackgroundColor")
-	ThemeManager.BindTransparency(viewport, "BackgroundTransparency", "InputBackgroundTransparency")
-	if healthBar then
-		ThemeManager.BindColor(healthTrack, "BackgroundColor3", "InputBackgroundColor")
-		ThemeManager.BindTransparency(healthTrack, "BackgroundTransparency", "InputBackgroundTransparency")
-		ThemeManager.BindColor(healthStroke, "Color", "StrokeColor")
-		ThemeManager.BindTransparency(healthStroke, "Transparency", "StrokeTransparency")
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		frame.BackgroundColor3 = t.ComponentBackgroundColor or frame.BackgroundColor3
+		local frameAlpha = t.ComponentBackgroundTransparency or 0.985
+		frame.BackgroundTransparency = frameAlpha
+		frame:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), frameAlpha)
+		viewport.BackgroundColor3 = t.InputBackgroundColor or viewport.BackgroundColor3
+		local inputAlpha = t.InputBackgroundTransparency or 0
+		viewport.BackgroundTransparency = inputAlpha
+		viewport:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), inputAlpha)
+		panelShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or panelShadow.Color
+		if healthTrack then
+			healthTrack.BackgroundColor3 = t.InputBackgroundColor or healthTrack.BackgroundColor3
+			healthTrack.BackgroundTransparency = inputAlpha
+			healthTrack:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), inputAlpha)
+		end
+		local captionColor = t.TertiaryColor or Color3.fromRGB(150, 150, 150)
+		for _, caption in ipairs(captionLabels) do
+			caption.TextColor3 = captionColor
+		end
+		local valueColor = t.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+		local valueAlpha = t.PrimaryTextTransparency or 0.3
+		for _, value in ipairs(valueLabels) do
+			value.TextColor3 = valueColor
+			value.TextTransparency = valueAlpha
+			value:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), valueAlpha)
+		end
 	end
-	for _, value in ipairs(valueLabels) do
-		ThemeManager.BindColor(value, "TextColor3", "PrimaryTextColor")
-		ThemeManager.BindTransparency(value, "TextTransparency", "PrimaryTextTransparency")
-	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, frame)
 
 	-- Window teardown skips component Destroy, so the frame owns the disconnect.
 	local function cleanup()
@@ -429,8 +465,15 @@ function Viewport.new(parent, Settings, theme)
 					applyCamera()
 				end
 			end,
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
 			Destroy = function(_self)
 				cleanup()
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
 				if frame and frame.Parent then
 					frame:Destroy()
 				end

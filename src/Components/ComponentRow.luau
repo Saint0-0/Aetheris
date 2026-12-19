@@ -89,7 +89,9 @@ function ComponentRow.new(parent, Settings)
 		label.TextColor3 = Color3.fromRGB(255, 255, 255)
 		label.TextTransparency = 0.45
 	end
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
+	if Settings.BindLabelColor ~= false then
+		ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
+	end
 	-- State-driven rows such as Toggle own the label opacity and opt out.
 	if Settings.BindLabelTransparency ~= false then
 		ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")

@@ -1,8 +1,8 @@
 --[[
 	Aetheris/Popups/Changelog.luau
 
-	Startup changelog popup: a themed shell over a scrolling column of cards.
-	Entries take an optional Icon and Tint.
+	Startup changelog popup: a Novoline glass card over a scrolling column of
+	entry cards. Entries take an optional Icon and Tint.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -30,18 +30,54 @@ local CASCADE_STEP = 0.035
 local CASCADE_CAP = 0.3
 local CASCADE_LEAD = 0.12
 
-local CORNER_SHELL = 12
+local CORNER_SHELL = 20
 local CORNER_CARD = 10
-local TILE = 30
-local LIFT_BOOST = 0.16
-local SHADOW_OPEN = 0.45
 local AURORA_TINT = 0.14
+local SIDE_PAD = 16
+local HEADER_TILE = 30
+local HEADER_TILE_TOP = 10
+local HEADER_TITLE_X = SIDE_PAD + HEADER_TILE + 10
+local TITLE_TOP = 8
+local TITLE_TOP_ALONE = 16
+local TITLE_HEIGHT = 18
+local CHIP_TOP = 26
+local CHIP_HEIGHT = 16
+local SCROLL_TOP = 62
+local CONTENT_MIN_H = 210
+local CONTENT_MAX_H = 460
+local CONTENT_FALLBACK_H = 460
+local HEIGHT_RATIO = 0.82
+local CARD_GAP = 8
+local SCROLL_PAD_BOTTOM = 4
+local CLOSE_SIZE = 30
+local CLOSE_GAP = 8
+local HEADER_INSET = SIDE_PAD + CLOSE_SIZE + CLOSE_GAP
+local SHADOW_BLUR = 40
+local SHADOW_OFFSET_Y = 12
+local SHADOW_REST = 0.28
+local CARD_GAP_INNER = 5
+local CARD_PAD = 13
+local CARD_PAD_X = 14
+local CARD_TILE = 30
+local CARD_TITLE_X = 40
+local CARD_BG_REST = 0.72
+local CARD_BG_HOVER = 0.56
+local DESC_HOVER = 0.22
+local TILE_BOTTOM = 0.82
+local CLOSE_BG_REST = 0.55
+local CLOSE_BG_HOVER = 0.4
+local CLOSE_ICON_REST = 0.3
+local CLOSE_ICON_HOVER = 0
 
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 local FALLBACK_NEUTRAL = Color3.fromRGB(46, 46, 46)
+local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
+local FALLBACK_SECONDARY = Color3.fromRGB(200, 200, 200)
+local FALLBACK_ACCENT = Color3.fromRGB(96, 165, 250)
 
-local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
+local CLOSE_ICON = Icons["x"] or Icons["circle-x"] or "rbxassetid://76821953846248"
 local DEFAULT_ICON = Icons["sparkles"] or CLOSE_ICON
+local HEADER_ICON = Icons["settings"] or Icons["settings-2"] or Icons["cog"] or DEFAULT_ICON
 
 -- Cards cycle these tints by index; entry.Tint selects one by name.
 local TINTS = {
@@ -74,22 +110,60 @@ end
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
-		return Color3.fromHSV(h, math.min(s, 0.75), math.max(v, 0.92))
+		return Color3.fromHSV(h, math.min(s, 0.72), math.max(v, 0.95))
 	end
-	return color:Lerp(Color3.new(0, 0, 0), 0.3)
+	return color:Lerp(Color3.new(0, 0, 0), 0.25)
 end
 
 local function tileFill(tint, base)
 	if isDark(base) then
-		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
+		return base:Lerp(tint, 0.42):Lerp(Color3.new(0, 0, 0), 0.32)
 	end
-	return base:Lerp(tint, 0.3)
+	return base:Lerp(tint, 0.2)
 end
 
-local stampShellGradient = PopupSurface.StampWash
+local function themeBase(theme)
+	return (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
+end
 
+local function themeText(theme)
+	return (theme and (theme.PopupTextColor or theme.TitleTextColor)) or FALLBACK_TEXT
+end
+
+local function themeNeutral(theme)
+	return (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
+end
+
+local function themeAccent(theme)
+	return (theme and (theme.AccentColor or theme.PrimaryColor)) or FALLBACK_ACCENT
+end
+
+local function themeSecondary(theme)
+	return (theme and theme.SecondaryTextColor) or FALLBACK_SECONDARY
+end
+
+local function titleTransparency(theme)
+	return math.clamp(((theme and theme.PopupTextTransparency) or 0.2) * 0.5, 0.02, 0.25)
+end
+
+local function descriptionTransparency(theme)
+	return (theme and theme.SecondaryTextTransparency) or 0.35
+end
+
+-- A vertical glass sheen: white multiply at the top, a slightly deeper bottom.
+local function stampGlassGradient(gradient, theme)
+	local base = themeBase(theme)
+	local bottom = if isDark(base) then 0.82 else 0.94
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(bottom, bottom, bottom)),
+	})
+end
+
+-- A 35 deg corner wash tinted by the card's icon colour.
 local function stampCardGradient(gradient, theme, tint)
-	local base = (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
+	local base = themeNeutral(theme)
 	local bottom = if isDark(base) then 0.72 else 0.9
 	local corner = Color3.new(1, 1, 1)
 	if tint then
@@ -103,11 +177,22 @@ local function stampCardGradient(gradient, theme, tint)
 	})
 end
 
-local function restampTile(record, theme)
-	local base = (theme and theme[record.baseSlot]) or FALLBACK_NEUTRAL
-	local tint = record.tint or (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
-	record.tile.BackgroundColor3 = tileFill(tint, base)
-	record.glyph.ImageColor3 = accentText(tint, isDark(base))
+local function addCorner(parent, radius)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = radius
+	corner.Parent = parent
+	return corner
+end
+
+local function addSheen(parent)
+	local sheen = Instance.new("UIGradient")
+	sheen.Rotation = 90
+	sheen.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(TILE_BOTTOM, TILE_BOTTOM, TILE_BOTTOM)),
+	})
+	sheen.Parent = parent
+	return sheen
 end
 
 function Changelog.new(parent, Settings)
@@ -120,24 +205,22 @@ function Changelog.new(parent, Settings)
 	self.Title = Settings.Title or "Changelog"
 	self.OnClose = Settings.OnClose
 	self.Entries = Settings.Entries or {}
+	self._theme = theme
 	self._shellGradients = {}
 	self._cardGradients = {}
 	self._tiles = {}
-	self._accentTexts = {}
 	self._cards = {}
 	self._revealToken = 0
-	self._cardBase = (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
-	self._popupTransparency = (theme and theme.PopupBackgroundTransparency) or 0.07
+	self._cardBase = themeNeutral(theme)
 
 	local popup = Instance.new("CanvasGroup")
 	popup.Name = UUID.Generate("ChangelogPopup")
 	popup.BorderSizePixel = 0
 	popup.GroupTransparency = 1
-	popup.BackgroundColor3 = (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
-	popup.BackgroundTransparency = self._popupTransparency
-	popup.AnchorPoint = Vector2.new(0.5, 0.5)
-	popup.Size = UDim2.fromScale(0.6, 0.82)
-	popup.Position = UDim2.fromScale(0.5, 0.5)
+	popup.BackgroundColor3 = themeBase(theme)
+	-- R29.5: the card stays opaque at rest.
+	popup.BackgroundTransparency = 0
+	PopupSurface.FitShell(popup)
 	popup.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	popup.Visible = false
 	popup.Active = true
@@ -145,141 +228,171 @@ function Changelog.new(parent, Settings)
 	popup.Parent = parent
 
 	local shellGradient = Instance.new("UIGradient")
-	stampShellGradient(shellGradient, theme)
+	stampGlassGradient(shellGradient, theme)
 	shellGradient.Parent = popup
 	self._shellGradients[1] = shellGradient
 
 	local shadow = Instance.new("UIShadow")
-	shadow.BlurRadius = UDim.new(0, 20)
+	shadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.new(0, 0, 0)
+	shadow.BlurRadius = UDim.new(0, SHADOW_BLUR)
+	shadow.Offset = UDim2.fromOffset(0, SHADOW_OFFSET_Y)
 	shadow.Transparency = 1
-	shadow.Color = (theme and theme.PopupShadowColor) or Color3.new(0, 0, 0)
 	shadow.Parent = popup
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
-	corner.Parent = popup
+	addCorner(popup, UDim.new(0, CORNER_SHELL))
 
-	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(340, 210)
-	sizeConstraint.MaxSize = Vector2.new(560, 500)
-	sizeConstraint.Parent = popup
+	local aura = Instance.new("Frame")
+	aura.Name = UUID.Static("Aura")
+	aura.BorderSizePixel = 0
+	aura.BackgroundColor3 = themeAccent(theme)
+	aura.BackgroundTransparency = 0
+	aura.Size = UDim2.fromScale(1, 1)
+	aura.Position = UDim2.fromOffset(0, 0)
+	aura.ZIndex = 12
+	aura.Parent = popup
+	addCorner(aura, UDim.new(0, CORNER_SHELL))
+	local auraGradient = Instance.new("UIGradient")
+	auraGradient.Rotation = 35
+	auraGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.78),
+		NumberSequenceKeypoint.new(0.25, 0.94),
+		NumberSequenceKeypoint.new(0.55, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	auraGradient.Parent = aura
+
+	local contentHeight = if parent and parent.AbsoluteSize.Y > 0
+		then math.clamp(math.floor(parent.AbsoluteSize.Y * HEIGHT_RATIO), CONTENT_MIN_H, CONTENT_MAX_H)
+		else CONTENT_FALLBACK_H
+
+	local content = Instance.new("Frame")
+	content.Name = UUID.Static("Content")
+	content.BorderSizePixel = 0
+	content.BackgroundTransparency = 1
+	content.Size = UDim2.new(1, 0, 0, contentHeight)
+	content.Position = UDim2.fromOffset(0, 0)
+	content.ZIndex = 13
+	content.Parent = popup
 
 	local headTile = Instance.new("Frame")
 	headTile.Name = UUID.Static("HeaderTile")
 	headTile.BorderSizePixel = 0
-	headTile.Size = UDim2.fromOffset(TILE, TILE)
-	headTile.Position = UDim2.fromOffset(16, 14)
-	headTile.ZIndex = 13
-	headTile.Parent = popup
-	local headTileCorner = Instance.new("UICorner")
-	headTileCorner.CornerRadius = UDim.new(0, 10)
-	headTileCorner.Parent = headTile
+	headTile.Size = UDim2.fromOffset(HEADER_TILE, HEADER_TILE)
+	headTile.Position = UDim2.fromOffset(SIDE_PAD, HEADER_TILE_TOP)
+	headTile.BackgroundColor3 = tileFill(themeAccent(theme), themeBase(theme))
+	headTile.Parent = content
+	addCorner(headTile, UDim.new(1, 0))
+	addSheen(headTile)
 	local headGlyph = Instance.new("ImageLabel")
 	headGlyph.Name = UUID.Static("HeaderGlyph")
 	headGlyph.BorderSizePixel = 0
 	headGlyph.BackgroundTransparency = 1
 	headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
 	headGlyph.Position = UDim2.fromScale(0.5, 0.5)
-	headGlyph.Size = UDim2.fromOffset(16, 16)
-	headGlyph.Image = DEFAULT_ICON
-	headGlyph.ZIndex = 14
+	headGlyph.Size = UDim2.fromOffset(14, 14)
+	headGlyph.Image = HEADER_ICON
+	headGlyph.ImageColor3 = accentText(themeAccent(theme), isDark(themeBase(theme)))
 	headGlyph.Parent = headTile
-	self._tiles[#self._tiles + 1] = { tile = headTile, glyph = headGlyph, baseSlot = "PopupBackgroundColor" }
-	restampTile(self._tiles[#self._tiles], theme)
+	self._tiles[#self._tiles + 1] = { tile = headTile, glyph = headGlyph }
+
+	local hasVersion = self.Version ~= ""
 
 	local header = Instance.new("TextLabel")
 	header.Name = UUID.Static("Header")
 	header.BorderSizePixel = 0
 	header.BackgroundTransparency = 1
-	header.TextSize = 15
+	header.TextSize = 14
 	header.TextXAlignment = Enum.TextXAlignment.Left
 	header.TextYAlignment = Enum.TextYAlignment.Center
-	header.TextTransparency = 0.2
+	header.TextTruncate = Enum.TextTruncate.AtEnd
 	header.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-	header.TextColor3 = (theme and theme.PopupTextColor)
-	header.Position = UDim2.fromOffset(56, 14)
-	header.Size = UDim2.new(1, -110, 0, TILE)
-	header.ZIndex = 13
+	header.TextColor3 = themeText(theme)
+	header.TextTransparency = titleTransparency(theme)
+	header.Position = UDim2.fromOffset(HEADER_TITLE_X, if hasVersion then TITLE_TOP else TITLE_TOP_ALONE)
+	header.Size = UDim2.new(1, -(HEADER_TITLE_X + HEADER_INSET), 0, TITLE_HEIGHT)
+	header.Parent = content
 	Locale.set(header, "Text", self.Title)
-	header.Parent = popup
 
-	if self.Version ~= "" then
-		local chip = Instance.new("TextLabel")
+	local chip
+	if hasVersion then
+		chip = Instance.new("TextLabel")
 		chip.Name = UUID.Static("VersionChip")
 		chip.BorderSizePixel = 0
-		chip.BackgroundColor3 = (theme and theme.AccentColor)
-		chip.BackgroundTransparency = 0.85
-		chip.Size = UDim2.fromOffset(0, 20)
+		chip.BackgroundColor3 = tileFill(themeAccent(theme), themeBase(theme))
+		chip.BackgroundTransparency = 0
+		chip.Size = UDim2.fromOffset(0, CHIP_HEIGHT)
 		chip.AutomaticSize = Enum.AutomaticSize.X
-		chip.TextSize = 11
-		chip.FontFace = Constants.Font(Enum.FontWeight.Medium)
+		chip.TextSize = 10
+		chip.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
 		chip.TextXAlignment = Enum.TextXAlignment.Left
 		chip.TextYAlignment = Enum.TextYAlignment.Center
-		chip.Position = UDim2.fromOffset(16, 52)
-		chip.ZIndex = 13
+		chip.Position = UDim2.fromOffset(HEADER_TITLE_X, CHIP_TOP)
 		chip.Text = self.Version
-		chip.TextColor3 = accentText(
-			(theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250),
-			isDark((theme and theme.PopupBackgroundColor) or FALLBACK_POPUP)
-		)
-		chip.Parent = popup
-		local chipCorner = Instance.new("UICorner")
-		chipCorner.CornerRadius = UDim.new(1, 0)
-		chipCorner.Parent = chip
+		chip.TextColor3 = accentText(themeAccent(theme), isDark(themeBase(theme)))
+		chip.Parent = content
+		addCorner(chip, UDim.new(1, 0))
 		local chipPad = Instance.new("UIPadding")
-		chipPad.PaddingLeft = UDim.new(0, 10)
-		chipPad.PaddingRight = UDim.new(0, 10)
+		chipPad.PaddingLeft = UDim.new(0, 8)
+		chipPad.PaddingRight = UDim.new(0, 8)
 		chipPad.Parent = chip
-		self._accentTexts[#self._accentTexts + 1] = chip
-		ThemeManager.BindColor(chip, "BackgroundColor3", "AccentColor")
 	end
 
 	local closeBtn = Instance.new("ImageButton")
 	closeBtn.Name = UUID.Static("Close")
 	closeBtn.BorderSizePixel = 0
-	closeBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	closeBtn.BackgroundTransparency = 0.92
+	closeBtn.BackgroundColor3 = themeNeutral(theme)
+	closeBtn.BackgroundTransparency = CLOSE_BG_REST
 	closeBtn.AutoButtonColor = false
 	closeBtn.AnchorPoint = Vector2.new(1, 0)
-	closeBtn.Size = UDim2.fromOffset(28, 28)
-	closeBtn.Position = UDim2.new(1, -10, 0, 15)
-	closeBtn.ZIndex = 14
-	closeBtn.Parent = popup
-	local closeCorner = Instance.new("UICorner")
-	closeCorner.CornerRadius = UDim.new(1, 0)
-	closeCorner.Parent = closeBtn
+	closeBtn.Position = UDim2.new(1, -SIDE_PAD, 0, HEADER_TILE_TOP)
+	closeBtn.Size = UDim2.fromOffset(CLOSE_SIZE, CLOSE_SIZE)
+	closeBtn.Parent = content
+	addCorner(closeBtn, UDim.new(1, 0))
+
 	local closeIcon = Instance.new("ImageLabel")
 	closeIcon.Name = UUID.Static("CloseIcon")
 	closeIcon.BorderSizePixel = 0
 	closeIcon.BackgroundTransparency = 1
 	closeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	closeIcon.Position = UDim2.fromScale(0.5, 0.5)
-	closeIcon.Size = UDim2.fromOffset(16, 16)
+	closeIcon.Size = UDim2.fromOffset(14, 14)
 	closeIcon.Image = CLOSE_ICON
-	closeIcon.ImageTransparency = 0.35
-	closeIcon.ImageColor3 = (theme and theme.PopupTextColor)
-	closeIcon.ZIndex = 15
+	closeIcon.ImageTransparency = CLOSE_ICON_REST
+	closeIcon.ImageColor3 = themeText(theme)
 	closeIcon.Parent = closeBtn
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = UUID.Static("Scroll")
 	scroll.BorderSizePixel = 0
 	scroll.BackgroundTransparency = 1
-	scroll.Size = UDim2.new(1, -32, 1, -102)
-	scroll.Position = UDim2.fromOffset(16, 86)
-	scroll.ZIndex = 13
+	scroll.Size = UDim2.new(1, -SIDE_PAD * 2, 0, contentHeight - SCROLL_TOP - SIDE_PAD)
+	scroll.Position = UDim2.fromOffset(SIDE_PAD, SCROLL_TOP)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.fromOffset(0, 0)
 	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
-	scroll.Parent = popup
+	scroll.Parent = content
 	ScrollBar.Attach(scroll, theme)
+
+	local function fitContent()
+		local area = parent and parent.AbsoluteSize.Y or 0
+		local nextHeight = if area > 0
+			then math.clamp(math.floor(area * HEIGHT_RATIO), CONTENT_MIN_H, CONTENT_MAX_H)
+			else CONTENT_FALLBACK_H
+		if nextHeight == contentHeight then
+			return
+		end
+		contentHeight = nextHeight
+		content.Size = UDim2.new(1, 0, 0, contentHeight)
+		scroll.Size = UDim2.new(1, -SIDE_PAD * 2, 0, contentHeight - SCROLL_TOP - SIDE_PAD)
+	end
+	self._heightConn = parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitContent)
 
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 10)
+	layout.Padding = UDim.new(0, CARD_GAP)
 	layout.Parent = scroll
 	local scrollPad = Instance.new("UIPadding")
-	scrollPad.PaddingBottom = UDim.new(0, 4)
+	scrollPad.PaddingBottom = UDim.new(0, SCROLL_PAD_BOTTOM)
 	scrollPad.Parent = scroll
 
 	for i, entry in ipairs(self.Entries) do
@@ -305,68 +418,66 @@ function Changelog.new(parent, Settings)
 			local visual = Instance.new("CanvasGroup")
 			visual.Name = UUID.Static("CardBody")
 			visual.BorderSizePixel = 0
-			visual.BackgroundColor3 = self._cardBase
-			visual.BackgroundTransparency = 0
+			visual.BackgroundColor3 = themeNeutral(theme)
+			visual.BackgroundTransparency = CARD_BG_REST
 			visual.AutomaticSize = Enum.AutomaticSize.Y
 			visual.Size = UDim2.fromScale(1, 0)
 			visual.ZIndex = 2
 			visual.GroupTransparency = 1
 			visual.Parent = card
-			local visualCorner = Instance.new("UICorner")
-			visualCorner.CornerRadius = UDim.new(0, CORNER_CARD)
-			visualCorner.Parent = visual
+			addCorner(visual, UDim.new(0, CORNER_CARD))
 			local cardGradient = Instance.new("UIGradient")
 			stampCardGradient(cardGradient, theme, tint)
 			cardGradient.Parent = visual
 			self._cardGradients[#self._cardGradients + 1] = { Gradient = cardGradient, Tint = tint }
 			local cardPad = Instance.new("UIPadding")
-			cardPad.PaddingTop = UDim.new(0, 13)
-			cardPad.PaddingBottom = UDim.new(0, 13)
-			cardPad.PaddingLeft = UDim.new(0, 14)
-			cardPad.PaddingRight = UDim.new(0, 14)
+			cardPad.PaddingTop = UDim.new(0, CARD_PAD)
+			cardPad.PaddingBottom = UDim.new(0, CARD_PAD)
+			cardPad.PaddingLeft = UDim.new(0, CARD_PAD_X)
+			cardPad.PaddingRight = UDim.new(0, CARD_PAD_X)
 			cardPad.Parent = visual
 			local cardLayout = Instance.new("UIListLayout")
 			cardLayout.SortOrder = Enum.SortOrder.LayoutOrder
-			cardLayout.Padding = UDim.new(0, 5)
+			cardLayout.Padding = UDim.new(0, CARD_GAP_INNER)
 			cardLayout.Parent = visual
 
 			local row = Instance.new("Frame")
 			row.Name = UUID.Static("CardHead")
 			row.BorderSizePixel = 0
 			row.BackgroundTransparency = 1
-			row.Size = UDim2.new(1, 0, 0, TILE)
+			row.Size = UDim2.new(1, 0, 0, CARD_TILE)
 			row.LayoutOrder = 1
 			row.Parent = visual
 			local tile = Instance.new("Frame")
 			tile.Name = UUID.Static("TintTile")
 			tile.BorderSizePixel = 0
-			tile.Size = UDim2.fromOffset(TILE, TILE)
+			tile.Size = UDim2.fromOffset(CARD_TILE, CARD_TILE)
+			tile.BackgroundColor3 = tileFill(tint, themeBase(theme))
 			tile.Parent = row
-			local tileCorner = Instance.new("UICorner")
-			tileCorner.CornerRadius = UDim.new(0, 10)
-			tileCorner.Parent = tile
+			addCorner(tile, UDim.new(1, 0))
+			addSheen(tile)
 			local glyph = Instance.new("ImageLabel")
 			glyph.Name = UUID.Static("TintGlyph")
 			glyph.BorderSizePixel = 0
 			glyph.BackgroundTransparency = 1
 			glyph.AnchorPoint = Vector2.new(0.5, 0.5)
 			glyph.Position = UDim2.fromScale(0.5, 0.5)
-			glyph.Size = UDim2.fromOffset(16, 16)
+			glyph.Size = UDim2.fromOffset(14, 14)
 			glyph.Image = iconId
+			glyph.ImageColor3 = accentText(tint, isDark(themeBase(theme)))
 			glyph.Parent = tile
-			self._tiles[#self._tiles + 1] = { tile = tile, glyph = glyph, tint = tint, baseSlot = "PopupNeutralColor" }
-			restampTile(self._tiles[#self._tiles], theme)
+			self._tiles[#self._tiles + 1] = { tile = tile, glyph = glyph, tint = tint }
 
 			local titleLabel = Instance.new("TextLabel")
 			titleLabel.Name = UUID.Static("CardTitle")
 			titleLabel.BorderSizePixel = 0
 			titleLabel.BackgroundTransparency = 1
-			titleLabel.Position = UDim2.fromOffset(40, 0)
-			titleLabel.Size = UDim2.new(1, -40, 0, TILE)
+			titleLabel.Position = UDim2.fromOffset(CARD_TITLE_X, 0)
+			titleLabel.Size = UDim2.new(1, -CARD_TITLE_X, 0, CARD_TILE)
 			titleLabel.TextSize = 13
 			titleLabel.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-			titleLabel.TextColor3 = (theme and theme.PopupTextColor)
-			titleLabel.TextTransparency = 0.05
+			titleLabel.TextColor3 = themeText(theme)
+			titleLabel.TextTransparency = titleTransparency(theme)
 			titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 			titleLabel.TextYAlignment = Enum.TextYAlignment.Center
 			titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -381,8 +492,8 @@ function Changelog.new(parent, Settings)
 			descLabel.Size = UDim2.fromScale(1, 0)
 			descLabel.TextSize = 12
 			descLabel.FontFace = Constants.Font(Enum.FontWeight.Regular)
-			descLabel.TextColor3 = (theme and theme.PopupTextColor)
-			descLabel.TextTransparency = 0.45
+			descLabel.TextColor3 = themeSecondary(theme)
+			descLabel.TextTransparency = descriptionTransparency(theme)
 			descLabel.TextXAlignment = Enum.TextXAlignment.Left
 			descLabel.TextYAlignment = Enum.TextYAlignment.Top
 			descLabel.TextWrapped = true
@@ -392,23 +503,25 @@ function Changelog.new(parent, Settings)
 			descLabel.Parent = visual
 
 			visual.MouseEnter:Connect(function()
-				Tween.Play(visual, LIFT, { BackgroundColor3 = self._cardBase:Lerp(Color3.new(1, 1, 1), LIFT_BOOST) })
+				Tween.Play(visual, LIFT, { BackgroundTransparency = CARD_BG_HOVER })
 				Tween.Play(cardGradient, LIFT, { Offset = Vector2.new(0.08, 0.08) })
 				Tween.Play(titleLabel, LIFT, { TextTransparency = 0 })
-				Tween.Play(descLabel, LIFT, { TextTransparency = 0.3 })
+				Tween.Play(descLabel, LIFT, { TextTransparency = DESC_HOVER })
 			end)
 			visual.MouseLeave:Connect(function()
-				Tween.Play(visual, LIFT, { BackgroundColor3 = self._cardBase })
+				local active = self._theme
+				Tween.Play(visual, LIFT, { BackgroundTransparency = CARD_BG_REST })
 				Tween.Play(cardGradient, LIFT, { Offset = Vector2.zero })
-				Tween.Play(titleLabel, LIFT, { TextTransparency = 0.05 })
-				Tween.Play(descLabel, LIFT, { TextTransparency = 0.45 })
+				Tween.Play(titleLabel, LIFT, { TextTransparency = titleTransparency(active) })
+				Tween.Play(descLabel, LIFT, { TextTransparency = descriptionTransparency(active) })
 			end)
 
-			ThemeManager.BindColor(visual, "BackgroundColor3", "PopupNeutralColor")
-			ThemeManager.BindColor(titleLabel, "TextColor3", "PopupTextColor")
-			ThemeManager.BindColor(descLabel, "TextColor3", "PopupTextColor")
-
-			self._cards[#self._cards + 1] = { Group = visual }
+			self._cards[#self._cards + 1] = {
+				Group = visual,
+				Title = titleLabel,
+				Desc = descLabel,
+				Gradient = cardGradient,
+			}
 		end
 	end
 
@@ -416,12 +529,12 @@ function Changelog.new(parent, Settings)
 		self:Close()
 	end)
 	closeBtn.MouseEnter:Connect(function()
-		Tween.Play(closeBtn, ICON_IN, { BackgroundTransparency = 0.86 })
-		Tween.Play(closeIcon, ICON_IN, { ImageTransparency = 0 })
+		Tween.Play(closeBtn, ICON_IN, { BackgroundTransparency = CLOSE_BG_HOVER })
+		Tween.Play(closeIcon, ICON_IN, { ImageTransparency = CLOSE_ICON_HOVER })
 	end)
 	closeBtn.MouseLeave:Connect(function()
-		Tween.Play(closeBtn, ICON_OUT, { BackgroundTransparency = 0.92 })
-		Tween.Play(closeIcon, ICON_OUT, { ImageTransparency = 0.35 })
+		Tween.Play(closeBtn, ICON_OUT, { BackgroundTransparency = CLOSE_BG_REST })
+		Tween.Play(closeIcon, ICON_OUT, { ImageTransparency = CLOSE_ICON_REST })
 	end)
 
 	self.Popup = popup
@@ -430,32 +543,80 @@ function Changelog.new(parent, Settings)
 	self.Scroll = scroll
 	self.CloseBtn = closeBtn
 
-	ThemeManager.BindColor(popup, "BackgroundColor3", "PopupBackgroundColor")
-	ThemeManager.BindColor(shadow, "Color", "PopupShadowColor")
-	ThemeManager.BindColor(header, "TextColor3", "PopupTextColor")
-	ThemeManager.BindColor(closeIcon, "ImageColor3", "PopupTextColor")
-	ThemeManager.OnThemeApplied(function(applied)
-		self._popupTransparency = applied.PopupBackgroundTransparency or 0.07
-		self._cardBase = applied.PopupNeutralColor or FALLBACK_NEUTRAL
-		if self.IsOpen then
-			popup.BackgroundTransparency = self._popupTransparency
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or self._theme
+		if not t then
+			return
 		end
+		self._theme = t
+		local base = themeBase(t)
+		local text = themeText(t)
+		local accent = themeAccent(t)
+		local neutral = themeNeutral(t)
+		local secondary = themeSecondary(t)
+		self._cardBase = neutral
+		popup.BackgroundColor3 = base
+		popup.BackgroundTransparency = 0
 		for _, gradient in ipairs(self._shellGradients) do
-			stampShellGradient(gradient, applied)
+			stampGlassGradient(gradient, t)
 		end
 		for _, entry in ipairs(self._cardGradients) do
-			stampCardGradient(entry.Gradient, applied, entry.Tint)
+			stampCardGradient(entry.Gradient, t, entry.Tint)
 		end
+		shadow.Color = (t and (t.PopupShadowColor or t.NotificationShadowColor)) or shadow.Color
+		aura.BackgroundColor3 = accent
+		header.TextColor3 = text
+		header.TextTransparency = titleTransparency(t)
+		if chip then
+			chip.BackgroundColor3 = tileFill(accent, base)
+			chip.TextColor3 = accentText(accent, isDark(base))
+		end
+		Tween.CancelProperty(closeBtn, "BackgroundTransparency")
+		Tween.CancelProperty(closeIcon, "ImageTransparency")
+		closeBtn.BackgroundColor3 = neutral
+		closeBtn.BackgroundTransparency = CLOSE_BG_REST
+		closeIcon.ImageColor3 = text
+		closeIcon.ImageTransparency = CLOSE_ICON_REST
 		for _, record in ipairs(self._tiles) do
-			restampTile(record, applied)
+			local tint = record.tint or accent
+			record.tile.BackgroundColor3 = tileFill(tint, base)
+			record.glyph.ImageColor3 = accentText(tint, isDark(base))
 		end
-		for _, label in ipairs(self._accentTexts) do
-			label.TextColor3 = accentText(
-				applied.AccentColor or Color3.fromRGB(96, 165, 250),
-				isDark(applied.PopupBackgroundColor or FALLBACK_POPUP)
-			)
+		for _, record in ipairs(self._cards) do
+			local group = record.Group
+			local titleLabel = record.Title
+			local descLabel = record.Desc
+			local cardGradient = record.Gradient
+			if group and group.Parent then
+				Tween.CancelProperty(group, "BackgroundTransparency")
+				group.BackgroundColor3 = neutral
+				group.BackgroundTransparency = CARD_BG_REST
+			end
+			if cardGradient and cardGradient.Parent then
+				Tween.CancelProperty(cardGradient, "Offset")
+				cardGradient.Offset = Vector2.zero
+			end
+			if titleLabel and titleLabel.Parent then
+				Tween.CancelProperty(titleLabel, "TextTransparency")
+				titleLabel.TextColor3 = text
+				titleLabel.TextTransparency = titleTransparency(t)
+			end
+			if descLabel and descLabel.Parent then
+				Tween.CancelProperty(descLabel, "TextTransparency")
+				descLabel.TextColor3 = secondary
+				descLabel.TextTransparency = descriptionTransparency(t)
+			end
 		end
-	end, popup)
+	end
+	self._applyTheme = applyTheme
+	self.ApplyTheme = function(_me, newTheme)
+		if not self.Popup then
+			return
+		end
+		applyTheme(newTheme)
+	end
+	ThemeManager.OnThemeApplied(applyTheme, popup)
+	applyTheme(theme)
 
 	return self
 end
@@ -465,15 +626,17 @@ function Changelog:_cascade()
 	local token = self._revealToken + 1
 	self._revealToken = token
 	for i, entry in ipairs(self._cards) do
-		if entry.Group.Parent then
-			entry.Group.GroupTransparency = 1
+		local group = entry.Group
+		if group.Parent then
+			Tween.CancelProperty(group, "GroupTransparency")
+			group.GroupTransparency = 1
 		end
 		local delay = CASCADE_LEAD + math.min((i - 1) * CASCADE_STEP, CASCADE_CAP)
 		task.delay(delay, function()
-			if self._revealToken ~= token or not self.IsOpen or not entry.Group.Parent then
+			if self._revealToken ~= token or not self.IsOpen or not group.Parent then
 				return
 			end
-			Tween.Play(entry.Group, SETTLE, { GroupTransparency = 0 })
+			Tween.Play(group, SETTLE, { GroupTransparency = 0 })
 		end)
 	end
 end
@@ -527,15 +690,24 @@ function Changelog:Open()
 	end
 	self.IsOpen = true
 	Sound.Play("Notification")
+	if self._hideTimer then
+		task.cancel(self._hideTimer)
+		self._hideTimer = nil
+	end
 	local popup = self.Popup
+	Tween.CancelAllUnder(popup)
+	if self._applyTheme then
+		self._applyTheme(self._theme)
+	end
+	self.Scroll.CanvasPosition = Vector2.zero
 	popup.Visible = true
 	popup.GroupTransparency = 1
-	self.Scroll.CanvasPosition = Vector2.zero
-	self:_connectOutsideClick()
+	self.Shadow.Transparency = 1
 	self:_cascade()
+	self:_connectOutsideClick()
 	PopupSurface.ChromeIn(popup)
 	Tween.Play(popup, "Fast", { GroupTransparency = 0 })
-	Tween.Play(self.Shadow, "Fast", { Transparency = SHADOW_OPEN })
+	Tween.Play(self.Shadow, "Fast", { Transparency = SHADOW_REST })
 end
 
 -- Close reason is "replaced" when another popup takes over, otherwise a user close.
@@ -568,12 +740,19 @@ end
 
 function Changelog:Destroy()
 	self:_disconnectOutsideClick()
+	if self._heightConn then
+		self._heightConn:Disconnect()
+		self._heightConn = nil
+	end
+	self._revealToken += 1
 	if self._hideTimer then
 		task.cancel(self._hideTimer)
 		self._hideTimer = nil
 	end
 	if self.Popup then
+		Tween.CancelAllUnder(self.Popup)
 		self.Popup:Destroy()
+		self.Popup = nil
 	end
 end
 

@@ -1,8 +1,8 @@
 --[[
 	Aetheris/Components/RadioButton.luau
 
-	Single radio row; create it through RadioButtonGroup so selection stays
-	unique. An IsSelected attribute keeps the look across theme switches.
+	Single borderless radio row; create it through RadioButtonGroup so selection
+	stays unique. An IsSelected attribute keeps the look across theme switches.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -15,26 +15,41 @@ local ComponentAPI = require("../Utils/ComponentAPI")
 local UUID = require("../Utils/UUID")
 local RadioButton = {}
 RadioButton.__index = RadioButton
+
+local HOVER_FILL_STEP = 0.06
+local PRESS_FILL_STEP = 0.12
+
 function RadioButton.new(parent, group, Settings, theme)
 	theme = ThemeManager.GetTheme(theme)
 	Settings = Settings or {}
 	local self = setmetatable({}, RadioButton)
 	self._theme = theme
 	local name = Settings.Name or "Radio Button"
-	local default = Settings.Default or false
 	local callback = Settings.Callback
+	local function restTransparency(t)
+		return (t and t.InputBackgroundTransparency) or 1
+	end
+	local function labelRestTransparency(t)
+		return (t and t.PrimaryTextTransparency) or 0.45
+	end
 	local row, label = ComponentRow.new(parent, {
 		Name = name,
 		RowName = name .. "RadioButton",
 		Theme = theme,
 		LabelWidth = 0.48591,
+		Clickable = true,
+		BindLabelColor = false,
+		BindLabelTransparency = false,
 	})
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), label.TextTransparency)
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Static("RadioHolderFrame")
 	holder.BorderSizePixel = 0
-	holder.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(255, 255, 255)
-	holder.BackgroundTransparency = theme.InputBackgroundTransparency or 1
+	holder.BackgroundColor3 = (theme and theme.InputBackgroundColor) or Color3.fromRGB(255, 255, 255)
+	local holderRest = restTransparency(theme)
+	holder.BackgroundTransparency = holderRest
 	holder:SetAttribute(UUID.Static("IsInputBackground"), true)
+	holder:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), holderRest)
 	holder.AnchorPoint = Vector2.new(1, 0.5)
 	holder.Size = UDim2.fromOffset(45, 29)
 	holder.Position = UDim2.fromScale(1, 0.5)
@@ -43,20 +58,12 @@ function RadioButton.new(parent, group, Settings, theme)
 	local holderCorner = Instance.new("UICorner")
 	holderCorner.CornerRadius = UDim.new(0, 6)
 	holderCorner.Parent = holder
-	local holderStroke = Instance.new("UIStroke")
-	holderStroke.Transparency = theme.StrokeTransparency or 0.4
-	holderStroke.Thickness = 0.7
-	holderStroke.Color = theme.StrokeColor
-	holderStroke.Parent = holder
-	local bounceScale = Instance.new("UIScale")
-	bounceScale.Scale = 1
-	bounceScale.Parent = holder
 	local button = Instance.new("TextButton")
 	button.Name = UUID.Static("RadioButtonElement")
 	button.BorderSizePixel = 0
 	button.TextTransparency = 1
 	button.AutoButtonColor = false
-	button.BackgroundColor3 = (theme and theme.PrimaryColor)
+	button.BackgroundColor3 = (theme and theme.PrimaryColor) or Color3.fromRGB(13, 44, 177)
 	button.BackgroundTransparency = 1
 	button.Size = UDim2.fromScale(1, 1)
 	button.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -116,7 +123,6 @@ function RadioButton.new(parent, group, Settings, theme)
 	self.Label = label
 	self.Button = button
 	self.Holder = holder
-	self.HolderStroke = holderStroke
 	self.ActivatedImage = activatedImage
 	self.BackImage = backImage
 	self.Gradient = gradient
@@ -126,103 +132,113 @@ function RadioButton.new(parent, group, Settings, theme)
 	local baseSize = activatedImage.Size
 	local expandedSize =
 		UDim2.new(baseSize.X.Scale * 1.20, baseSize.X.Offset, baseSize.Y.Scale * 1.20, baseSize.Y.Offset)
+	local hovered = false
+	local pressed = false
+
+	local function holderFillTransparency()
+		local rest = restTransparency(theme)
+		if pressed then
+			return math.max(0, rest - PRESS_FILL_STEP)
+		end
+		if hovered then
+			return math.max(0, rest - HOVER_FILL_STEP)
+		end
+		return rest
+	end
+	local function applyHolderFill()
+		Tween.Play(holder, "Fast", { BackgroundTransparency = holderFillTransparency() })
+	end
 
 	local function playOn()
 		Tween.Play(label, "OnOff", {
-			TextTransparency = theme.PrimaryTextTransparency,
+			TextTransparency = labelRestTransparency(theme),
 		})
 		Tween.Play(button, "OnOff", {
 			BackgroundTransparency = 0,
 		})
+		Tween.CancelProperty(activatedImage, "Size")
+		Tween.CancelProperty(activatedImage, "ImageColor3")
+		activatedImage.Size = baseSize
+		activatedImage.ImageColor3 = Color3.fromRGB(255, 255, 255)
 		Tween.Play(activatedImage, "OnOff", {
 			ImageTransparency = 0,
-			Size = baseSize,
-			ImageColor3 = Color3.fromRGB(255, 255, 255),
 		})
 		Tween.Play(backImage, "OnOff", {
 			ImageTransparency = 0,
 		})
-		Tween.Play(holderStroke, "OnOff", {
-			Transparency = 1,
-		})
-		holderStroke:SetAttribute(UUID.Static("PageFadeBase"), 1)
 	end
 
 	local function playOff()
 		Tween.Play(label, "OnOff", {
-			TextTransparency = theme.PrimaryTextTransparency,
+			TextTransparency = labelRestTransparency(theme),
 		})
 		Tween.Play(button, "OnOff", {
 			BackgroundTransparency = 1,
 		})
+		Tween.CancelProperty(activatedImage, "Size")
+		Tween.CancelProperty(activatedImage, "ImageColor3")
+		activatedImage.Size = baseSize
+		activatedImage.ImageColor3 = Color3.fromRGB(180, 180, 180)
 		Tween.Play(activatedImage, "OnOff", {
 			ImageTransparency = 1,
-			Size = baseSize,
-			ImageColor3 = Color3.fromRGB(180, 180, 180),
 		})
 		Tween.Play(backImage, "OnOff", {
 			ImageTransparency = 1,
 		})
-		Tween.Play(holderStroke, "OnOff", {
-			Transparency = theme.StrokeTransparency or 0.4,
-		})
-		holderStroke:SetAttribute(UUID.Static("PageFadeBase"), theme.StrokeTransparency or 0.4)
 	end
 
 	local function enterHover()
-		Tween.Play(bounceScale, "HoverIn", { Scale = 1.02 })
+		hovered = true
+		applyHolderFill()
 		if self.IsSelected then
 			Tween.Play(activatedImage, "HoverIn", {
 				Size = expandedSize,
 				ImageColor3 = Color3.fromRGB(255, 255, 255),
 			})
-			Tween.Play(holderStroke, "HoverIn", {
-				Transparency = 1,
-			})
-		else
-			Tween.Play(holderStroke, "HoverIn", {
-				Transparency = (theme.StrokeTransparency or 0.4) * 0.5,
-			})
 		end
 	end
 	local function leaveHover()
-		Tween.Play(bounceScale, "HoverOut", { Scale = 1 })
+		hovered = false
+		pressed = false
+		applyHolderFill()
 		local isOn = self.IsSelected
 		local targetColor = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
 		Tween.Play(activatedImage, "HoverOut", {
 			Size = baseSize,
 			ImageColor3 = targetColor,
 		})
-		Tween.Play(holderStroke, "HoverOut", {
-			Transparency = isOn and 1 or (theme.StrokeTransparency or 0.4),
-		})
 	end
 	local function pressDown()
-		Tween.Play(bounceScale, "Fast", { Scale = 0.97 })
+		pressed = true
+		applyHolderFill()
 	end
 	local function pressUp()
-		Tween.Play(bounceScale, "HoverIn", { Scale = 1.02 })
+		pressed = false
+		applyHolderFill()
 	end
 	local function resetInteraction()
-		Tween.CancelAll(bounceScale)
+		hovered = false
+		pressed = false
+		Tween.CancelAll(label)
+		Tween.CancelAll(holder)
 		Tween.CancelAll(button)
 		Tween.CancelAll(activatedImage)
 		Tween.CancelAll(backImage)
-		bounceScale.Scale = 1
 		local isOn = self.IsSelected
+		label.TextTransparency = labelRestTransparency(theme)
+		holder.BackgroundTransparency = restTransparency(theme)
 		button.BackgroundTransparency = isOn and 0 or 1
 		activatedImage.ImageTransparency = isOn and 0 or 1
 		activatedImage.Size = baseSize
 		activatedImage.ImageColor3 = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
 		backImage.ImageTransparency = isOn and 0 or 1
-		Tween.CancelProperty(holderStroke, "Transparency")
-		holderStroke.Transparency = isOn and 1 or (ThemeManager.Get("StrokeTransparency") or 0.4)
 	end
 	local function handleClick()
 		if self.Group then
 			self.Group:Select(self)
 		end
 	end
+	row.MouseButton1Click:Connect(handleClick)
 	for _, hit in ipairs({ holder, button }) do
 		hit.MouseEnter:Connect(enterHover)
 		hit.MouseLeave:Connect(leaveHover)
@@ -240,22 +256,41 @@ function RadioButton.new(parent, group, Settings, theme)
 	end
 	startSpin()
 
-	if default then
-		self._default = true
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		Tween.CancelAll(label)
+		Tween.CancelAll(holder)
+		Tween.CancelAll(button)
+		Tween.CancelAll(activatedImage)
+		Tween.CancelAll(backImage)
+		hovered = false
+		pressed = false
+		label.TextColor3 = t.PrimaryTextColor or label.TextColor3
+		local textTransparency = labelRestTransparency(t)
+		label.TextTransparency = textTransparency
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		holder.BackgroundColor3 = t.InputBackgroundColor or holder.BackgroundColor3
+		local rest = restTransparency(t)
+		holder.BackgroundTransparency = rest
+		holder:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), rest)
+		button.BackgroundColor3 = t.PrimaryColor or button.BackgroundColor3
+		WallpaperManager.ApplyThumb(backImage, t, "Base")
+		backImage.Visible = not (t.WallpaperEnabled == false)
+		-- ApplyTheme cancels in-flight tweens, so snap the state directly.
+		local isOn = self.IsSelected
+		button.BackgroundTransparency = isOn and 0 or 1
+		activatedImage.ImageTransparency = isOn and 0 or 1
+		activatedImage.Size = baseSize
+		activatedImage.ImageColor3 = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
+		backImage.ImageTransparency = isOn and 0 or 1
 	end
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(button, "BackgroundColor3", "PrimaryColor")
-	ThemeManager.BindColor(holder, "BackgroundColor3", "InputBackgroundColor")
-	ThemeManager.BindTransparency(holder, "BackgroundTransparency", "InputBackgroundTransparency")
-	ThemeManager.BindColor(holderStroke, "Color", "StrokeColor")
-	self._strokeHandle = ThemeManager.BindTransparency(
-		holderStroke,
-		"Transparency",
-		{ Selected = { value = 1 }, Unselected = "StrokeTransparency" },
-		{ state = "Unselected" }
-	)
-	ThemeManager.Register(row, self)
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
+
 	ComponentAPI.Apply(self, {
 		Root = row,
 		Label = label,
@@ -265,9 +300,6 @@ function RadioButton.new(parent, group, Settings, theme)
 			SetSelected = function(me, selected)
 				me.IsSelected = selected
 				me.Button:SetAttribute(UUID.Static("IsSelected"), selected)
-				if me._strokeHandle then
-					me._strokeHandle:SetState(selected and "Selected" or "Unselected")
-				end
 				if selected then
 					playOn()
 					if callback then
@@ -287,41 +319,22 @@ function RadioButton.new(parent, group, Settings, theme)
 					stopSpin()
 				end
 			end,
-			ApplyTheme = function(me, newTheme)
-				theme = ThemeManager.GetTheme(newTheme)
-				me._theme = theme
-				if me._strokeHandle then
-					me._strokeHandle:SetState(me.IsSelected and "Selected" or "Unselected")
-				end
-				holderStroke:SetAttribute(UUID.Static("PageFadeBase"), holderStroke.Transparency)
-				WallpaperManager.ApplyThumb(backImage, theme, "Base")
-				backImage.Visible = not (theme.WallpaperEnabled == false)
-				-- ApplyTheme cancels in-flight tweens, so re-apply state directly.
-				if me.IsSelected then
-					button.BackgroundTransparency = 0
-					activatedImage.ImageTransparency = 0
-					activatedImage.ImageColor3 = Color3.fromRGB(255, 255, 255)
-					backImage.ImageTransparency = 0
-				else
-					button.BackgroundTransparency = 1
-					activatedImage.ImageTransparency = 1
-					backImage.ImageTransparency = 1
-				end
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
 			end,
-			Destroy = function(_self)
+			Destroy = function(me)
 				stopSpin()
 				Tween.CancelAll(label)
+				Tween.CancelAll(holder)
 				Tween.CancelAll(button)
 				Tween.CancelAll(activatedImage)
 				Tween.CancelAll(backImage)
-				Tween.CancelAll(holderStroke)
-				ThemeManager.UnbindInstance(label)
-				ThemeManager.UnbindInstance(button)
-				ThemeManager.UnbindInstance(holder)
-				ThemeManager.UnbindInstance(holderStroke)
-				ThemeManager.Unregister(row)
-				if row and row.Parent then
-					row:Destroy()
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
+				if me.Row and me.Row.Parent then
+					me.Row:Destroy()
 				end
 			end,
 		},

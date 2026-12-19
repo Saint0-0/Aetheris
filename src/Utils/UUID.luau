@@ -37,10 +37,6 @@ function UUID.SetSecureMode(enabled)
 	secureMode = enabled == true
 end
 
-function UUID.IsSecureMode()
-	return secureMode
-end
-
 function UUID.Static(key)
 	if not secureMode then
 		return key

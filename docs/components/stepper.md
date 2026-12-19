@@ -2,6 +2,8 @@
 
 A number with a minus and plus button. Good for values you set in small fixed steps.
 
+The value chip and step buttons use the shared borderless Aetheris styling; hovering or pressing a step button only changes its opacity. Clicking anywhere on the row focuses the value chip so you can type a number directly.
+
 ```lua
 section:Stepper({
 	Name = "Repeat count",

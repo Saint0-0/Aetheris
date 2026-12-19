@@ -58,3 +58,7 @@ window:UINotification({
 ```
 
 Only one dialog can be open at a time — opening another closes the first.
+
+The dialog is a glass card: 20 px corners, a soft shadow, a vertical sheen, a subtle accent bloom in the corner, a tinted circular header tile with an accent glyph, a left-aligned title with a wrapped muted description, a 1 px accent divider and pill buttons. Cancel sits on the left and Confirm on the right in a right-aligned horizontal `UIListLayout` (`Padding` 8 px, Cancel `LayoutOrder = 1`, Confirm `LayoutOrder = 2`); Confirm uses the theme `PrimaryColor` with contrast text and an accent glow on hover. There is no `UIStroke`.
+
+The confirm dialog grows and shrinks with the window: it is centered, 61.1% of the popup layer wide, and its height fits the content, clamped to 320–368 px wide and at most 480 px tall (`PopupSurface.FitShell`). The same shell contract applies to `Changelog`, `ColorPickerPopUp`, `DropdownPopUp`, `DataTablePopUp`, `ThemePreviewPopUp` and the Hub filter popup; `DataTablePopUp` is the one exception to the width clamp — it keeps the 61.1% scale plus 40 px, clamped to 360–408 px.

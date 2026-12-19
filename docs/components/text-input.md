@@ -1,6 +1,8 @@
 # Text Input
 
-A single-line text field with a label.
+A single-line text field with a label. Click the row or the field to focus it.
+
+The field is borderless and translucent; while focused it lights up with an accent-tinted fill, a soft accent glow and a brighter label (the text never scales). Hovering only brightens the fill, and the label, field text, placeholder, fill and glow repaint live when the theme switches.
 
 ```lua
 section:TextInput({

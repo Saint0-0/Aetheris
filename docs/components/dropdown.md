@@ -1,6 +1,6 @@
 # Dropdown
 
-A closed row that opens a popup of choices. Set `MaxItemsChoosable = 1` for a plain select, or leave it high for multi-select.
+A borderless closed row that opens a popup of choices. Set `MaxItemsChoosable = 1` for a plain select, or leave it high for multi-select. The row repaints live with the theme, hover brightens the accent chevron only, and a click plays the same short bounce on the background surface as the Button (the label and selected-values text stay crisp and never scale), a primary colour flash on the overlay and an accent flash on the chevron, all through the Tween library.
 
 ```lua
 local items = {
@@ -36,6 +36,8 @@ section:Dropdown({
 Each item is a table, not a string: `{ name = "Apple", value = "apple" }`. Adding `icon = Aetheris.Icons.apple` puts a glyph next to it in the popup. The callback runs on confirm, not per click, so cancelling leaves everything untouched.
 
 The callback receives an array of the same `{ name, value }` tables, in the order the player picked them. The row shows the selected names beside the label, truncated from the end when they do not fit.
+
+The popup search field matches the Hub and DataTable search bars (30 px field, 1 px stroke, 12 px Medium input, 14 px search icon at x 11) and shows a 26 px undo-icon clear button while text is entered. Select All sits beside Clear All; when `MaxItemsChoosable` is finite it stays visible but dimmed, and clicking it raises an alert explaining that Select All is unavailable because the dropdown has a selection limit. The popup uses the shared responsive shell (61.1% width clamped to 320–368 px, height fits the content up to 480 px). Its list owns a manual scroll canvas instead of relying on `AutomaticCanvasSize`: `syncListCanvas()` mirrors the sidebar tab-list fix, setting the canvas height from the list layout's `AbsoluteContentSize.Y` plus 2 px top padding and an 8 px trailing pad, then clamping `CanvasPosition.Y` so filtering or rebuilding the items never leaves stale scroll extent. It re-syncs when the layout size, list size or children change, and at the end of `_filterItems` and `_buildItems`. In the footer, Select All and Clear sit at the left while Cancel and Confirm are pinned to the right edge in a right-aligned horizontal `UIListLayout` (7 px gap, 12 px side padding, Cancel `LayoutOrder = 1`, Confirm `LayoutOrder = 2`), the same recipe as `UINotification`.
 
 ## Methods
 

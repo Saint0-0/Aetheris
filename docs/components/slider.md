@@ -2,6 +2,8 @@
 
 A draggable value bar with a readout. Click anywhere on the track to jump, or drag the thumb.
 
+The row label, percentage text and value readout use the shared Aetheris field styling. The track, fill and thumb keep their original drag visuals and behaviour.
+
 ```lua
 section:Slider({
 	Name = "Walk speed",

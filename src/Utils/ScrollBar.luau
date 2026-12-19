@@ -20,7 +20,7 @@ ScrollBar.HIT_WIDTH = 8
 ScrollBar.MIN_THUMB = 18
 ScrollBar.MAX_THUMB_RATIO = 0.82
 ScrollBar.IDLE_TRANSPARENCY = 1
--- TreeFade skips this subtree because the bar owns its own fade.
+-- Fade skips this subtree because the bar owns its own fade.
 ScrollBar.FADE_IGNORE = "AetherisScrollBar"
 ScrollBar.ACTIVE_TRANSPARENCY = 0.3
 ScrollBar.DRAG_TRANSPARENCY = 0.1
@@ -29,13 +29,24 @@ ScrollBar.Z_INDEX = 20
 local handles = setmetatable({}, { __mode = "k" })
 
 local function fadeThumb(handle)
-	local target = ScrollBar.IDLE_TRANSPARENCY
-	if handle.dragging then
-		target = ScrollBar.DRAG_TRANSPARENCY
-	elseif handle.hovering or handle.active then
-		target = ScrollBar.ACTIVE_TRANSPARENCY
+	if not handle or handle.destroyed or handle.holderDestroyed then
+		return
 	end
-	Tween.Play(handle.Thumb, "Fast", { BackgroundTransparency = target })
+	local target = ScrollBar.IDLE_TRANSPARENCY
+	if not handle.dismissed then
+		if handle.dragging then
+			target = ScrollBar.DRAG_TRANSPARENCY
+		elseif handle.hovering or handle.active then
+			target = ScrollBar.ACTIVE_TRANSPARENCY
+		end
+	end
+	local thumb = handle.Thumb
+	if not thumb or not thumb.Parent then
+		return
+	end
+	pcall(function()
+		Tween.Play(thumb, "Fast", { BackgroundTransparency = target })
+	end)
 end
 
 function ScrollBar.Attach(scroller, theme, options)
@@ -43,9 +54,10 @@ function ScrollBar.Attach(scroller, theme, options)
 		return nil
 	end
 	local existing = handles[scroller]
-	if existing then
+	if existing and not existing.destroyed then
 		return existing
 	end
+	handles[scroller] = nil
 	options = options or {}
 
 	local thickness = options.Thickness or ScrollBar.THICKNESS
@@ -87,6 +99,16 @@ function ScrollBar.Attach(scroller, theme, options)
 
 	ThemeManager.BindColor(thumb, "BackgroundColor3", "TertiaryColor")
 
+	local connections = {}
+	local dragConnections = {}
+
+	local function trackConn(connection)
+		if connection then
+			connections[#connections + 1] = connection
+		end
+		return connection
+	end
+
 	local handle = {
 		Scroller = scroller,
 		Holder = holder,
@@ -96,45 +118,124 @@ function ScrollBar.Attach(scroller, theme, options)
 		hovering = false,
 		active = false,
 		suppressed = false,
+		dismissed = false,
+		destroyed = false,
+		holderDestroyed = false,
 		horizontal = nil,
 		usable = 0,
 		thumbLength = ScrollBar.MIN_THUMB,
 		linger = nil,
 	}
 
-	scroller.ScrollBarThickness = 0
-	scroller.ScrollBarImageTransparency = 1
+	local function clearDrag()
+		handle.dragging = false
+		for _, connection in ipairs(dragConnections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		table.clear(dragConnections)
+	end
+
+	local function cancelLinger()
+		if handle.linger then
+			local linger = handle.linger
+			handle.linger = nil
+			pcall(task.cancel, linger)
+		end
+	end
+
+	local function teardown(destroyHolder)
+		if handle.destroyed then
+			return
+		end
+		handle.destroyed = true
+		if handles[scroller] == handle then
+			handles[scroller] = nil
+		end
+		cancelLinger()
+		clearDrag()
+		handle.active = false
+		handle.hovering = false
+		handle.dismissed = false
+		for _, connection in ipairs(connections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		table.clear(connections)
+		handle.Update = nil
+		handle.Dismiss = nil
+		handle.Restore = nil
+		handle.Cleanup = nil
+		if destroyHolder then
+			handle.holderDestroyed = true
+			pcall(function()
+				holder:Destroy()
+			end)
+		end
+	end
 
 	local function mirror()
-		local parent = scroller.Parent
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		local parentOk, parent = pcall(function()
+			return scroller.Parent
+		end)
+		if not parentOk then
+			teardown(true)
+			return
+		end
 		if holder.Parent ~= parent then
-			holder.Parent = parent
+			local assigned = pcall(function()
+				holder.Parent = parent
+			end)
+			if not assigned then
+				teardown(true)
+				return
+			end
 		end
 		if not parent then
 			return
 		end
-		holder.AnchorPoint = scroller.AnchorPoint
-		holder.Position = scroller.Position
-		holder.Size = scroller.Size
-		holder.ZIndex = math.max(scroller.ZIndex + 1, ScrollBar.Z_INDEX)
-		track.ZIndex = holder.ZIndex
-		thumb.ZIndex = holder.ZIndex + 1
+		local ok = pcall(function()
+			holder.AnchorPoint = scroller.AnchorPoint
+			holder.Position = scroller.Position
+			holder.Size = scroller.Size
+			holder.ZIndex = math.max(scroller.ZIndex + 1, ScrollBar.Z_INDEX)
+			track.ZIndex = holder.ZIndex
+			thumb.ZIndex = holder.ZIndex + 1
+		end)
+		if not ok then
+			teardown(true)
+		end
 	end
 
 	local function update()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
 		mirror()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
 		if not holder.Parent then
 			return
 		end
-		local view = scroller.AbsoluteSize
-		local canvas = scroller.AbsoluteCanvasSize
+		local ok, view, canvas, offset = pcall(function()
+			return scroller.AbsoluteSize, scroller.AbsoluteCanvasSize, scroller.CanvasPosition
+		end)
+		if not ok then
+			return
+		end
 		local horizontal = canvas.X > view.X + 1 and canvas.X - view.X > canvas.Y - view.Y
 		if canvas.Y > view.Y + 1 then
 			horizontal = false
 		end
 		local span = horizontal and view.X or view.Y
 		local content = horizontal and canvas.X or canvas.Y
-		local offset = horizontal and scroller.CanvasPosition.X or scroller.CanvasPosition.Y
+		offset = horizontal and offset.X or offset.Y
 		local scrollable = span > 0 and content > span + 1
 
 		holder.Visible = (not handle.suppressed) and scrollable and scroller.Visible
@@ -186,28 +287,68 @@ function ScrollBar.Attach(scroller, theme, options)
 	end
 
 	local function markActive()
+		if handle.destroyed or handle.holderDestroyed or handle.dismissed then
+			return
+		end
 		handle.active = true
 		fadeThumb(handle)
-		if handle.linger then
-			task.cancel(handle.linger)
-		end
+		cancelLinger()
 		handle.linger = task.delay(1.1, function()
 			handle.linger = nil
+			if handle.destroyed or handle.holderDestroyed then
+				return
+			end
 			handle.active = false
 			fadeThumb(handle)
 		end)
 	end
 
-	track.MouseEnter:Connect(function()
+	local function dismiss()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		handle.dismissed = true
+		cancelLinger()
+		clearDrag()
+		handle.hovering = false
+		handle.active = false
+		fadeThumb(handle)
+	end
+
+	local function restore()
+		if handle.destroyed or handle.holderDestroyed or not handle.dismissed then
+			return
+		end
+		handle.dismissed = false
+		handle.dragging = false
+		handle.hovering = false
+		handle.active = false
+		update()
+		fadeThumb(handle)
+	end
+
+	scroller.ScrollBarThickness = 0
+	scroller.ScrollBarImageTransparency = 1
+
+	trackConn(track.MouseEnter:Connect(function()
+		if handle.destroyed or handle.holderDestroyed or handle.dismissed then
+			return
+		end
 		handle.hovering = true
 		fadeThumb(handle)
-	end)
-	track.MouseLeave:Connect(function()
+	end))
+	trackConn(track.MouseLeave:Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
 		handle.hovering = false
 		fadeThumb(handle)
-	end)
+	end))
 
-	thumb.InputBegan:Connect(function(input)
+	trackConn(thumb.InputBegan:Connect(function(input)
+		if handle.destroyed or handle.holderDestroyed or handle.dismissed then
+			return
+		end
 		if
 			input.UserInputType ~= Enum.UserInputType.MouseButton1
 			and input.UserInputType ~= Enum.UserInputType.Touch
@@ -228,8 +369,12 @@ function ScrollBar.Attach(scroller, theme, options)
 		local maxScroll = math.max(content - span, 1)
 		local travel = math.max(handle.usable - handle.thumbLength, 1)
 
-		local moved
-		moved = userInputService.InputChanged:Connect(function(move)
+		clearDrag()
+		handle.dragging = true
+		dragConnections[#dragConnections + 1] = userInputService.InputChanged:Connect(function(move)
+			if handle.destroyed or handle.holderDestroyed or handle.dismissed then
+				return
+			end
 			if
 				move.UserInputType ~= Enum.UserInputType.MouseMovement
 				and move.UserInputType ~= Enum.UserInputType.Touch
@@ -244,30 +389,23 @@ function ScrollBar.Attach(scroller, theme, options)
 				scroller.CanvasPosition = Vector2.new(scroller.CanvasPosition.X, value)
 			end
 		end)
-
-		local ended
-		ended = userInputService.InputEnded:Connect(function(endInput)
+		dragConnections[#dragConnections + 1] = userInputService.InputEnded:Connect(function(endInput)
 			if
 				endInput.UserInputType ~= Enum.UserInputType.MouseButton1
 				and endInput.UserInputType ~= Enum.UserInputType.Touch
 			then
 				return
 			end
-			handle.dragging = false
+			clearDrag()
 			handle.hovering = false
 			fadeThumb(handle)
-			if moved then
-				moved:Disconnect()
-				moved = nil
-			end
-			if ended then
-				ended:Disconnect()
-				ended = nil
-			end
 		end)
-	end)
+	end))
 
-	track.InputBegan:Connect(function(input)
+	trackConn(track.InputBegan:Connect(function(input)
+		if handle.destroyed or handle.holderDestroyed or handle.dismissed then
+			return
+		end
 		if
 			input.UserInputType ~= Enum.UserInputType.MouseButton1
 			and input.UserInputType ~= Enum.UserInputType.Touch
@@ -299,12 +437,15 @@ function ScrollBar.Attach(scroller, theme, options)
 			end
 		end
 
+		clearDrag()
 		handle.dragging = true
 		fadeThumb(handle)
 		seek(input.Position)
 
-		local moved
-		moved = userInputService.InputChanged:Connect(function(move)
+		dragConnections[#dragConnections + 1] = userInputService.InputChanged:Connect(function(move)
+			if handle.destroyed or handle.holderDestroyed or handle.dismissed then
+				return
+			end
 			if
 				move.UserInputType ~= Enum.UserInputType.MouseMovement
 				and move.UserInputType ~= Enum.UserInputType.Touch
@@ -314,77 +455,133 @@ function ScrollBar.Attach(scroller, theme, options)
 			seek(move.Position)
 		end)
 
-		local ended
-		ended = userInputService.InputEnded:Connect(function(endInput)
+		dragConnections[#dragConnections + 1] = userInputService.InputEnded:Connect(function(endInput)
 			if
 				endInput.UserInputType ~= Enum.UserInputType.MouseButton1
 				and endInput.UserInputType ~= Enum.UserInputType.Touch
 			then
 				return
 			end
-			handle.dragging = false
+			clearDrag()
 			fadeThumb(handle)
-			if moved then
-				moved:Disconnect()
-				moved = nil
-			end
-			if ended then
-				ended:Disconnect()
-				ended = nil
-			end
 		end)
 
 		markActive()
-	end)
+	end))
 
-	scroller:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+	trackConn(scroller:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
 		update()
 		markActive()
-	end)
-	scroller:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(update)
-	scroller:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
-	scroller:GetPropertyChangedSignal("Position"):Connect(mirror)
-	scroller:GetPropertyChangedSignal("Size"):Connect(mirror)
-	scroller:GetPropertyChangedSignal("AnchorPoint"):Connect(mirror)
-	scroller:GetPropertyChangedSignal("Visible"):Connect(update)
-	scroller.AncestryChanged:Connect(mirror)
-	scroller.Destroying:Connect(function()
-		handles[scroller] = nil
-		if holder.Parent then
-			holder:Destroy()
+	end))
+	trackConn(scroller:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
 		end
-	end)
+		update()
+	end))
+	trackConn(scroller:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		update()
+	end))
+	trackConn(scroller:GetPropertyChangedSignal("Position"):Connect(mirror))
+	trackConn(scroller:GetPropertyChangedSignal("Size"):Connect(mirror))
+	trackConn(scroller:GetPropertyChangedSignal("AnchorPoint"):Connect(mirror))
+	trackConn(scroller:GetPropertyChangedSignal("Visible"):Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		update()
+	end))
+	trackConn(scroller.AncestryChanged:Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		mirror()
+	end))
+	trackConn(scroller.Destroying:Connect(function()
+		teardown(true)
+	end))
+	trackConn(holder.Destroying:Connect(function()
+		handle.holderDestroyed = true
+		teardown(false)
+	end))
 
 	handles[scroller] = handle
 	handle.Update = update
+	handle.Dismiss = dismiss
+	handle.Restore = restore
+	handle.Cleanup = function()
+		teardown(true)
+	end
 	mirror()
-	task.defer(update)
+	if not handle.destroyed then
+		task.defer(function()
+			if not handle.destroyed then
+				update()
+			end
+		end)
+	end
 	return handle
 end
 
 function ScrollBar.SetEnabled(handle, enabled)
-	if not handle then
+	if not handle or handle.destroyed or handle.holderDestroyed or type(handle.Update) ~= "function" then
 		return
 	end
 	handle.suppressed = enabled ~= true
-	if handle.Update then
-		handle.Update()
+	handle.Update()
+end
+
+function ScrollBar.DismissAll()
+	local snapshot = {}
+	for _, handle in pairs(handles) do
+		snapshot[#snapshot + 1] = handle
+	end
+	for _, handle in ipairs(snapshot) do
+		if type(handle.Dismiss) == "function" then
+			pcall(handle.Dismiss)
+		end
+	end
+end
+
+function ScrollBar.RestoreAll()
+	local snapshot = {}
+	for _, handle in pairs(handles) do
+		snapshot[#snapshot + 1] = handle
+	end
+	for _, handle in ipairs(snapshot) do
+		if type(handle.Restore) == "function" then
+			pcall(handle.Restore)
+		end
 	end
 end
 
 function ScrollBar.Destroy(handle)
-	if not handle then
+	if type(handle) ~= "table" or handle.destroyed then
 		return
 	end
-	if handles[handle.Scroller] == handle then
+	if type(handle.Cleanup) == "function" then
+		handle.Cleanup()
+		return
+	end
+	handle.destroyed = true
+	if handle.Scroller and handles[handle.Scroller] == handle then
 		handles[handle.Scroller] = nil
 	end
 	if handle.linger then
-		task.cancel(handle.linger)
+		local linger = handle.linger
 		handle.linger = nil
+		pcall(task.cancel, linger)
 	end
 	if handle.Holder then
-		handle.Holder:Destroy()
+		pcall(function()
+			handle.Holder:Destroy()
+		end)
 	end
 end
 

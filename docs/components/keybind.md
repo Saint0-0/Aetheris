@@ -1,6 +1,8 @@
 # Keybind
 
-A row that captures a keyboard key. Click the box, press a key, done.
+A row that captures a keyboard key. Click the row or the box, press a key, done.
+
+The row is borderless and the key box is a translucent input surface with no stroke. Clicking anywhere on the row starts capture, just like clicking the box; while capturing, the box lights up with an accent-tinted fill, a soft accent glow and a brighter label. Hovering only brightens the box fill, the key text never scales, and the label, key text, fill and glow repaint live when the theme switches.
 
 ```lua
 section:Keybind({

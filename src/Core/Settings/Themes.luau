@@ -393,6 +393,17 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		paint(false, SETTLE)
 	end
 
+	local function settle()
+		primed = false
+		hovered = false
+		Tween.CancelAllUnder(card)
+		visual.Position = REST_POS
+		card.Active = true
+		fill.BackgroundTransparency = 0
+		scrim.BackgroundTransparency = 0
+		paint(true)
+	end
+
 	local function setActive(isActive)
 		active = isActive
 		if primed then
@@ -510,6 +521,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		setActive = setActive,
 		prime = prime,
 		reveal = reveal,
+		settle = settle,
 		refresh = refresh,
 		setWallpaperVisible = setWallpaperVisible,
 		destroy = function()
@@ -733,10 +745,17 @@ function Themes.Build(window, tab)
 
 	local cascadeToken = 0
 	PageAwareness.Register(page, {
-		OnActive = function()
+		OnActive = function(instant)
 			pageActive = true
 			cascadeToken += 1
 			local token = cascadeToken
+			if instant then
+				for _, state in ipairs(cardStates) do
+					state.settle()
+				end
+				task.defer(syncCardWallpapers)
+				return
+			end
 			for i, state in ipairs(cardStates) do
 				state.prime()
 				task.delay(math.min(i * 0.035, 0.3), function()

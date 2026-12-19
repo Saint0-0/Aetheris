@@ -106,7 +106,6 @@ function Notification:_syncHeight()
 	local height = math.max(TOAST_MIN_HEIGHT, self._row.AbsoluteSize.Y + ROW_TOP_INSET + TOAST_EXTRA_HEIGHT)
 	local size = UDim2.fromOffset(TOAST_WIDTH, height)
 	self._content.Size = size
-	self._fullSize = size
 	if self._openTweening then
 		Tween.Play(root, TweenInfo.new(OPEN_GROW, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = size })
 	else

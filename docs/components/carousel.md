@@ -1,6 +1,6 @@
 # Carousel
 
-A stacked crossfading carousel of image and video pages, with a frosted progress indicator over the media.
+A stacked crossfading carousel of image and video pages, with a frosted progress indicator over the media. The surface is borderless with a floating halo shadow, and the fill, shadow and indicator repaint live when the theme switches.
 
 ```lua
 local carousel = section:Carousel({

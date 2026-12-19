@@ -1,8 +1,9 @@
 --[[
 	Aetheris/Components/Paragraph.luau
 
-	Container with a title and a wrapped description body. Themed properties are
-	declarative bindings, so a theme switch needs no ApplyTheme body.
+	Borderless card with a title, a wrapped description body and a floating
+	halo shadow. One live theme repaint keeps the container, shadow, text and
+	hyperlinks in sync.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -15,6 +16,11 @@ local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local Paragraph = {}
 Paragraph.__index = Paragraph
+
+local PANEL_SHADOW_BLUR = 18
+local PANEL_SHADOW_OFFSET_Y = 6
+local PANEL_SHADOW_REST = 0.45
+
 function Paragraph.new(parent, Settings, theme, window)
 	theme = ThemeManager.GetTheme(theme)
 	Settings = Settings or {}
@@ -26,8 +32,10 @@ function Paragraph.new(parent, Settings, theme, window)
 	local container = Instance.new("Frame")
 	container.Name = UUID.Generate("Paragraph")
 	container.BorderSizePixel = 0
-	container.BackgroundColor3 = (theme and theme.ComponentBackgroundColor)
-	container.BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	container.BackgroundColor3 = (theme and theme.ComponentBackgroundColor) or Color3.fromRGB(255, 255, 255)
+	local containerTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	container.BackgroundTransparency = containerTransparency
+	container:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), containerTransparency)
 	container.AutomaticSize = Enum.AutomaticSize.Y
 	container.Size = UDim2.fromScale(1, 0)
 	container:SetAttribute(UUID.Static("IsComponentContainer"), true)
@@ -35,21 +43,28 @@ function Paragraph.new(parent, Settings, theme, window)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = container
-	local stroke = Instance.new("UIStroke")
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = container
+
+	-- Mask the shadow behind the translucent panel so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, PANEL_SHADOW_BLUR)
+	panelShadow.Offset = UDim2.fromOffset(0, PANEL_SHADOW_OFFSET_Y)
+	panelShadow.Transparency = PANEL_SHADOW_REST
+	panelShadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = container
+
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = UUID.Static("ElementName")
 	titleLabel.TextWrapped = true
 	titleLabel.BorderSizePixel = 0
 	titleLabel.TextSize = 15
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	titleLabel.TextTransparency = (theme and theme.PrimaryTextTransparency) or 0.3
-	titleLabel.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+	local titleTransparency = (theme and theme.PrimaryTextTransparency) or 0.3
+	titleLabel.TextTransparency = titleTransparency
+	titleLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), titleTransparency)
 	titleLabel.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-	titleLabel.TextColor3 = (theme and theme.PrimaryTextColor)
+	titleLabel.TextColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Size = UDim2.new(0.909, 0, 0, 20)
 	titleLabel.AutomaticSize = Enum.AutomaticSize.Y
@@ -57,15 +72,17 @@ function Paragraph.new(parent, Settings, theme, window)
 	titleLabel.AnchorPoint = Vector2.new(0, 0.5)
 	titleLabel.Position = UDim2.fromOffset(11, 18)
 	titleLabel.Parent = container
+
 	local descLabel = Instance.new("TextLabel")
 	descLabel.Name = UUID.Static("LabelDescription")
 	descLabel.BorderSizePixel = 0
 	descLabel.TextSize = 14
 	descLabel.TextXAlignment = Enum.TextXAlignment.Left
-	descLabel.TextTransparency = (theme and theme.SecondaryTextTransparency) or 0.45
-	descLabel.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+	local descTransparency = (theme and theme.SecondaryTextTransparency) or 0.45
+	descLabel.TextTransparency = descTransparency
+	descLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), descTransparency)
 	descLabel.FontFace = Constants.Font(Enum.FontWeight.Medium)
-	descLabel.TextColor3 = (theme and theme.SecondaryTextColor)
+	descLabel.TextColor3 = (theme and theme.SecondaryTextColor) or Color3.fromRGB(200, 200, 200)
 	descLabel.BackgroundTransparency = 1
 	descLabel.Position = UDim2.fromOffset(11, 38)
 	descLabel.Parent = container
@@ -84,8 +101,8 @@ function Paragraph.new(parent, Settings, theme, window)
 			Width = UDim2.fromScale(0.91, 0),
 			TextSize = 14,
 			FontFace = Constants.Font(Enum.FontWeight.Medium),
-			TextColor3 = theme and theme.SecondaryTextColor,
-			LinkColor3 = theme and theme.AccentColor,
+			TextColor3 = (theme and theme.SecondaryTextColor) or Color3.fromRGB(200, 200, 200),
+			LinkColor3 = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250),
 			TextTransparency = (theme and theme.SecondaryTextTransparency) or 0.45,
 			TextThemeKey = "SecondaryTextColor",
 			LinkThemeKey = "AccentColor",
@@ -119,17 +136,33 @@ function Paragraph.new(parent, Settings, theme, window)
 		end
 	end
 
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		container.BackgroundColor3 = t.ComponentBackgroundColor or container.BackgroundColor3
+		local background = t.ComponentBackgroundTransparency or 0.985
+		container.BackgroundTransparency = background
+		container:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), background)
+		panelShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or panelShadow.Color
+		titleLabel.TextColor3 = t.PrimaryTextColor or titleLabel.TextColor3
+		local titleAlpha = t.PrimaryTextTransparency or 0.3
+		titleLabel.TextTransparency = titleAlpha
+		titleLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), titleAlpha)
+		descLabel.TextColor3 = t.SecondaryTextColor or descLabel.TextColor3
+		local descAlpha = t.SecondaryTextTransparency or 0.45
+		descLabel.TextTransparency = descAlpha
+		descLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), descAlpha)
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, container)
+
 	self.Container = container
 	self.TitleLabel = titleLabel
 	self.DescLabel = descLabel
-	ThemeManager.BindColor(container, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(container, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	ThemeManager.BindColor(titleLabel, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(titleLabel, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(descLabel, "TextColor3", "SecondaryTextColor")
-	ThemeManager.BindTransparency(descLabel, "TextTransparency", "SecondaryTextTransparency")
+	self._panelShadow = panelShadow
 	ComponentAPI.Apply(self, {
 		Root = container,
 		Label = titleLabel,
@@ -141,7 +174,14 @@ function Paragraph.new(parent, Settings, theme, window)
 			SetDescription = function(_, newDesc)
 				setDescription(newDesc)
 			end,
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
 			Destroy = function(_self)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
 				if container and container.Parent then
 					container:Destroy()
 				end

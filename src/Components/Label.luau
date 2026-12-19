@@ -1,9 +1,9 @@
 --[[
 	Aetheris/Components/Label.luau
 
-	Styled text label with an optional container, corner and stroke. With
-	ShowStroke = false the stroke is marked caller-owned, so ThemeManager leaves
-	it hidden across switches.
+	Borderless text label with an optional translucent container and a floating
+	halo shadow. One live theme repaint keeps the container, shadow, text and
+	hyperlinks in sync.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -16,6 +16,11 @@ local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local Label = {}
 Label.__index = Label
+
+local PANEL_SHADOW_BLUR = 18
+local PANEL_SHADOW_OFFSET_Y = 6
+local PANEL_SHADOW_REST = 0.45
+
 local function getFontWeight(weight)
 	if typeof(weight) == "EnumItem" then
 		return weight
@@ -29,6 +34,18 @@ local function getFontWeight(weight)
 		ExtraBold = Enum.FontWeight.ExtraBold,
 	}
 	return weightMap[weight] or Enum.FontWeight.Regular
+end
+local function backgroundRest(theme, showContainer)
+	if not showContainer then
+		return 1
+	end
+	return (theme and theme.ComponentBackgroundTransparency) or 0.985
+end
+local function textRest(theme, customTransparency)
+	if customTransparency ~= nil then
+		return customTransparency
+	end
+	return (theme and theme.PrimaryTextTransparency) or 0.45
 end
 function Label.new(parent, Settings, theme, window)
 	theme = ThemeManager.GetTheme(theme)
@@ -46,26 +63,26 @@ function Label.new(parent, Settings, theme, window)
 	local container = Instance.new("Frame")
 	container.Name = UUID.Generate("Label")
 	container.BorderSizePixel = 0
-	container.BackgroundColor3 = (theme and theme.ComponentBackgroundColor)
-	container.BackgroundTransparency = showContainer and ((theme and theme.ComponentBackgroundTransparency) or 0.985)
-		or 1
+	container.BackgroundColor3 = (theme and theme.ComponentBackgroundColor) or Color3.fromRGB(255, 255, 255)
+	local containerTransparency = backgroundRest(theme, showContainer)
+	container.BackgroundTransparency = containerTransparency
 	container.AutomaticSize = Enum.AutomaticSize.Y
 	container.Size = UDim2.fromScale(1, 0)
 	container:SetAttribute(UUID.Static("IsComponentContainer"), true)
+	container:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), containerTransparency)
 	container.Parent = parent
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = container
-	local stroke = Instance.new("UIStroke")
-	if showStroke then
-		stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	else
-		stroke.Transparency = 1
-		stroke:SetAttribute(UUID.Static("ThemeOverride_Transparency"), 1)
-	end
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = container
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, PANEL_SHADOW_BLUR)
+	panelShadow.Offset = UDim2.fromOffset(0, PANEL_SHADOW_OFFSET_Y)
+	panelShadow.Transparency = PANEL_SHADOW_REST
+	panelShadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.fromRGB(0, 0, 0)
+	panelShadow.Enabled = not not showContainer
+	panelShadow.Parent = container
 	local padding = Instance.new("UIPadding")
 	if paddingOverride then
 		padding.PaddingTop = UDim.new(0, paddingOverride.Top or 0)
@@ -84,17 +101,18 @@ function Label.new(parent, Settings, theme, window)
 	label.FontFace = Constants.Font(fontWeight)
 	label.Text = text
 	label.RichText = true
-	label.TextColor3 = (theme and theme.PrimaryTextColor)
+	label.TextColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
 	label.TextSize = textSize
 	label.AnchorPoint = Vector2.new(0, 0.5)
 	label.Position = UDim2.fromScale(0, 0.5)
-	label.TextTransparency = customTextTransparency or ((theme and theme.PrimaryTextTransparency) or 0.45)
+	label.TextTransparency = textRest(theme, customTextTransparency)
 	label.TextTruncate = Enum.TextTruncate.AtEnd
 	label.TextWrapped = true
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 0)
 	label.AutomaticSize = Enum.AutomaticSize.Y
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), label.TextTransparency)
 	label.Parent = container
 
 	local renderer
@@ -111,7 +129,7 @@ function Label.new(parent, Settings, theme, window)
 			FontFace = Constants.Font(fontWeight),
 			TextColor3 = theme and theme.PrimaryTextColor,
 			LinkColor3 = theme and theme.AccentColor,
-			TextTransparency = customTextTransparency or ((theme and theme.PrimaryTextTransparency) or 0.45),
+			TextTransparency = textRest(theme, customTextTransparency),
 			TextThemeKey = "PrimaryTextColor",
 			LinkThemeKey = "AccentColor",
 			TransparencyThemeKey = customTextTransparency == nil and "PrimaryTextTransparency" or nil,
@@ -128,35 +146,34 @@ function Label.new(parent, Settings, theme, window)
 		})
 	end
 
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		container.BackgroundColor3 = t.ComponentBackgroundColor or container.BackgroundColor3
+		local background = backgroundRest(t, self._showContainer)
+		container.BackgroundTransparency = background
+		container:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), background)
+		panelShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or panelShadow.Color
+		label.TextColor3 = t.PrimaryTextColor or label.TextColor3
+		local transparency = textRest(t, customTextTransparency)
+		label.TextTransparency = transparency
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), transparency)
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, container)
+
 	self.Container = container
 	self.Corner = corner
-	self.Stroke = stroke
 	self.Padding = padding
 	self.Label = label
+	self._panelShadow = panelShadow
 	self._showContainer = showContainer
 	self._showStroke = showStroke
 	self._fontWeight = fontWeight
 	self._hasCustomTextTransparency = (customTextTransparency ~= nil)
-	local bgTransBinding =
-		ThemeManager.BindTransparency(container, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(container, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	local textTransBinding = ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
-	local strokeTransBinding = ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	if not showContainer then
-		bgTransBinding:SetEnabled(false)
-		container:SetAttribute(UUID.Static("ThemeOverride_BackgroundTransparency"), 1)
-		container.BackgroundTransparency = 1
-	end
-	if not showStroke then
-		strokeTransBinding:SetEnabled(false)
-		stroke:SetAttribute(UUID.Static("ThemeOverride_Transparency"), 1)
-		stroke.Transparency = 1
-	end
-	if customTextTransparency ~= nil then
-		textTransBinding:SetEnabled(false)
-	end
 	ComponentAPI.Apply(self, {
 		Root = container,
 		Label = label,
@@ -169,13 +186,11 @@ function Label.new(parent, Settings, theme, window)
 		end or nil,
 		Methods = {
 			SetTextTransparency = function(_, transparency)
+				customTextTransparency = transparency
 				self._hasCustomTextTransparency = (transparency ~= nil)
-				if transparency ~= nil then
-					textTransBinding:SetEnabled(false)
-					label.TextTransparency = transparency
-				else
-					textTransBinding:SetEnabled(true)
-				end
+				local value = textRest(theme, customTextTransparency)
+				label.TextTransparency = value
+				label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), value)
 				if renderer then
 					renderer:SetTransparency(transparency)
 				end
@@ -190,30 +205,22 @@ function Label.new(parent, Settings, theme, window)
 			end,
 			SetShowContainer = function(_, show)
 				self._showContainer = show
-				if show then
-					container:SetAttribute(UUID.Static("ThemeOverride_BackgroundTransparency"), nil)
-					bgTransBinding:SetEnabled(true)
-				else
-					bgTransBinding:SetEnabled(false)
-					container:SetAttribute(UUID.Static("ThemeOverride_BackgroundTransparency"), 1)
-					container.BackgroundTransparency = 1
-				end
+				panelShadow.Enabled = not not show
+				local transparency = backgroundRest(theme, show)
+				container.BackgroundTransparency = transparency
+				container:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), transparency)
 			end,
 			SetShowStroke = function(_, show)
 				self._showStroke = show
-				if show then
-					stroke:SetAttribute(UUID.Static("ThemeOverride_Transparency"), nil)
-					strokeTransBinding:SetEnabled(true)
-				else
-					strokeTransBinding:SetEnabled(false)
-					stroke:SetAttribute(UUID.Static("ThemeOverride_Transparency"), 1)
-					stroke.Transparency = 1
-				end
+			end,
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
 			end,
 			Destroy = function(_self)
-				ThemeManager.UnbindInstance(label)
-				ThemeManager.UnbindInstance(container)
-				ThemeManager.UnbindInstance(stroke)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
 				if container and container.Parent then
 					container:Destroy()
 				end

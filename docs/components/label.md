@@ -1,6 +1,6 @@
 # Label
 
-One line of text in a container. Use it for short readouts you want visually separated.
+A line of text with an optional container. Use it for short readouts you want visually separated.
 
 ```lua
 section:Label({
@@ -8,6 +8,8 @@ section:Label({
 	TextSize = 14,
 })
 ```
+
+Labels are borderless. A label with a container uses the shared borderless panel fill with a soft floating `UIShadow` halo; the fill, shadow and text follow live theme switches. Setting `ShowContainer = false` hides the container and its shadow.
 
 ## Options
 
@@ -18,7 +20,7 @@ section:Label({
 | `FontWeight` | Enum.FontWeight | Font weight of the text. |
 | `Padding` | number | Inner padding of the container. |
 | `ShowContainer` | boolean | Draw the background box. On by default. |
-| `ShowStroke` | boolean | Draw the border. On by default, needs the container. |
+| `ShowStroke` | boolean | Accepted for compatibility; no border is drawn. |
 | `TextTransparency` | number | Fade the text, `0` to `1`. |
 
 Setting `ShowContainer = false` leaves just the bare text, which reads better over a busy background.
@@ -48,7 +50,7 @@ Links are drawn in the theme accent with an underline and show a toast after cop
 | `:SetTextTransparency(number)` | Fade the text in or out. |
 | `:SetFontWeight(Enum.FontWeight)` | Change the weight. |
 | `:SetShowContainer(bool)` | Show or hide the box. |
-| `:SetShowStroke(bool)` | Show or hide the border. |
+| `:SetShowStroke(bool)` | Accepted for compatibility; no border is drawn. |
 | `:SetVisible(bool)` | Show or hide the whole row. |
 | `:GetVisible()` | Returns whether it is showing. |
 | `:Destroy()` | Remove the label. |

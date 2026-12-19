@@ -114,12 +114,11 @@ Popover rows use the standard popup keys:
 
 | Key | What it drives |
 | --- | --- |
-| `PopupBackgroundColor` / `PopupBackgroundTransparency` | The card. |
-| `PopupTextColor` / `PopupTextTransparency` | Item labels. |
-| `SecondaryTextColor` / `SecondaryTextTransparency` | The title and descriptions. |
-| `PopupNeutralColor` | Row hover fill. |
+| `PopupBackgroundColor` | The card fill (opaque at rest). |
+| `PopupTextColor` / `PopupTextTransparency` | The title and item labels. |
+| `SecondaryTextColor` / `SecondaryTextTransparency` | Item descriptions. |
+| `PopupNeutralColor` | Row and icon-tile fills. |
 | `PopupShadowColor` | The drop shadow. |
-| `StrokeColor` / `StrokeTransparency` | The border. |
-| `AccentColor` | Item icons. |
+| `AccentColor` | The aura, header tile glyph and item icons. |
 
 See [Custom Themes](../theming/custom-themes.md) for the full palette.

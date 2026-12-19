@@ -17,6 +17,7 @@ The bootstrap at the top uses `ReplicatedStorage.Aetheris` when the model is ins
 ## What it covers
 
 * **Window** — `CreateWindow`, tabs, dividers, sections, the settings tab, and a dropdown that switches themes live.
+* **Plugins & Scripts Hub** — a full-width `window:Plugins` page with an inline demo source, a plugin and two sample scripts. Nothing runs until you install a script and confirm the Run prompt.
 * **Components** — toggle (including a confirm prompt), slider, stepper, keybind, text input, dropdown (single, multi and uncapped), colour picker, radio group, status list, progress bars, buttons, labels, paragraphs, dividers, video, console, live stats and code views.
 * **Popups** — alert, error and rich toasts, plus the confirm/cancel `UINotification` dialog.
 * **Executor detection** — a section that reads the current executor and what it can do.

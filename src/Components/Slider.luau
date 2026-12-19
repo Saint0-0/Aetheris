@@ -22,7 +22,6 @@ local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ValueReadout = require("./ValueReadout")
 local ComponentAPI = require("../Utils/ComponentAPI")
-local PageAwareness = require("../Utils/PageAwareness")
 local UUID = require("../Utils/UUID")
 
 local Slider = {}
@@ -96,7 +95,10 @@ function Slider.new(parent, Settings, theme)
 		LabelTextSize = 14,
 		LabelPosition = UDim2.fromScale(0, 0.05),
 		LabelAnchorPoint = Vector2.new(0, 0),
+		BindLabelColor = false,
+		BindLabelTransparency = false,
 	})
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), label.TextTransparency)
 
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Static("SliderHolder")
@@ -218,6 +220,7 @@ function Slider.new(parent, Settings, theme)
 	percentLabel.FontFace = Constants.Font(Enum.FontWeight.Bold)
 	percentLabel.TextColor3 = theme.SecondaryTextColor
 	percentLabel.BackgroundTransparency = 1
+	percentLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), percentLabel.TextTransparency)
 	percentLabel.Parent = controlHolder
 
 	local resetBtn = Instance.new("ImageButton")
@@ -249,10 +252,10 @@ function Slider.new(parent, Settings, theme)
 		local span = max - min
 		local ratio = (span ~= 0) and math.clamp((currentValue - min) / span, 0, 1) or 0
 		local size = fillSize(ratio)
+		Tween.CancelProperty(visual, "Size")
 		if info then
 			Tween.Play(visual, info, { Size = size })
 		else
-			Tween.CancelAll(visual)
 			visual.Size = size
 		end
 	end
@@ -281,6 +284,7 @@ function Slider.new(parent, Settings, theme)
 	local function updateVisibility(instant)
 		local active = isHovered or isDragging
 		local target = active and 0 or 0.5
+		percentLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), target)
 		if instant then
 			Tween.CancelProperty(percentLabel, "TextTransparency")
 			Tween.CancelProperty(backImage, "ImageTransparency")
@@ -460,29 +464,11 @@ function Slider.new(parent, Settings, theme)
 	row.Destroying:Connect(disconnectAll)
 
 	updateSlider(currentValue, false)
-	updateVisibility()
+	updateVisibility(true)
 
-	PageAwareness.Register(row, {
-		Gate = "PageAnimations",
-		OnInactive = function(instant)
-			if instant then
-				visual.Size = fillSize(0)
-			else
-				Tween.Play(visual, "Fast", { Size = fillSize(0) })
-			end
-		end,
-		OnActive = function()
-			renderProgress(TWEEN_INFO)
-		end,
-	})
-
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	ThemeManager.BindColor(holder, "BackgroundColor3", "Undercolor")
 	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
 	ThemeManager.BindColor(resetBtn, "ImageColor3", "AccentColor")
-	ThemeManager.BindColor(percentLabel, "TextColor3", "SecondaryTextColor")
-	ThemeManager.BindTransparency(percentLabel, "TextTransparency", "SecondaryTextTransparency")
 	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
 	ThemeManager.BindColor(thumb, "BackgroundColor3", "AccentColor")
 	ThemeManager.BindColor(thumbStroke, "Color", "AccentColor")
@@ -534,23 +520,25 @@ function Slider.new(parent, Settings, theme)
 			ApplyTheme = function(me, newTheme)
 				theme = ThemeManager.GetTheme(newTheme)
 				me._theme = theme
+				label.TextColor3 = theme.PrimaryTextColor or label.TextColor3
+				local labelTransparency = theme.PrimaryTextTransparency or 0.45
+				label.TextTransparency = labelTransparency
+				label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), labelTransparency)
+				percentLabel.TextColor3 = theme.SecondaryTextColor or percentLabel.TextColor3
 				WallpaperManager.ApplyThumb(backImage, theme, "Base")
 				holder.BackgroundTransparency = 0
 				visual.BackgroundTransparency = 0
 				resetBtn.ImageTransparency = 0
 				thumb.BackgroundTransparency = if isDragging then 0.7 else 0
 				thumbStroke.Transparency = if isDragging then 0.6 else 1
-				backImage.ImageTransparency = 0.5
-				renderProgress()
-				updateVisibility()
+				updateVisibility(true)
+				renderProgress(nil)
 			end,
 			Destroy = function()
 				disconnectAll()
-				ThemeManager.UnbindInstance(label)
 				ThemeManager.UnbindInstance(holder)
 				ThemeManager.UnbindInstance(visual)
 				ThemeManager.UnbindInstance(resetBtn)
-				ThemeManager.UnbindInstance(percentLabel)
 				readout:Destroy()
 				ThemeManager.UnbindInstance(holderShadow)
 				ThemeManager.UnbindInstance(thumb)

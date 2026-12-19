@@ -3,7 +3,8 @@
 
 	A status readout with a header label and up to MAX_ENTRIES entry lines. Each
 	entry is a { key, text, color } triplet whose color is a named string or a
-	Color3.
+	Color3. Borderless panel with a floating shadow; one live theme repaint
+	keeps the panel, shadow, heading and entry text in sync.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -16,6 +17,10 @@ local UUID = require("../Utils/UUID")
 local Status = {}
 Status.__index = Status
 Status.MAX_ENTRIES = 8
+
+local PANEL_SHADOW_BLUR = 18
+local PANEL_SHADOW_OFFSET_Y = 6
+local PANEL_SHADOW_REST = 0.45
 local DEFAULT_COLORS = {
 	green = Color3.fromRGB(0, 255, 0),
 	orange = Color3.fromRGB(255, 165, 0),
@@ -64,8 +69,10 @@ function Status.new(parent, Settings, theme)
 	local frame = Instance.new("Frame")
 	frame.Name = UUID.Static("Status")
 	frame.BorderSizePixel = 0
-	frame.BackgroundColor3 = (theme and theme.ComponentBackgroundColor)
-	frame.BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	frame.BackgroundColor3 = (theme and theme.ComponentBackgroundColor) or Color3.fromRGB(255, 255, 255)
+	local frameTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	frame.BackgroundTransparency = frameTransparency
+	frame:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), frameTransparency)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.Size = UDim2.fromScale(1, 0)
 	frame.Position = UDim2.fromScale(0, 0)
@@ -75,21 +82,29 @@ function Status.new(parent, Settings, theme)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 6)
 	corner.Parent = frame
-	local stroke = Instance.new("UIStroke")
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = frame
+
+	-- Mask the shadow behind the translucent panel so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, PANEL_SHADOW_BLUR)
+	panelShadow.Offset = UDim2.fromOffset(0, PANEL_SHADOW_OFFSET_Y)
+	panelShadow.Transparency = PANEL_SHADOW_REST
+	panelShadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = frame
+
 	local label = Instance.new("TextLabel")
 	label.Name = UUID.Static("ElementName")
 	label.TextWrapped = true
 	label.BorderSizePixel = 0
 	label.TextSize = 14
 	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextTransparency = (theme and theme.PrimaryTextTransparency) or 0.3
+	local titleTransparency = (theme and theme.PrimaryTextTransparency) or 0.3
+	label.TextTransparency = titleTransparency
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), titleTransparency)
 	label.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
 	label.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-	label.TextColor3 = (theme and theme.PrimaryTextColor)
+	label.TextColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(0.90908, 0, 0, 20)
 	label.Position = UDim2.fromOffset(11, 18)
@@ -97,12 +112,6 @@ function Status.new(parent, Settings, theme)
 	label.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	label.Text = name
 	label.Parent = frame
-	ThemeManager.BindColor(frame, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Static("StatusTextHolder")
 	holder.BorderSizePixel = 0
@@ -141,24 +150,51 @@ function Status.new(parent, Settings, theme)
 		textLabel.BorderSizePixel = 0
 		textLabel.TextSize = 13
 		textLabel.TextXAlignment = Enum.TextXAlignment.Left
-		textLabel.TextTransparency = (theme and theme.SecondaryTextTransparency) or 0.45
+		local entryTransparency = (theme and theme.SecondaryTextTransparency) or 0.45
+		textLabel.TextTransparency = entryTransparency
+		textLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), entryTransparency)
 		textLabel.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
 		textLabel.FontFace = Constants.Font(Enum.FontWeight.Medium)
-		textLabel.TextColor3 = (theme and theme.SecondaryTextColor)
+		textLabel.TextColor3 = (theme and theme.SecondaryTextColor) or Color3.fromRGB(200, 200, 200)
 		textLabel.BackgroundTransparency = 1
 		textLabel.RichText = true
 		textLabel.Size = UDim2.new(1, 0, 0, 20)
 		textLabel.BorderColor3 = Color3.fromRGB(0, 0, 0)
 		textLabel.Position = UDim2.fromOffset(11, 0)
 		textLabel.Parent = parentHolder
-		ThemeManager.BindColor(textLabel, "TextColor3", "SecondaryTextColor")
-		ThemeManager.BindTransparency(textLabel, "TextTransparency", "SecondaryTextTransparency")
 		applyEntryText(textLabel, entry)
 		return textLabel
 	end
 
 	local statusLabels = {}
 	local entryByKey = {}
+
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		frame.BackgroundColor3 = t.ComponentBackgroundColor or frame.BackgroundColor3
+		local background = t.ComponentBackgroundTransparency or 0.985
+		frame.BackgroundTransparency = background
+		frame:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), background)
+		panelShadow.Color = t.PopupShadowColor or t.NotificationShadowColor or panelShadow.Color
+		label.TextColor3 = t.PrimaryTextColor or label.TextColor3
+		local headingAlpha = t.PrimaryTextTransparency or 0.3
+		label.TextTransparency = headingAlpha
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), headingAlpha)
+		local entryColor = t.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
+		local entryAlpha = t.SecondaryTextTransparency or 0.45
+		for _, textLabel in ipairs(statusLabels) do
+			textLabel.TextColor3 = entryColor
+			textLabel.TextTransparency = entryAlpha
+			textLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), entryAlpha)
+		end
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, frame)
+
 	for _, entry in ipairs(entries) do
 		local textLabel = makeLabel(holder, entry)
 		table.insert(statusLabels, textLabel)
@@ -172,6 +208,7 @@ function Status.new(parent, Settings, theme)
 	self.Holder = holder
 	self.StatusLabels = statusLabels
 	self.Entries = entries
+	self._panelShadow = panelShadow
 	ComponentAPI.Apply(self, {
 		Root = function(me)
 			return me.Frame
@@ -181,7 +218,6 @@ function Status.new(parent, Settings, theme)
 		Methods = {
 			SetEntries = function(me, newEntries)
 				for _, lbl in ipairs(statusLabels) do
-					ThemeManager.UnbindInstance(lbl)
 					lbl:Destroy()
 				end
 				statusLabels = {}
@@ -243,15 +279,15 @@ function Status.new(parent, Settings, theme)
 			GetEntries = function(me)
 				return copyEntries(me.Entries)
 			end,
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
 			Destroy = function(me)
-				for _, lbl in ipairs(statusLabels) do
-					ThemeManager.UnbindInstance(lbl)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
 				end
 				if me.Frame then
-					for _, descendant in ipairs(me.Frame:GetDescendants()) do
-						ThemeManager.UnbindInstance(descendant)
-					end
-					ThemeManager.UnbindInstance(me.Frame)
 					me.Frame:Destroy()
 					me.Frame = nil
 				end

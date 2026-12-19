@@ -13,6 +13,7 @@ local ScrollBar = require("../Utils/ScrollBar")
 local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
 local SearchFilter = require("../Core/SearchFilter")
+local Notification = require("./Notification")
 local Constants = require("../Constants")
 local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
@@ -20,6 +21,7 @@ local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
 local DropdownPopUp = {}
 DropdownPopUp.__index = DropdownPopUp
+
 local function itemsEqual(a, b)
 	if #a ~= #b then
 		return false
@@ -33,357 +35,589 @@ local function itemsEqual(a, b)
 	return true
 end
 
-local CORNER_SHELL = 12
-local CORNER_ROW = 10
-local CORNER_TILE = 10
-local BUTTON_SIZE = 26
+local CORNER_SHELL = 20
+local CORNER_CARD = 10
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
-local LIFT = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local FALLBACK_NEUTRAL = Color3.fromRGB(46, 46, 46)
+local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
+local FALLBACK_ACCENT = Color3.fromRGB(96, 165, 250)
+local FALLBACK_PRIMARY = Color3.fromRGB(13, 44, 177)
+local SEARCH_CLEAR_ICON = Icons["undo"] or Icons["undo-2"] or Icons["x"] or ""
 
-local function isDark(color)
-	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
+local SIDE_PAD = 12
+local HEADER_TILE = 30
+local HEADER_TOP = 10
+local HEADER_TITLE_X = SIDE_PAD + HEADER_TILE + 9
+local SEARCH_TOP = 58
+local SEARCH_HEIGHT = 30
+local SEARCH_CORNER = CORNER_CARD
+local SEARCH_ICON_X = 11
+local SEARCH_INPUT_X = 32
+local SEARCH_INPUT_RIGHT = 32
+local SEARCH_CLEAR_SIZE = 26
+local SEARCH_CLEAR_RIGHT = 4
+local SEARCH_CLEAR_ICON_SIZE = 11
+local ROUND_BUTTON = 26
+local SELECT_ALL_X = 12
+local CLEAR_X = 44
+local ROUND_BUTTON_Y = 2
+local LIST_X = 12
+local LIST_Y = 100
+local LIST_HEIGHT = 164
+local LIST_GAP = 6
+local LIST_PAD_TOP = 2
+local LIST_PAD_LEFT = 12
+local LIST_PAD_RIGHT = 4
+local LIST_TRAILING_PAD = 8
+local ROW_HEIGHT = 36
+local ROW_BAR_INSET = 8
+local ROW_BAR_WIDTH = 3
+local ROW_BAR_HEIGHT = 0.52
+local ROW_ICON_TILE = 24
+local ROW_ICON_TILE_X = 12
+local ROW_ICON_TILE_Y = (ROW_HEIGHT - ROW_ICON_TILE) / 2
+local ROW_ICON_TILE_CORNER = 8
+local ROW_ICON_SIZE = 14
+local ROW_NAME_X = 46
+local ROW_CHECK_SIZE = 14
+local ROW_CHECK_INSET = 12
+local ROW_TEXT_RIGHT_RESERVE = 30
+local SUMMARY_TOP = 266
+local SUMMARY_HEIGHT = 24
+local FOOTER_DIVIDER_Y = 302
+local FOOTER_TOP = 312
+local FOOTER_HEIGHT = 30
+local BUTTON_WIDTH = 92
+local BUTTON_HEIGHT = 30
+local BUTTON_GAP = 7
+local POPUP_HEIGHT = FOOTER_TOP + FOOTER_HEIGHT + SIDE_PAD
+
+local SHADOW_BLUR = 40
+local SHADOW_OFFSET_Y = 12
+local SHADOW_REST = 0.28
+local CONFIRM_BLUR_REST = 22
+local CONFIRM_BLUR_HOVER = 32
+local CONFIRM_GLOW_REST = 0.84
+local CONFIRM_GLOW_HOVER = 0.32
+local CANCEL_BG_REST = 0.25
+local CANCEL_BG_HOVER = 0.1
+local DIVIDER_REST = 0.86
+local SEARCH_BG_REST = 0.04
+local SEARCH_BG_FOCUS = 0
+local SEARCH_STROKE_FOCUS = 0.55
+local SEARCH_STROKE_FALLBACK = 0.9
+local SEARCH_ICON_REST = 0.25
+local SEARCH_ICON_FOCUS = 0.08
+local SEARCH_TEXT_REST = 0
+local SEARCH_CLEAR_BG_REST = 1
+local SEARCH_CLEAR_BG_HOVER = 0.9
+local SEARCH_CLEAR_ICON_REST = 0.05
+local ICON_BTN_BG_REST = 0.35
+local ICON_BTN_BG_HOVER = 0.2
+local ICON_BTN_BG_DIM = 0.75
+local ICON_BTN_ICON_REST = 0.2
+local ICON_BTN_ICON_HOVER = 0.08
+local ICON_BTN_ICON_DIM = 0.65
+local ROW_NEUTRAL_REST = 0.6
+local ROW_NEUTRAL_HOVER = 0.42
+local ROW_SELECTED_BG = 0
+local ROW_NAME_SELECTED = 0.05
+local ROW_NAME_UNSELECTED = 0.4
+local ROW_ICON_SELECTED = 0.05
+local ROW_ICON_SELECTED_HOVER = 0
+local ROW_ICON_UNSELECTED = 0.55
+local ROW_ICON_UNSELECTED_HOVER = 0.3
+local ROW_CHECK_SELECTED = 0.05
+local ROW_CHECK_HIDDEN = 1
+local ROW_TILE_UNSELECTED_REST = 0.48
+local ROW_TILE_UNSELECTED_HOVER = 0.32
+local ROW_TILE_SELECTED_REST = 0.8
+local ROW_TILE_SELECTED_HOVER = 0.68
+local ROW_SHADOW_BLUR = 18
+local ROW_SHADOW_REST = 0.5
+local ROW_SHADOW_HOVER = 0.35
+
+local function luminance(color)
+	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
 end
 
-local stampShellGradient = PopupSurface.StampWash
+local function isDark(color)
+	return luminance(color) < 0.5
+end
+
+local function contrastInk(color)
+	if isDark(color) then
+		return Color3.fromRGB(250, 250, 252)
+	end
+	return Color3.fromRGB(18, 18, 20)
+end
 
 local function accentText(color, onDark)
 	if onDark then
 		local h, s, v = color:ToHSV()
-		return Color3.fromHSV(h, math.min(s, 0.75), math.max(v, 0.92))
+		return Color3.fromHSV(h, math.min(s, 0.72), math.max(v, 0.95))
 	end
-	return color:Lerp(Color3.new(0, 0, 0), 0.3)
+	return color:Lerp(Color3.new(0, 0, 0), 0.25)
 end
 
 local function tileFill(tint, base)
 	if isDark(base) then
-		return base:Lerp(tint, 0.4):Lerp(Color3.new(0, 0, 0), 0.35)
+		return base:Lerp(tint, 0.42):Lerp(Color3.new(0, 0, 0), 0.32)
 	end
-	return base:Lerp(tint, 0.3)
+	return base:Lerp(tint, 0.2)
+end
+
+local function themeBase(theme)
+	return (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
+end
+
+local function themeText(theme)
+	return (theme and (theme.PopupTextColor or theme.TitleTextColor)) or FALLBACK_TEXT
+end
+
+local function themeNeutral(theme)
+	return (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
+end
+
+local function themeAccent(theme)
+	return (theme and (theme.AccentColor or theme.PrimaryColor)) or FALLBACK_ACCENT
+end
+
+local function themePrimary(theme)
+	return (theme and (theme.PrimaryColor or theme.AccentColor)) or FALLBACK_PRIMARY
+end
+
+local function titleTransparency(theme)
+	return math.clamp(((theme and theme.PopupTextTransparency) or 0.2) * 0.5, 0.02, 0.25)
+end
+
+local function captionTransparency(theme)
+	return math.clamp(((theme and theme.PopupTextTransparency) or 0.2) + 0.25, 0.3, 0.65)
+end
+
+local function cancelTextTransparency(theme)
+	return math.clamp(titleTransparency(theme) + 0.1, 0.15, 0.4)
+end
+
+-- A vertical glass sheen: white multiply at the top, a slightly deeper bottom.
+local function stampGlassGradient(gradient, theme)
+	local base = themeBase(theme)
+	local bottom = if isDark(base) then 0.82 else 0.94
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(bottom, bottom, bottom)),
+	})
 end
 
 local function stampHeaderTile(tile, glyph, t)
-	local tint = (t and t.AccentColor) or Color3.fromRGB(96, 165, 250)
-	local base = (t and t.PopupBackgroundColor) or FALLBACK_POPUP
+	local tint = themeAccent(t)
+	local base = themeBase(t)
 	tile.BackgroundColor3 = tileFill(tint, base)
 	glyph.ImageColor3 = accentText(tint, isDark(base))
+end
+
+local function themeMuted(theme)
+	return (theme and theme.SecondaryTextColor) or Color3.fromRGB(160, 160, 166)
+end
+
+local function searchFieldColor(theme)
+	local base = themeBase(theme)
+	local card = base:Lerp(themeText(theme), if isDark(base) then 0.07 else 0.02)
+	return card:Lerp((theme and theme.InputBackgroundColor) or base, 0.5)
+end
+
+local function searchStrokeColor(theme)
+	return (theme and theme.StrokeColor) or Color3.fromRGB(255, 255, 255)
+end
+
+local function searchStrokeRest(theme)
+	return (theme and theme.StrokeTransparency) or SEARCH_STROKE_FALLBACK
+end
+
+local function addCorner(parent, radius)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = radius
+	corner.Parent = parent
+	return corner
+end
+
+local function rowIconColor(theme, selected)
+	if selected then
+		return (theme and theme.ActiveTabIconColor) or FALLBACK_TEXT
+	end
+	return (theme and theme.InactiveTabIconColor) or FALLBACK_TEXT
 end
 
 function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	Settings = Settings or {}
 	local self = setmetatable({}, DropdownPopUp)
-	local theme = Settings.Theme
+	local theme = ThemeManager.GetTheme(Settings.Theme)
 	self._theme = theme
+	self._window = Settings.Window
+	local base = themeBase(theme)
+	local text = themeText(theme)
+	local accent = themeAccent(theme)
+	local primary = themePrimary(theme)
+	local neutral = themeNeutral(theme)
 	local title = Settings.Title or "Select Items"
-	local titleColor = Settings.TitleColor or (theme and theme.TitleTextColor)
+	local titleColor = Settings.TitleColor or text
 	local items = Settings.Items or {}
 	local default = Settings.Default or {}
 	local maxItems = Settings.MaxItemsChoosable or math.huge
 	local onConfirm = Settings.OnConfirm or function() end
 	local onCancel = Settings.OnCancel or function() end
+
 	local popup = Instance.new("CanvasGroup")
 	popup.Name = UUID.Generate("DropdownPopup")
 	popup.BorderSizePixel = 0
 	popup.GroupTransparency = 1
-	popup.BackgroundColor3 = (theme and theme.PopupBackgroundColor)
-	popup.BackgroundTransparency = (theme and theme.PopupBackgroundTransparency) or 1
-	popup.AnchorPoint = Vector2.new(0.5, 0.5)
-	popup.Size = UDim2.fromScale(0.694, 1.02153)
-	popup.Position = UDim2.fromScale(0.5, 0.5)
+	popup.BackgroundColor3 = base
+	-- R29.5: the dropdown shell stays opaque at rest.
+	popup.BackgroundTransparency = 0
+	PopupSurface.FitShell(popup)
 	popup.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	popup.Visible = false
 	popup.ZIndex = 11
 	popup.Active = true
 	popup.Parent = parent
+
 	local shellGradient = Instance.new("UIGradient")
-	stampShellGradient(shellGradient, theme)
+	stampGlassGradient(shellGradient, theme)
 	shellGradient.Parent = popup
 	local shadow = Instance.new("UIShadow")
-	shadow.Color = (theme and theme.PopupShadowColor)
-	shadow.BlurRadius = UDim.new(0, 20)
+	shadow.BlurRadius = UDim.new(0, SHADOW_BLUR)
+	shadow.Offset = UDim2.fromOffset(0, SHADOW_OFFSET_Y)
+	shadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.fromRGB(0, 0, 0)
 	shadow.Transparency = 1
 	shadow.Parent = popup
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, CORNER_SHELL)
-	corner.Parent = popup
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.9
-	scale.Parent = popup
+	addCorner(popup, UDim.new(0, CORNER_SHELL))
+
+	local aura = Instance.new("Frame")
+	aura.Name = UUID.Static("Aura")
+	aura.BorderSizePixel = 0
+	aura.BackgroundColor3 = accent
+	aura.BackgroundTransparency = 0
+	aura.Size = UDim2.fromScale(1, 1)
+	aura.Position = UDim2.fromOffset(0, 0)
+	aura.ZIndex = 12
+	aura.Parent = popup
+	addCorner(aura, UDim.new(0, CORNER_SHELL))
+	local auraGradient = Instance.new("UIGradient")
+	auraGradient.Rotation = 35
+	auraGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.78),
+		NumberSequenceKeypoint.new(0.25, 0.94),
+		NumberSequenceKeypoint.new(0.55, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	auraGradient.Parent = aura
+
+	local content = Instance.new("Frame")
+	content.Name = UUID.Static("Content")
+	content.BorderSizePixel = 0
+	content.BackgroundTransparency = 1
+	content.Size = UDim2.new(1, 0, 0, POPUP_HEIGHT)
+	content.Position = UDim2.fromOffset(0, 0)
+	content.ZIndex = 13
+	content.Parent = popup
+
 	local headTile = Instance.new("Frame")
 	headTile.Name = UUID.Static("HeaderTile")
 	headTile.BorderSizePixel = 0
-	headTile.Size = UDim2.fromOffset(30, 30)
-	headTile.Position = UDim2.fromOffset(16, 14)
-	headTile.Parent = popup
-	local headTileCorner = Instance.new("UICorner")
-	headTileCorner.CornerRadius = UDim.new(0, CORNER_TILE)
-	headTileCorner.Parent = headTile
+	headTile.Size = UDim2.fromOffset(HEADER_TILE, HEADER_TILE)
+	headTile.Position = UDim2.fromOffset(SIDE_PAD, HEADER_TOP)
+	headTile.Parent = content
+	addCorner(headTile, UDim.new(1, 0))
+	local tileSheen = Instance.new("UIGradient")
+	tileSheen.Rotation = 90
+	tileSheen.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(0.82, 0.82, 0.82)),
+	})
+	tileSheen.Parent = headTile
 	local headGlyph = Instance.new("ImageLabel")
 	headGlyph.Name = UUID.Static("HeaderGlyph")
 	headGlyph.BorderSizePixel = 0
 	headGlyph.BackgroundTransparency = 1
 	headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
 	headGlyph.Position = UDim2.fromScale(0.5, 0.5)
-	headGlyph.Size = UDim2.fromOffset(16, 16)
+	headGlyph.Size = UDim2.fromOffset(14, 14)
 	headGlyph.Image = Icons["list-filter"] or Icons.search
 	headGlyph.Parent = headTile
 	stampHeaderTile(headTile, headGlyph, theme)
+
 	local header = Instance.new("TextLabel")
 	header.Name = UUID.Static("Header")
 	header.BorderSizePixel = 0
-	header.TextSize = 15
+	header.BackgroundTransparency = 1
+	header.TextSize = 14
 	header.TextXAlignment = Enum.TextXAlignment.Left
 	header.TextYAlignment = Enum.TextYAlignment.Center
 	header.TextTruncate = Enum.TextTruncate.AtEnd
-	header.TextTransparency = 1
-	header.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	header.TextTransparency = titleTransparency(theme)
 	header.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-	header.TextColor3 = titleColor or (theme and theme.PopupTextColor) or Color3.fromRGB(255, 255, 255)
-	header.BackgroundTransparency = 1
-	header.Size = UDim2.new(1, -110, 0, 30)
-	header.Position = UDim2.fromOffset(56, 14)
-	header.Parent = popup
+	header.TextColor3 = titleColor
+	header.Size = UDim2.new(1, -(HEADER_TITLE_X + SIDE_PAD), 0, HEADER_TILE)
+	header.Position = UDim2.fromOffset(HEADER_TITLE_X, HEADER_TOP)
+	header.Parent = content
 	header.Text = title
+
+	local searchArea = Instance.new("Frame")
+	searchArea.Name = UUID.Static("SearchArea")
+	searchArea.BorderSizePixel = 0
+	searchArea.BackgroundColor3 = searchFieldColor(theme)
+	searchArea.BackgroundTransparency = SEARCH_BG_REST
+	searchArea.Size = UDim2.new(1, -SIDE_PAD * 2, 0, SEARCH_HEIGHT)
+	searchArea.Position = UDim2.fromOffset(SIDE_PAD, SEARCH_TOP)
+	searchArea.ClipsDescendants = true
+	searchArea.Parent = content
+	addCorner(searchArea, UDim.new(0, SEARCH_CORNER))
+	local searchStroke = Instance.new("UIStroke")
+	searchStroke.Name = UUID.Static("SearchStroke")
+	searchStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	searchStroke.Color = searchStrokeColor(theme)
+	searchStroke.Thickness = 1
+	searchStroke.Transparency = searchStrokeRest(theme)
+	searchStroke.Parent = searchArea
+
+	local searchBox = Instance.new("TextBox")
+	searchBox.Name = UUID.Static("SearchBox")
+	searchBox.BorderSizePixel = 0
+	searchBox.BackgroundTransparency = 1
+	searchBox.TextXAlignment = Enum.TextXAlignment.Left
+	searchBox.TextTruncate = Enum.TextTruncate.AtEnd
+	searchBox.TextSize = 12
+	searchBox.FontFace = Constants.Font(Enum.FontWeight.Medium)
+	searchBox.TextColor3 = text
+	searchBox.TextTransparency = SEARCH_TEXT_REST
+	searchBox.PlaceholderColor3 = themeMuted(theme)
+	searchBox.PlaceholderText = Locale.resolve("Search...")
+	searchBox.Size = UDim2.new(1, -(SEARCH_INPUT_X + SEARCH_INPUT_RIGHT), 1, 0)
+	searchBox.Position = UDim2.fromOffset(SEARCH_INPUT_X, 0)
+	searchBox.Parent = searchArea
+
+	local searchIcon = Instance.new("ImageLabel")
+	searchIcon.Name = UUID.Static("SearchImage")
+	searchIcon.BorderSizePixel = 0
+	searchIcon.BackgroundTransparency = 1
+	searchIcon.ImageTransparency = SEARCH_ICON_REST
+	searchIcon.AnchorPoint = Vector2.new(0, 0.5)
+	searchIcon.Position = UDim2.new(0, SEARCH_ICON_X, 0.5, 0)
+	searchIcon.Image = Icons.search
+	searchIcon.ImageColor3 = themeMuted(theme)
+	searchIcon.Size = UDim2.fromOffset(14, 14)
+	searchIcon.Parent = searchArea
+
+	local searchClearBtn = Instance.new("ImageButton")
+	searchClearBtn.Name = UUID.Static("SearchClear")
+	searchClearBtn.BorderSizePixel = 0
+	searchClearBtn.BackgroundColor3 = text
+	searchClearBtn.BackgroundTransparency = SEARCH_CLEAR_BG_REST
+	searchClearBtn.AutoButtonColor = false
+	searchClearBtn.AnchorPoint = Vector2.new(1, 0.5)
+	searchClearBtn.Position = UDim2.new(1, -SEARCH_CLEAR_RIGHT, 0.5, 0)
+	searchClearBtn.Size = UDim2.fromOffset(SEARCH_CLEAR_SIZE, SEARCH_CLEAR_SIZE)
+	searchClearBtn.Visible = false
+	searchClearBtn.Parent = searchArea
+	addCorner(searchClearBtn, UDim.new(1, 0))
+
+	local searchClearIcon = Instance.new("ImageLabel")
+	searchClearIcon.Name = UUID.Static("SearchClearIcon")
+	searchClearIcon.BorderSizePixel = 0
+	searchClearIcon.BackgroundTransparency = 1
+	searchClearIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	searchClearIcon.Position = UDim2.fromScale(0.5, 0.5)
+	searchClearIcon.Size = UDim2.fromOffset(SEARCH_CLEAR_ICON_SIZE, SEARCH_CLEAR_ICON_SIZE)
+	searchClearIcon.Image = SEARCH_CLEAR_ICON
+	searchClearIcon.ImageColor3 = themeMuted(theme)
+	searchClearIcon.ImageTransparency = SEARCH_CLEAR_ICON_REST
+	searchClearIcon.Parent = searchClearBtn
+
 	local interactions = Instance.new("Frame")
 	interactions.Name = UUID.Static("Interactions")
 	interactions.BorderSizePixel = 0
 	interactions.BackgroundColor3 = (theme and theme.PopupShadowColor) or Color3.fromRGB(15, 15, 16)
-	interactions.BackgroundTransparency = 0.8
-	interactions.AnchorPoint = Vector2.new(0.5, 1)
-	interactions.Size = UDim2.new(1, 0, 0, 55)
-	interactions.Position = UDim2.fromScale(0.5, 1)
-	interactions.Parent = popup
-	local interactionsCorner = Instance.new("UICorner")
-	interactionsCorner.BottomLeftRadius = UDim.new(0, CORNER_SHELL)
-	interactionsCorner.BottomRightRadius = UDim.new(0, CORNER_SHELL)
-	interactionsCorner.TopLeftRadius = UDim.new(0, 0)
-	interactionsCorner.TopRightRadius = UDim.new(0, 0)
-	interactionsCorner.Parent = interactions
-	local interactionsLayout = Instance.new("UIListLayout")
-	interactionsLayout.FillDirection = Enum.FillDirection.Horizontal
-	interactionsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	interactionsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	interactionsLayout.Padding = UDim.new(0, 8)
-	interactionsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	interactionsLayout.Parent = interactions
-	local interactionsPadding = Instance.new("UIPadding")
-	interactionsPadding.PaddingLeft = UDim.new(0, 10)
-	interactionsPadding.PaddingRight = UDim.new(0, 10)
-	interactionsPadding.Parent = interactions
-	local confirmBtn = Instance.new("TextButton")
-	confirmBtn.Name = UUID.Static("Confirm")
-	confirmBtn.BorderSizePixel = 0
-	confirmBtn.TextTransparency = 1
-	confirmBtn.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
-	confirmBtn.TextSize = 13
-	confirmBtn.Text = Locale.resolve("Confirm")
-	confirmBtn.AutoButtonColor = false
-	confirmBtn.TextColor3 = (theme and theme.PopupTextColor)
-	confirmBtn.BackgroundColor3 = (theme and theme.PrimaryColor)
-	confirmBtn.FontFace = Constants.Font(Enum.FontWeight.Bold)
-	confirmBtn.AnchorPoint = Vector2.new(0, 0)
-	confirmBtn.Size = UDim2.fromScale(0.47, 0.6)
-	confirmBtn.Position = UDim2.fromScale(0, 0)
-	confirmBtn.Parent = interactions
-	local confirmCorner = Instance.new("UICorner")
-	confirmCorner.CornerRadius = UDim.new(0, 10)
-	confirmCorner.Parent = confirmBtn
-	local confirmShadow = Instance.new("UIShadow")
-	confirmShadow.BlurRadius = UDim.new(0, 20)
-	confirmShadow.Color = (theme and theme.PrimaryColor)
-	confirmShadow.Transparency = 1
-	confirmShadow.Parent = confirmBtn
-	local cancelBtn = Instance.new("TextButton")
-	cancelBtn.Name = UUID.Static("Cancel")
-	cancelBtn.BorderSizePixel = 0
-	cancelBtn.TextTransparency = 1
-	cancelBtn.TextStrokeColor3 = Color3.fromRGB(255, 255, 255)
-	cancelBtn.TextSize = 13
-	cancelBtn.Text = Locale.resolve("Cancel")
-	cancelBtn.AutoButtonColor = false
-	cancelBtn.TextColor3 = (theme and theme.PopupTextColor)
-	cancelBtn.BackgroundColor3 = (theme and theme.PopupNeutralColor)
-	cancelBtn.BackgroundTransparency = 0.5
-	cancelBtn.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
-	cancelBtn.AnchorPoint = Vector2.new(0, 0)
-	cancelBtn.Size = UDim2.fromScale(0.47, 0.6)
-	cancelBtn.Position = UDim2.fromScale(0.515, 0)
-	cancelBtn.Parent = interactions
-	local cancelCorner = Instance.new("UICorner")
-	cancelCorner.CornerRadius = UDim.new(0, 10)
-	cancelCorner.Parent = cancelBtn
-	local cancelShadow = Instance.new("UIShadow")
-	cancelShadow.BlurRadius = UDim.new(0, 20)
-	cancelShadow.Color = (theme and theme.PopupNeutralColor)
-	cancelShadow.Transparency = 1
-	cancelShadow.Parent = cancelBtn
+	interactions.BackgroundTransparency = 1
+	interactions.Size = UDim2.new(1, 0, 0, FOOTER_HEIGHT)
+	interactions.Position = UDim2.fromOffset(0, FOOTER_TOP)
+	interactions.Parent = content
+
+	local function newRoundButton(name, x, icon)
+		local button = Instance.new("TextButton")
+		button.Name = UUID.Static(name)
+		button.BorderSizePixel = 0
+		button.AutoButtonColor = false
+		button.Text = ""
+		button.TextTransparency = 1
+		button.BackgroundColor3 = neutral
+		button.BackgroundTransparency = ICON_BTN_BG_REST
+		button.Size = UDim2.fromOffset(ROUND_BUTTON, ROUND_BUTTON)
+		button.Position = UDim2.fromOffset(x, ROUND_BUTTON_Y)
+		button.Parent = interactions
+		addCorner(button, UDim.new(1, 0))
+		local glyph = Instance.new("ImageLabel")
+		glyph.Name = UUID.Static("ButtonImage")
+		glyph.BorderSizePixel = 0
+		glyph.BackgroundTransparency = 1
+		glyph.AnchorPoint = Vector2.new(0.5, 0.5)
+		glyph.Position = UDim2.fromScale(0.5, 0.5)
+		glyph.Size = UDim2.fromOffset(14, 14)
+		glyph.Image = icon
+		glyph.ImageColor3 = text
+		glyph.ImageTransparency = ICON_BTN_ICON_REST
+		glyph.Parent = button
+		local buttonShadow = Instance.new("UIShadow")
+		buttonShadow.BlurRadius = UDim.new(0, 14)
+		buttonShadow.Color = neutral
+		buttonShadow.Transparency = 1
+		buttonShadow.Parent = button
+		return button, glyph, buttonShadow
+	end
+
+	local selectAllBtn, selectAllIcon, selectAllShadow = newRoundButton("SelectAll", SELECT_ALL_X, Icons["list-check"])
+	local clearBtn, clearIcon, clearShadow = newRoundButton("ClearSelection", CLEAR_X, Icons["eraser"])
+	if maxItems ~= math.huge then
+		selectAllBtn.BackgroundTransparency = ICON_BTN_BG_DIM
+		selectAllIcon.ImageTransparency = ICON_BTN_ICON_DIM
+	end
+
 	local list = Instance.new("ScrollingFrame")
 	list.Name = UUID.Static("DropdownList")
 	list.Active = true
 	list.BorderSizePixel = 0
 	list.BackgroundTransparency = 1
 	list.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left
-	list.AnchorPoint = Vector2.new(0.5, 0.5)
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.Size = UDim2.fromScale(0.938, 0.43668)
-	list.Position = UDim2.fromScale(0.5, 0.48976)
-	list.Parent = popup
+	list.AutomaticCanvasSize = Enum.AutomaticSize.None
+	list.CanvasSize = UDim2.fromOffset(0, 0)
+	list.Size = UDim2.new(1, -SIDE_PAD * 2, 0, LIST_HEIGHT)
+	list.Position = UDim2.fromOffset(LIST_X, LIST_Y)
+	list.ClipsDescendants = true
+	list.Parent = content
 	ScrollBar.Attach(list, theme, { Side = "Left" })
 	local listLayout = Instance.new("UIListLayout")
-	listLayout.Padding = UDim.new(0, 15)
+	listLayout.Padding = UDim.new(0, LIST_GAP)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	listLayout.Parent = list
 	local listPadding = Instance.new("UIPadding")
-	listPadding.PaddingTop = UDim.new(0, 2)
-	listPadding.PaddingRight = UDim.new(0, 3)
-	listPadding.PaddingLeft = UDim.new(0, 14)
+	listPadding.PaddingTop = UDim.new(0, LIST_PAD_TOP)
+	listPadding.PaddingLeft = UDim.new(0, LIST_PAD_LEFT)
+	listPadding.PaddingRight = UDim.new(0, LIST_PAD_RIGHT)
 	listPadding.Parent = list
+
+	-- AutomaticCanvasSize can leave stale scroll extent, so size the canvas from the layout.
+	local function syncListCanvas()
+		local canvasHeight = math.ceil(listLayout.AbsoluteContentSize.Y + LIST_PAD_TOP + LIST_TRAILING_PAD)
+		local canvasSize = UDim2.fromOffset(0, canvasHeight)
+		if list.CanvasSize ~= canvasSize then
+			list.CanvasSize = canvasSize
+		end
+		local maxScroll = math.max(canvasHeight - list.AbsoluteSize.Y, 0)
+		local position = list.CanvasPosition
+		if position.Y > maxScroll then
+			list.CanvasPosition = Vector2.new(position.X, maxScroll)
+		end
+	end
+	listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncListCanvas)
+	list:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncListCanvas)
+	list.ChildAdded:Connect(syncListCanvas)
+	list.ChildRemoved:Connect(syncListCanvas)
+	syncListCanvas()
+
 	local selectedText = Instance.new("TextLabel")
 	selectedText.Name = UUID.Static("SelectedItemsText")
-	selectedText.TextWrapped = true
 	selectedText.BorderSizePixel = 0
-	selectedText.TextSize = 13
-	selectedText.TextXAlignment = Enum.TextXAlignment.Left
-	selectedText.TextTransparency = 1
 	selectedText.BackgroundTransparency = 1
+	selectedText.TextSize = 12
 	selectedText.FontFace = Constants.Font(Enum.FontWeight.Medium)
-	selectedText.TextColor3 = (theme and theme.PopupTextColor)
+	selectedText.TextColor3 = text
+	selectedText.TextTransparency = captionTransparency(theme)
+	selectedText.TextXAlignment = Enum.TextXAlignment.Left
+	selectedText.TextYAlignment = Enum.TextYAlignment.Center
+	selectedText.TextTruncate = Enum.TextTruncate.AtEnd
 	selectedText.RichText = true
-	selectedText.AnchorPoint = Vector2.new(0.5, 0.5)
-	selectedText.Size = UDim2.new(0.91, 0, 0, 26)
-	selectedText.Position = UDim2.fromScale(0.5, 0.79)
-	selectedText.Parent = popup
+	selectedText.Size = UDim2.new(1, -SIDE_PAD * 2, 0, SUMMARY_HEIGHT)
+	selectedText.Position = UDim2.fromOffset(SIDE_PAD, SUMMARY_TOP)
+	selectedText.Parent = content
 	selectedText.Text = Locale.resolve("None selected")
-	local selectedPadding = Instance.new("UIPadding")
-	selectedPadding.PaddingTop = UDim.new(0, 3)
-	selectedPadding.PaddingLeft = UDim.new(0, 5)
-	selectedPadding.PaddingBottom = UDim.new(0, 15)
-	selectedPadding.Parent = selectedText
+
 	local selectedDivider = Instance.new("Frame")
 	selectedDivider.Name = UUID.Static("ComponentDivider")
 	selectedDivider.BorderSizePixel = 0
-	selectedDivider.BackgroundColor3 = (theme and theme.AccentColor)
-	selectedDivider.BackgroundTransparency = 0.9
-	selectedDivider.AnchorPoint = Vector2.new(0.5, 0.5)
-	selectedDivider.Size = UDim2.new(0.8, 0, 0, 2)
-	selectedDivider.Position = UDim2.new(0.5, 0, 1, 14)
-	selectedDivider.Parent = selectedText
-	local searchArea = Instance.new("Frame")
-	searchArea.Name = UUID.Static("InteractionOrganizer")
-	searchArea.BorderSizePixel = 0
-	searchArea.BackgroundTransparency = 1
-	searchArea.AnchorPoint = Vector2.new(0.5, 0.5)
-	searchArea.Size = UDim2.fromScale(0.91879, 0.0779)
-	searchArea.Position = UDim2.fromScale(0.5, 0.1868)
-	searchArea.Parent = popup
-	local searchBox = Instance.new("TextBox")
-	searchBox.Name = UUID.Static("SearchBox")
-	searchBox.TextXAlignment = Enum.TextXAlignment.Left
-	searchBox.PlaceholderColor3 = Color3.fromRGB(100, 100, 100)
-	searchBox.BorderSizePixel = 0
-	searchBox.TextTruncate = Enum.TextTruncate.AtEnd
-	searchBox.TextTransparency = 1
-	searchBox.TextSize = 14
-	searchBox.TextColor3 = (theme and theme.PopupTextColor)
-	searchBox.BackgroundTransparency = 1
-	searchBox.FontFace = Constants.Font(Enum.FontWeight.Medium)
-	searchBox.AnchorPoint = Vector2.new(0.5, 0.5)
-	searchBox.PlaceholderText = Locale.resolve("Search...")
-	searchBox.Size = UDim2.fromScale(0.38996, 1)
-	searchBox.Position = UDim2.fromScale(0.26484, 0.5)
-	searchBox.Parent = searchArea
-	local searchDivider = Instance.new("Frame")
-	searchDivider.Name = UUID.Static("SearchDividerBottom")
-	searchDivider.BorderSizePixel = 0
-	searchDivider.BackgroundColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(160, 160, 160)
-	searchDivider.BackgroundTransparency = 0.9
-	searchDivider.AnchorPoint = Vector2.new(0, 0.5)
-	searchDivider.Size = UDim2.new(0.6, 0, 0, 1)
-	searchDivider.Position = UDim2.new(0, 0, 1, 7)
-	searchDivider.Parent = searchArea
-	local searchIcon = Instance.new("ImageLabel")
-	searchIcon.Name = UUID.Static("SearchImage")
-	searchIcon.BorderSizePixel = 0
-	searchIcon.BackgroundTransparency = 1
-	searchIcon.ImageTransparency = 0.7
-	searchIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	searchIcon.Image = Icons.search
-	searchIcon.ImageColor3 = (theme and theme.SecondaryColor) or Color3.fromRGB(200, 200, 200)
-	searchIcon.Size = UDim2.fromOffset(17, 15)
-	searchIcon.Position = UDim2.fromScale(0.01759, 0.5)
-	searchIcon.Parent = searchArea
-	local clearBtn = Instance.new("TextButton")
-	clearBtn.Name = UUID.Static("ClearSelection")
-	clearBtn.BorderSizePixel = 0
-	clearBtn.TextTransparency = 1
-	clearBtn.AutoButtonColor = false
-	clearBtn.BackgroundColor3 = (theme and theme.TertiaryColor) or Color3.fromRGB(100, 116, 139)
-	clearBtn.AnchorPoint = Vector2.new(1, 0.5)
-	clearBtn.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
-	clearBtn.Position = UDim2.new(1, -6, 0.5, 0)
-	clearBtn.Parent = searchArea
-	local clearCorner = Instance.new("UICorner")
-	clearCorner.CornerRadius = UDim.new(0, CORNER_TILE)
-	clearCorner.Parent = clearBtn
-	local clearShape = Instance.new("UIAspectRatioConstraint")
-	clearShape.AspectRatio = 1
-	clearShape.DominantAxis = Enum.DominantAxis.Width
-	clearShape.Parent = clearBtn
-	local clearIcon = Instance.new("ImageLabel")
-	clearIcon.Name = UUID.Static("ButtonImage")
-	clearIcon.ImageTransparency = 0.2
-	clearIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	clearIcon.Position = UDim2.fromScale(0.5, 0.5)
-	clearIcon.Image = Icons["eraser"]
-	clearIcon.ImageColor3 = (theme and theme.PopupTextColor) or Color3.fromRGB(255, 255, 255)
-	clearIcon.Size = UDim2.fromOffset(17, 17)
-	clearIcon.BackgroundTransparency = 1
-	clearIcon.Parent = clearBtn
-	local clearAspect = Instance.new("UIAspectRatioConstraint")
-	clearAspect.DominantAxis = Enum.DominantAxis.Height
-	clearAspect.Parent = clearIcon
-	local clearShadow = Instance.new("UIShadow")
-	clearShadow.BlurRadius = UDim.new(0, 20)
-	clearShadow.Color = (theme and theme.TertiaryColor) or Color3.fromRGB(100, 116, 139)
-	clearShadow.Transparency = 1
-	clearShadow.Parent = clearBtn
-	local selectAllBtn = Instance.new("TextButton")
-	selectAllBtn.Name = UUID.Static("SelectAll")
-	selectAllBtn.BorderSizePixel = 0
-	selectAllBtn.TextTransparency = 1
-	selectAllBtn.AutoButtonColor = false
-	selectAllBtn.BackgroundColor3 = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
-	selectAllBtn.AnchorPoint = Vector2.new(1, 0.5)
-	selectAllBtn.Size = UDim2.fromOffset(BUTTON_SIZE, BUTTON_SIZE)
-	selectAllBtn.Position = UDim2.new(1, -(6 + BUTTON_SIZE + 6), 0.5, 0)
-	selectAllBtn.Parent = searchArea
-	local selectAllCorner = Instance.new("UICorner")
-	selectAllCorner.CornerRadius = UDim.new(0, CORNER_TILE)
-	selectAllCorner.Parent = selectAllBtn
-	local selectAllShape = Instance.new("UIAspectRatioConstraint")
-	selectAllShape.AspectRatio = 1
-	selectAllShape.DominantAxis = Enum.DominantAxis.Width
-	selectAllShape.Parent = selectAllBtn
-	local selectAllIcon = Instance.new("ImageLabel")
-	selectAllIcon.Name = UUID.Static("ButtonImage")
-	selectAllIcon.ImageTransparency = 0.2
-	selectAllIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	selectAllIcon.Position = UDim2.fromScale(0.5, 0.5)
-	selectAllIcon.Image = Icons["list-check"]
-	selectAllIcon.ImageColor3 = (theme and theme.PopupTextColor) or Color3.fromRGB(255, 255, 255)
-	selectAllIcon.Size = UDim2.fromOffset(17, 17)
-	selectAllIcon.BackgroundTransparency = 1
-	selectAllIcon.Parent = selectAllBtn
-	local selectAllAspect = Instance.new("UIAspectRatioConstraint")
-	selectAllAspect.DominantAxis = Enum.DominantAxis.Height
-	selectAllAspect.Parent = selectAllIcon
-	local selectAllShadow = Instance.new("UIShadow")
-	selectAllShadow.BlurRadius = UDim.new(0, 20)
-	selectAllShadow.Color = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
-	selectAllShadow.Transparency = 1
-	selectAllShadow.Parent = selectAllBtn
-	if maxItems ~= math.huge then
-		selectAllBtn.Visible = false
-	end
+	selectedDivider.BackgroundColor3 = accent
+	selectedDivider.BackgroundTransparency = DIVIDER_REST
+	selectedDivider.Size = UDim2.new(1, -SIDE_PAD * 2, 0, 1)
+	selectedDivider.Position = UDim2.fromOffset(SIDE_PAD, FOOTER_DIVIDER_Y)
+	selectedDivider.Parent = content
+
+	-- UINotification recipe: a right-aligned horizontal list pins the pair to the
+	-- popup's right edge at any width, leaving the round selection buttons at left.
+	local footerActions = Instance.new("Frame")
+	footerActions.Name = UUID.Static("FooterActions")
+	footerActions.BorderSizePixel = 0
+	footerActions.BackgroundTransparency = 1
+	footerActions.Size = UDim2.new(1, -SIDE_PAD * 2, 0, BUTTON_HEIGHT)
+	footerActions.Position = UDim2.fromOffset(SIDE_PAD, (FOOTER_HEIGHT - BUTTON_HEIGHT) / 2)
+	footerActions.Parent = interactions
+	local footerLayout = Instance.new("UIListLayout")
+	footerLayout.FillDirection = Enum.FillDirection.Horizontal
+	footerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	footerLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	footerLayout.Padding = UDim.new(0, BUTTON_GAP)
+	footerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	footerLayout.Parent = footerActions
+
+	local cancelBtn = Instance.new("TextButton")
+	cancelBtn.Name = UUID.Static("Cancel")
+	cancelBtn.BorderSizePixel = 0
+	cancelBtn.TextSize = 13
+	cancelBtn.AutoButtonColor = false
+	cancelBtn.TextColor3 = text
+	cancelBtn.TextTransparency = cancelTextTransparency(theme)
+	cancelBtn.BackgroundColor3 = neutral
+	cancelBtn.BackgroundTransparency = CANCEL_BG_REST
+	cancelBtn.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
+	cancelBtn.Size = UDim2.fromOffset(BUTTON_WIDTH, BUTTON_HEIGHT)
+	cancelBtn.Text = Locale.resolve("Cancel")
+	cancelBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	cancelBtn.LayoutOrder = 1
+	cancelBtn.Parent = footerActions
+	addCorner(cancelBtn, UDim.new(0, math.floor(BUTTON_HEIGHT / 2)))
+	local cancelShadow = Instance.new("UIShadow")
+	cancelShadow.BlurRadius = UDim.new(0, 14)
+	cancelShadow.Color = neutral
+	cancelShadow.Transparency = 1
+	cancelShadow.Parent = cancelBtn
+
+	local confirmBtn = Instance.new("TextButton")
+	confirmBtn.Name = UUID.Static("Confirm")
+	confirmBtn.BorderSizePixel = 0
+	confirmBtn.TextSize = 13
+	confirmBtn.AutoButtonColor = false
+	confirmBtn.TextColor3 = contrastInk(primary)
+	confirmBtn.TextTransparency = 0
+	confirmBtn.BackgroundColor3 = primary
+	confirmBtn.BackgroundTransparency = 0
+	confirmBtn.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
+	confirmBtn.Size = UDim2.fromOffset(BUTTON_WIDTH, BUTTON_HEIGHT)
+	confirmBtn.Text = Locale.resolve("Confirm")
+	confirmBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	confirmBtn.LayoutOrder = 2
+	confirmBtn.Parent = footerActions
+	addCorner(confirmBtn, UDim.new(0, math.floor(BUTTON_HEIGHT / 2)))
+	local confirmSheen = Instance.new("UIGradient")
+	confirmSheen.Rotation = 90
+	confirmSheen.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(0.86, 0.86, 0.86)),
+	})
+	confirmSheen.Parent = confirmBtn
+	local confirmShadow = Instance.new("UIShadow")
+	confirmShadow.BlurRadius = UDim.new(0, CONFIRM_BLUR_REST)
+	confirmShadow.Offset = UDim2.fromOffset(0, 3)
+	confirmShadow.Color = primary
+	confirmShadow.Transparency = 1
+	confirmShadow.Parent = confirmBtn
 
 	self.Popup = popup
 	self.Interactions = interactions
@@ -391,7 +625,6 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	self.Header = header
 	self.HeaderTile = headTile
 	self.HeaderGlyph = headGlyph
-	self._shellGradient = shellGradient
 	self.ConfirmBtn = confirmBtn
 	self.ConfirmShadow = confirmShadow
 	self.CancelBtn = cancelBtn
@@ -405,7 +638,8 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	self.ClearBtn = clearBtn
 	self.ClearShadow = clearShadow
 	self.SearchIcon = searchIcon
-	self.SearchDivider = searchDivider
+	self._searchClearBtn = searchClearBtn
+	self._searchClearIcon = searchClearIcon
 	self.SelectAllIcon = selectAllIcon
 	self.ClearBtnIcon = clearIcon
 	self.Divider = selectedDivider
@@ -413,6 +647,11 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	self.MaxItems = maxItems
 	self.OnConfirm = onConfirm
 	self.OnCancel = onCancel
+	self.Title = title
+	self._shellGradient = shellGradient
+	self._aura = aura
+	self._searchStroke = searchStroke
+	self._dividers = { selectedDivider }
 	self._cleanupCallback = cleanupCallback
 	self.IsOpen = false
 	self._resolved = false
@@ -421,24 +660,69 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	self._inputConnection = nil
 	self._scrollbarTimer = nil
 	self._hideTimer = nil
+	self._dividerFlashToken = 0
+
+	local searchField = { Shell = searchArea, Focused = false }
+	self._searchField = searchField
+
+	local function applySearchFill(instant)
+		local liveTheme = ThemeManager.GetTheme(self._theme)
+		local fillColor = searchFieldColor(liveTheme)
+		local fillTransparency = if searchField.Focused then SEARCH_BG_FOCUS else SEARCH_BG_REST
+		if instant then
+			Tween.CancelProperty(searchArea, "BackgroundColor3")
+			Tween.CancelProperty(searchArea, "BackgroundTransparency")
+			searchArea.BackgroundColor3 = fillColor
+			searchArea.BackgroundTransparency = fillTransparency
+		else
+			Tween.Play(searchArea, "Click", { BackgroundTransparency = fillTransparency })
+		end
+	end
+
+	local function resetDivider(me)
+		me._dividerFlashToken = (me._dividerFlashToken or 0) + 1
+		local divider = me.Divider
+		if not divider then
+			return
+		end
+		Tween.CancelProperty(divider, "BackgroundTransparency")
+		divider.BackgroundTransparency = DIVIDER_REST
+	end
 
 	searchBox.Focused:Connect(function()
-		Tween.Play(searchDivider, "Fast", { BackgroundTransparency = 0.2 })
-		Tween.Play(searchIcon, "Fast", { ImageTransparency = 0.2 })
+		searchField.Focused = true
+		if not self.IsOpen then
+			return
+		end
+		applySearchFill(false)
+		Tween.Play(searchStroke, "Click", { Transparency = SEARCH_STROKE_FOCUS })
+		Tween.Play(searchIcon, "Click", { ImageTransparency = SEARCH_ICON_FOCUS })
 	end)
 	searchBox.FocusLost:Connect(function()
-		Tween.Play(searchDivider, "Fast", { BackgroundTransparency = 0.9 })
-		Tween.Play(searchIcon, "Fast", { ImageTransparency = 0.7 })
+		searchField.Focused = false
+		if not self.IsOpen then
+			return
+		end
+		local liveTheme = ThemeManager.GetTheme(self._theme)
+		applySearchFill(false)
+		Tween.Play(searchStroke, "Click", { Transparency = searchStrokeRest(liveTheme) })
+		Tween.Play(searchIcon, "Click", { ImageTransparency = SEARCH_ICON_REST })
 	end)
 
-	-- Rows are a tint of the popup colour, so a theme change has to rebuild them.
+	-- Rows are a fill of the theme's neutral and a tint of the popup colour for selection.
 	self._paintRow = function(_, obj, t)
-		local base = (t and t.PopupBackgroundColor) or Color3.fromRGB(20, 20, 22)
-		local accent = (t and t.AccentColor) or Color3.fromRGB(108, 140, 255)
-		obj.baseColor = base
-		obj.selectedColor = base:Lerp(accent, 0.24)
+		local neutralColor = themeNeutral(t)
+		local accentColor = themeAccent(t)
+		obj.baseColor = neutralColor
+		obj.selectedColor = themeBase(t):Lerp(accentColor, 0.24)
 		if obj.button then
 			obj.button.BackgroundColor3 = if obj.selected then obj.selectedColor else obj.baseColor
+		end
+		if obj.iconTile then
+			obj.iconTile.BackgroundColor3 = if obj.selected then accentColor else neutralColor
+		end
+		if obj.check then
+			obj.check.ImageColor3 = accentColor
 		end
 	end
 
@@ -449,20 +733,19 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		for _, obj in ipairs(me._itemObjects) do
 			me:_paintRow(obj, t)
 			if obj.nameLabel then
-				obj.nameLabel.TextColor3 = t.PopupTextColor or obj.nameLabel.TextColor3
+				obj.nameLabel.TextColor3 = themeText(t)
 			end
 			if obj.icon then
-				obj.icon.ImageColor3 = obj.selected and (t.ActiveTabIconColor or obj.icon.ImageColor3)
-					or (t.InactiveTabIconColor or obj.icon.ImageColor3)
-			end
-			if obj.stroke then
-				obj.stroke.Color = t.StrokeColor or obj.stroke.Color
+				obj.icon.ImageColor3 = rowIconColor(t, obj.selected)
 			end
 			if obj.shadow then
 				obj.shadow.Color = t.ComponentShadowColor or obj.shadow.Color
 			end
 			if obj.selectionStatus then
-				obj.selectionStatus.BackgroundColor3 = t.SecondaryColor or obj.selectionStatus.BackgroundColor3
+				obj.selectionStatus.BackgroundColor3 = themeAccent(t)
+			end
+			if obj.check then
+				obj.check.ImageColor3 = themeAccent(t)
 			end
 		end
 	end
@@ -473,33 +756,83 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		local t = ThemeManager.GetTheme(newTheme)
 		me._theme = t
-		me.Popup.BackgroundColor3 = t.PopupBackgroundColor or me.Popup.BackgroundColor3
-		me.Shadow.Color = t.PopupShadowColor or me.Shadow.Color
-		me.Header.TextColor3 = t.PopupTextColor or me.Header.TextColor3
+		local nextBase = themeBase(t)
+		local nextText = themeText(t)
+		local nextAccent = themeAccent(t)
+		local nextPrimary = themePrimary(t)
+		local nextNeutral = themeNeutral(t)
+		me.Popup.BackgroundColor3 = nextBase
+		me.Popup.BackgroundTransparency = 0
+		if me.Shadow then
+			me.Shadow.Color = (t and (t.PopupShadowColor or t.NotificationShadowColor)) or me.Shadow.Color
+		end
 		if me._shellGradient then
-			stampShellGradient(me._shellGradient, t)
+			stampGlassGradient(me._shellGradient, t)
+		end
+		if me._aura then
+			me._aura.BackgroundColor3 = nextAccent
 		end
 		if me.HeaderTile and me.HeaderGlyph then
 			stampHeaderTile(me.HeaderTile, me.HeaderGlyph, t)
 		end
-		me.ConfirmBtn.TextColor3 = t.PopupTextColor or me.ConfirmBtn.TextColor3
-		me.ConfirmBtn.BackgroundColor3 = t.PrimaryColor or me.ConfirmBtn.BackgroundColor3
-		me.ConfirmShadow.Color = t.PrimaryColor or me.ConfirmShadow.Color
-		me.CancelBtn.TextColor3 = t.PopupTextColor or me.CancelBtn.TextColor3
-		me.CancelBtn.BackgroundColor3 = t.PopupNeutralColor or me.CancelBtn.BackgroundColor3
-		me.CancelShadow.Color = t.PopupNeutralColor or me.CancelShadow.Color
-		me.Interactions.BackgroundColor3 = t.PopupShadowColor or me.Interactions.BackgroundColor3
-		me.SelectedText.TextColor3 = t.PopupTextColor or me.SelectedText.TextColor3
-		me.Divider.BackgroundColor3 = t.AccentColor or me.Divider.BackgroundColor3
-		me.SearchBox.TextColor3 = t.PopupTextColor or me.SearchBox.TextColor3
-		me.SearchDivider.BackgroundColor3 = t.TertiaryColor or me.SearchDivider.BackgroundColor3
-		me.SearchIcon.ImageColor3 = t.SecondaryColor or me.SearchIcon.ImageColor3
-		me.ClearBtn.BackgroundColor3 = t.TertiaryColor or me.ClearBtn.BackgroundColor3
-		me.ClearShadow.Color = t.TertiaryColor or me.ClearShadow.Color
-		me.ClearBtnIcon.ImageColor3 = t.PopupTextColor or me.ClearBtnIcon.ImageColor3
-		me.SelectAllBtn.BackgroundColor3 = t.AccentColor or me.SelectAllBtn.BackgroundColor3
-		me.SelectAllShadow.Color = t.AccentColor or me.SelectAllShadow.Color
-		me.SelectAllIcon.ImageColor3 = t.PopupTextColor or me.SelectAllIcon.ImageColor3
+		me.Header.TextColor3 = t.PopupTextColor or me.Header.TextColor3
+		me.Header.TextTransparency = titleTransparency(t)
+		resetDivider(me)
+		for _, divider in ipairs(me._dividers) do
+			divider.BackgroundColor3 = nextAccent
+			divider.BackgroundTransparency = DIVIDER_REST
+		end
+		if me._searchStroke then
+			Tween.CancelProperty(me._searchStroke, "Transparency")
+			me._searchStroke.Color = searchStrokeColor(t)
+			if me._searchField.Focused then
+				me._searchStroke.Transparency = SEARCH_STROKE_FOCUS
+			else
+				me._searchStroke.Transparency = searchStrokeRest(t)
+			end
+		end
+		me.SearchIcon.ImageColor3 = themeMuted(t)
+		Tween.CancelProperty(me.SearchIcon, "ImageTransparency")
+		me.SearchIcon.ImageTransparency = if me._searchField.Focused then SEARCH_ICON_FOCUS else SEARCH_ICON_REST
+		me.SearchBox.TextColor3 = nextText
+		me.SearchBox.PlaceholderColor3 = themeMuted(t)
+		me.SearchBox.TextTransparency = SEARCH_TEXT_REST
+		me._searchClearBtn.BackgroundColor3 = nextText
+		Tween.CancelProperty(me._searchClearBtn, "BackgroundTransparency")
+		me._searchClearBtn.BackgroundTransparency = SEARCH_CLEAR_BG_REST
+		me._searchClearIcon.ImageColor3 = themeMuted(t)
+		Tween.CancelProperty(me._searchClearIcon, "ImageTransparency")
+		me._searchClearIcon.ImageTransparency = SEARCH_CLEAR_ICON_REST
+		applySearchFill(true)
+		me.Interactions.BackgroundColor3 = (t and t.PopupShadowColor) or me.Interactions.BackgroundColor3
+		me.Interactions.BackgroundTransparency = 1
+		me.SelectedText.TextColor3 = nextText
+		me.SelectedText.TextTransparency = captionTransparency(t)
+		me.ConfirmBtn.TextColor3 = contrastInk(nextPrimary)
+		me.ConfirmBtn.TextTransparency = 0
+		me.ConfirmBtn.BackgroundColor3 = nextPrimary
+		me.ConfirmBtn.BackgroundTransparency = 0
+		me.ConfirmShadow.Color = nextPrimary
+		me.CancelBtn.TextColor3 = nextText
+		me.CancelBtn.TextTransparency = cancelTextTransparency(t)
+		me.CancelBtn.BackgroundColor3 = nextNeutral
+		me.CancelBtn.BackgroundTransparency = CANCEL_BG_REST
+		me.CancelShadow.Color = nextNeutral
+		local selectAllDim = me.MaxItems ~= math.huge
+		me.SelectAllBtn.BackgroundColor3 = nextNeutral
+		Tween.CancelProperty(me.SelectAllBtn, "BackgroundTransparency")
+		me.SelectAllBtn.BackgroundTransparency = selectAllDim and ICON_BTN_BG_DIM or ICON_BTN_BG_REST
+		me.SelectAllShadow.Color = nextNeutral
+		me.SelectAllIcon.ImageColor3 = nextText
+		Tween.CancelProperty(me.SelectAllIcon, "ImageTransparency")
+		me.SelectAllIcon.ImageTransparency = selectAllDim and ICON_BTN_ICON_DIM or ICON_BTN_ICON_REST
+		me.ClearBtn.BackgroundColor3 = nextNeutral
+		Tween.CancelProperty(me.ClearBtn, "BackgroundTransparency")
+		me.ClearBtn.BackgroundTransparency = ICON_BTN_BG_REST
+		me.ClearShadow.Color = nextNeutral
+		me.ClearBtnIcon.ImageColor3 = nextText
+		Tween.CancelProperty(me.ClearBtnIcon, "ImageTransparency")
+		me.ClearBtnIcon.ImageTransparency = ICON_BTN_ICON_REST
 		me:_retintItems(t)
 	end
 
@@ -508,6 +841,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		if not divider then
 			return
 		end
+		Tween.CancelProperty(divider, "BackgroundTransparency")
 		self._dividerFlashToken = (self._dividerFlashToken or 0) + 1
 		local token = self._dividerFlashToken
 		local down = Tween.Play(divider, "Fast", { BackgroundTransparency = 0 })
@@ -518,11 +852,11 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			if self._dividerFlashToken ~= token or state ~= Enum.PlaybackState.Completed then
 				return
 			end
-			local up = Tween.Play(divider, "Fast", { BackgroundTransparency = 0.9 })
+			local up = Tween.Play(divider, "Fast", { BackgroundTransparency = DIVIDER_REST })
 			if up and up.Tween then
 				up.Tween.Completed:Connect(function(state2)
 					if self._dividerFlashToken == token and state2 == Enum.PlaybackState.Completed then
-						divider.BackgroundTransparency = 0.9
+						divider.BackgroundTransparency = DIVIDER_REST
 					end
 				end)
 			end
@@ -569,52 +903,76 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		me:_updateSelectedText()
 	end
-	self._setItemSelected = function(me, itemObj, selected)
+
+	self._setItemSelected = function(me, itemObj, selected, flash)
 		itemObj.selected = selected
+		local live = me._theme or theme
 		if selected then
-			me:_flashDivider()
+			if flash ~= false then
+				me:_flashDivider()
+			end
 			itemObj.button.Name = UUID.Generate("DropdownItem")
 			if itemObj.button then
-				me:_paintRow(itemObj, me._theme or theme)
-				Tween.Play(itemObj.button, "Fast", { BackgroundTransparency = 0 })
+				me:_paintRow(itemObj, live)
+				Tween.Play(itemObj.button, "Fast", { BackgroundTransparency = ROW_SELECTED_BG })
+			end
+			if itemObj.iconTile then
+				Tween.Play(itemObj.iconTile, "Fast", {
+					BackgroundTransparency = if itemObj.hovered
+						then ROW_TILE_SELECTED_HOVER
+						else ROW_TILE_SELECTED_REST,
+				})
 			end
 			if itemObj.nameLabel then
-				Tween.Play(itemObj.nameLabel, "Fast", { TextTransparency = 0 })
+				Tween.Play(itemObj.nameLabel, "Fast", { TextTransparency = ROW_NAME_SELECTED })
 			end
 			if itemObj.icon then
-				local live = me._theme or theme
-				itemObj.icon.ImageColor3 = (live and live.ActiveTabIconColor) or itemObj.icon.ImageColor3
-				Tween.Play(itemObj.icon, "Fast", { ImageTransparency = 0 })
+				itemObj.icon.ImageColor3 = rowIconColor(live, true)
+				Tween.Play(itemObj.icon, "Fast", {
+					ImageTransparency = if itemObj.hovered then ROW_ICON_SELECTED_HOVER else ROW_ICON_SELECTED,
+				})
 			end
-			if itemObj.stroke then
-				Tween.Play(itemObj.stroke, "Fast", { Transparency = 1 })
+			if itemObj.check then
+				Tween.Play(itemObj.check, "Fast", { ImageTransparency = ROW_CHECK_SELECTED })
 			end
 			if itemObj.shadow then
-				Tween.Play(itemObj.shadow, "Fast", { Transparency = 0.5 })
+				Tween.Play(itemObj.shadow, "Fast", {
+					Transparency = if itemObj.hovered then ROW_SHADOW_HOVER else ROW_SHADOW_REST,
+				})
 			end
 			if itemObj.selectionStatus then
 				Tween.Play(
 					itemObj.selectionStatus,
 					"Fast",
-					{ BackgroundTransparency = 0, Size = UDim2.new(0, 2, 0.7, 0) }
+					{ BackgroundTransparency = 0, Size = UDim2.new(0, ROW_BAR_WIDTH, ROW_BAR_HEIGHT, 0) }
 				)
 			end
 		else
 			itemObj.button.Name = UUID.Generate("DropdownItem")
 			if itemObj.button then
-				me:_paintRow(itemObj, me._theme or theme)
-				Tween.Play(itemObj.button, "Fast", { BackgroundTransparency = 1 })
+				me:_paintRow(itemObj, live)
+				Tween.Play(itemObj.button, "Fast", {
+					BackgroundTransparency = if itemObj.hovered then ROW_NEUTRAL_HOVER else ROW_NEUTRAL_REST,
+				})
+			end
+			if itemObj.iconTile then
+				Tween.Play(itemObj.iconTile, "Fast", {
+					BackgroundTransparency = if itemObj.hovered
+						then ROW_TILE_UNSELECTED_HOVER
+						else ROW_TILE_UNSELECTED_REST,
+				})
 			end
 			if itemObj.nameLabel then
-				Tween.Play(itemObj.nameLabel, "Fast", { TextTransparency = 0.6 })
+				Tween.Play(itemObj.nameLabel, "Fast", { TextTransparency = ROW_NAME_UNSELECTED })
 			end
 			if itemObj.icon then
-				local live = me._theme or theme
-				itemObj.icon.ImageColor3 = (live and live.InactiveTabIconColor) or itemObj.icon.ImageColor3
-				Tween.Play(itemObj.icon, "Fast", { ImageTransparency = 0.9 })
+				itemObj.icon.ImageColor3 = rowIconColor(live, false)
+				Tween.Play(itemObj.icon, "Fast", {
+					ImageTransparency = if itemObj.hovered then ROW_ICON_UNSELECTED_HOVER else ROW_ICON_UNSELECTED,
+				})
 			end
-			if itemObj.stroke then
-				Tween.Play(itemObj.stroke, "Fast", { Transparency = 0.95 })
+			if itemObj.check then
+				Tween.Play(itemObj.check, "Fast", { ImageTransparency = ROW_CHECK_HIDDEN })
 			end
 			if itemObj.shadow then
 				Tween.Play(itemObj.shadow, "Fast", { Transparency = 1 })
@@ -623,22 +981,23 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 				Tween.Play(
 					itemObj.selectionStatus,
 					"Fast",
-					{ BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 0) }
+					{ BackgroundTransparency = 1, Size = UDim2.fromOffset(ROW_BAR_WIDTH, 0) }
 				)
 			end
 		end
 	end
+
 	self.SetSelection = function(me, values)
 		for _, obj in ipairs(me._itemObjects) do
 			if obj.selected then
-				me:_setItemSelected(obj, false)
+				me:_setItemSelected(obj, false, false)
 			end
 		end
 		me._selectedValues = {}
 		for _, value in ipairs(values) do
 			for _, obj in ipairs(me._itemObjects) do
 				if obj.value == value then
-					me:_setItemSelected(obj, true)
+					me:_setItemSelected(obj, true, false)
 					table.insert(me._selectedValues, value)
 					break
 				end
@@ -646,50 +1005,69 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		me:_updateSelectedText()
 	end
+
 	self.ClearSelection = function(me)
 		for _, obj in ipairs(me._itemObjects) do
 			if obj.selected then
-				me:_setItemSelected(obj, false)
+				me:_setItemSelected(obj, false, false)
 			end
 		end
 		me._selectedValues = {}
 		me:_updateSelectedText()
 	end
+
+	self._alertSelectAllUnavailable = function(me)
+		local limit = me.MaxItems
+		local message = string.format(
+			"Select All is unavailable because this dropdown allows at most %d selection%s.",
+			limit,
+			limit == 1 and "" or "s"
+		)
+		local window = me._window
+		if window and type(window.Alert) == "function" then
+			window:Alert({
+				Title = "Select All unavailable",
+				Description = message,
+				Duration = 4,
+			})
+		else
+			Notification.new(me.Popup, {
+				Type = "Alert",
+				Title = "Select All unavailable",
+				Description = message,
+				Duration = 4,
+			}, me._theme):Show()
+		end
+	end
+
 	self.SelectAll = function(me)
 		if me.MaxItems ~= math.huge then
-			local limit = me.MaxItems
-			local current = #me._selectedValues
-			local remaining = limit - current
-			if remaining <= 0 then
-				return
+			me:_alertSelectAllUnavailable()
+			return
+		end
+		local added = 0
+		for _, obj in ipairs(me._itemObjects) do
+			if not obj.selected then
+				me:_setItemSelected(obj, true, false)
+				table.insert(me._selectedValues, obj.value)
+				added = added + 1
 			end
-			local count = 0
-			for _, obj in ipairs(me._itemObjects) do
-				if not obj.selected and count < remaining then
-					me:_setItemSelected(obj, true)
-					table.insert(me._selectedValues, obj.value)
-					count = count + 1
-				end
-			end
-		else
-			for _, obj in ipairs(me._itemObjects) do
-				if not obj.selected then
-					me:_setItemSelected(obj, true)
-					table.insert(me._selectedValues, obj.value)
-				end
-			end
+		end
+		if added > 0 and me.IsOpen then
+			me:_flashDivider()
 		end
 		me:_updateSelectedText()
 	end
+
 	self._filterItems = function(me, query)
 		local lower = string.lower(query or "")
-		local accent = (me._theme and me._theme.AccentColor) or Color3.fromRGB(96, 165, 250)
+		local accentColor = (me._theme and me._theme.AccentColor) or Color3.fromRGB(96, 165, 250)
 		-- Search is plain text, so the query is never treated as a pattern.
 		for _, obj in ipairs(me._itemObjects) do
 			local matched = (lower == "") or (string.find(string.lower(obj.name), lower, 1, true) ~= nil)
 			obj.button.Visible = matched
 			if obj.nameLabel then
-				local hl = matched and lower ~= "" and SearchFilter.Highlight(obj.name, lower, accent) or nil
+				local hl = matched and lower ~= "" and SearchFilter.Highlight(obj.name, lower, accentColor) or nil
 				if hl then
 					obj.nameLabel.RichText = true
 					obj.nameLabel.Text = hl
@@ -698,7 +1076,9 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 				end
 			end
 		end
+		syncListCanvas()
 	end
+
 	self._updateSelectedText = function(me)
 		local names = {}
 		for _, obj in ipairs(me._itemObjects) do
@@ -712,6 +1092,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			me.SelectedText.Text = Locale.resolve("None selected")
 		end
 	end
+
 	self._Confirm = function(me)
 		if me._resolved then
 			return
@@ -726,6 +1107,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		me:Close()
 		me.OnConfirm(selected)
 	end
+
 	self._Cancel = function(me)
 		if me._resolved then
 			return
@@ -734,146 +1116,166 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		me:Close()
 		me.OnCancel()
 	end
-	self._buildItems = function(_self)
+
+	self._buildItems = function()
 		for _, obj in ipairs(self._itemObjects) do
 			obj.button:Destroy()
 		end
 		self._itemObjects = {}
 		self._selectedValues = {}
 		local liveTheme = ActiveTheme.theme or self._theme or theme
+		local rowBase = themeNeutral(liveTheme)
+		local rowSelected = themeBase(liveTheme):Lerp(themeAccent(liveTheme), 0.24)
+		local rowText = themeText(liveTheme)
+		local rowAccent = themeAccent(liveTheme)
 		for _, itemData in ipairs(self.Items) do
 			local name = itemData.name or "Item"
 			local icon = itemData.icon or Icons["circle"] or "rbxassetid://130359823580534"
 			local value = itemData.value or name
-			local rowBase = (liveTheme and liveTheme.PopupBackgroundColor) or Color3.fromRGB(20, 20, 22)
-			local rowAccent = (liveTheme and liveTheme.AccentColor) or Color3.fromRGB(108, 140, 255)
 			local button = Instance.new("TextButton")
 			button.Name = UUID.Generate("DropdownSearch")
 			button.BorderSizePixel = 0
+			button.Text = ""
 			button.TextTransparency = 1
 			button.AutoButtonColor = false
 			button.BackgroundColor3 = rowBase
-			button.BackgroundTransparency = 1
-			button.Size = UDim2.new(1, 0, 0, 40)
+			button.BackgroundTransparency = ROW_NEUTRAL_REST
+			button.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
 			button.Parent = self.List
-			local btnCorner = Instance.new("UICorner")
-			btnCorner.CornerRadius = UDim.new(0, CORNER_ROW)
-			btnCorner.Parent = button
-			local lift = Instance.new("Frame")
-			lift.Name = UUID.Static("RowLift")
-			lift.BorderSizePixel = 0
-			lift.BackgroundColor3 = Color3.new(1, 1, 1)
-			lift.BackgroundTransparency = 1
-			lift.Size = UDim2.fromScale(1, 1)
-			lift.Parent = button
-			local liftCorner = Instance.new("UICorner")
-			liftCorner.CornerRadius = UDim.new(0, CORNER_ROW)
-			liftCorner.Parent = lift
+			addCorner(button, UDim.new(0, CORNER_CARD))
+
 			local selectionStatus = Instance.new("Frame")
 			selectionStatus.Name = UUID.Static("SelectionStatus")
 			selectionStatus.BorderSizePixel = 0
-			selectionStatus.BackgroundColor3 = (liveTheme and liveTheme.SecondaryColor) or Color3.fromRGB(255, 255, 255)
+			selectionStatus.BackgroundColor3 = rowAccent
 			selectionStatus.BackgroundTransparency = 1
 			selectionStatus.AnchorPoint = Vector2.new(0, 0.5)
-			selectionStatus.Size = UDim2.fromOffset(2, 0)
-			selectionStatus.Position = UDim2.new(0, -8, 0.5, 0)
-			selectionStatus.BorderColor3 = Color3.fromRGB(0, 0, 0)
+			selectionStatus.Size = UDim2.fromOffset(ROW_BAR_WIDTH, 0)
+			selectionStatus.Position = UDim2.new(0, -ROW_BAR_INSET, 0.5, 0)
 			selectionStatus.Parent = button
+			addCorner(selectionStatus, UDim.new(1, 0))
+
+			local iconTile = Instance.new("Frame")
+			iconTile.Name = UUID.Static("ItemIconTile")
+			iconTile.BorderSizePixel = 0
+			iconTile.BackgroundColor3 = rowBase
+			iconTile.BackgroundTransparency = ROW_TILE_UNSELECTED_REST
+			iconTile.Size = UDim2.fromOffset(ROW_ICON_TILE, ROW_ICON_TILE)
+			iconTile.Position = UDim2.fromOffset(ROW_ICON_TILE_X, ROW_ICON_TILE_Y)
+			iconTile.Parent = button
+			addCorner(iconTile, UDim.new(0, ROW_ICON_TILE_CORNER))
+
 			local itemImage = Instance.new("ImageLabel")
 			itemImage.Name = UUID.Static("ItemImage")
-			itemImage.ImageTransparency = 0.9
+			itemImage.BorderSizePixel = 0
+			itemImage.BackgroundTransparency = 1
+			itemImage.ImageTransparency = ROW_ICON_UNSELECTED
 			itemImage.AnchorPoint = Vector2.new(0.5, 0.5)
 			itemImage.Image = icon
-			itemImage.ImageColor3 = (liveTheme and liveTheme.InactiveTabIconColor) or Color3.fromRGB(255, 255, 255)
-			itemImage.Size = UDim2.fromOffset(18, 18)
-			itemImage.BackgroundTransparency = 1
-			itemImage.Position = UDim2.new(0, 20, 0.5, 0)
-			itemImage.Parent = button
+			itemImage.ImageColor3 = rowIconColor(liveTheme, false)
+			itemImage.Size = UDim2.fromOffset(ROW_ICON_SIZE, ROW_ICON_SIZE)
+			itemImage.Position = UDim2.fromScale(0.5, 0.5)
+			itemImage.Parent = iconTile
 			local itemAspect = Instance.new("UIAspectRatioConstraint")
 			itemAspect.DominantAxis = Enum.DominantAxis.Height
 			itemAspect.Parent = itemImage
+
 			local itemName = Instance.new("TextLabel")
 			itemName.Name = UUID.Static("ItemName")
-			itemName.TextWrapped = true
 			itemName.BorderSizePixel = 0
-			itemName.TextSize = 14
-			itemName.TextXAlignment = Enum.TextXAlignment.Left
-			itemName.TextTransparency = 0.6
-			itemName.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
-			itemName.FontFace = Constants.Font(Enum.FontWeight.Medium)
-			itemName.TextColor3 = (liveTheme and liveTheme.PopupTextColor) or Color3.fromRGB(255, 255, 255)
 			itemName.BackgroundTransparency = 1
-			itemName.AnchorPoint = Vector2.new(0, 0.5)
-			itemName.Size = UDim2.fromScale(0.48591, 0.71359)
-			itemName.BorderColor3 = Color3.fromRGB(0, 0, 0)
+			itemName.TextSize = 13
+			itemName.TextXAlignment = Enum.TextXAlignment.Left
+			itemName.TextYAlignment = Enum.TextYAlignment.Center
+			itemName.TextTruncate = Enum.TextTruncate.AtEnd
+			itemName.TextTransparency = ROW_NAME_UNSELECTED
+			itemName.FontFace = Constants.Font(Enum.FontWeight.Medium)
+			itemName.TextColor3 = rowText
+			itemName.Size = UDim2.new(1, -(ROW_NAME_X + ROW_TEXT_RIGHT_RESERVE), 1, 0)
+			itemName.Position = UDim2.fromOffset(ROW_NAME_X, 0)
 			itemName.Text = name
-			itemName.Position = UDim2.new(0, 40, 0.5, 0)
 			itemName.Parent = button
-			local stroke = Instance.new("UIStroke")
-			stroke.Transparency = 0.95
-			stroke.Thickness = 0.7
-			stroke.Color = (liveTheme and liveTheme.StrokeColor) or Color3.fromRGB(255, 255, 255)
-			stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			stroke.Parent = button
+
+			local itemCheck = Instance.new("ImageLabel")
+			itemCheck.Name = UUID.Static("ItemCheck")
+			itemCheck.BorderSizePixel = 0
+			itemCheck.BackgroundTransparency = 1
+			itemCheck.AnchorPoint = Vector2.new(0.5, 0.5)
+			itemCheck.Position = UDim2.new(1, -ROW_CHECK_INSET, 0.5, 0)
+			itemCheck.Size = UDim2.fromOffset(ROW_CHECK_SIZE, ROW_CHECK_SIZE)
+			itemCheck.Image = Icons["check"] or Icons["check-line"] or ""
+			itemCheck.ImageColor3 = rowAccent
+			itemCheck.ImageTransparency = ROW_CHECK_HIDDEN
+			itemCheck.Parent = button
+
 			local itemShadow = Instance.new("UIShadow")
 			itemShadow.Color = (liveTheme and liveTheme.ComponentShadowColor) or Color3.fromRGB(0, 0, 0)
 			itemShadow.Transparency = 1
-			itemShadow.BlurRadius = UDim.new(0, 20)
+			itemShadow.BlurRadius = UDim.new(0, ROW_SHADOW_BLUR)
 			itemShadow.Parent = button
+
 			local obj = {
 				button = button,
-				lift = lift,
+				iconTile = iconTile,
 				nameLabel = itemName,
 				selectionStatus = selectionStatus,
 				icon = itemImage,
-				stroke = stroke,
+				check = itemCheck,
 				shadow = itemShadow,
 				value = value,
 				name = name,
 				selected = false,
+				hovered = false,
 				baseColor = rowBase,
-				selectedColor = rowBase:Lerp(rowAccent, 0.24),
+				selectedColor = rowSelected,
 			}
 			table.insert(self._itemObjects, obj)
 			button.MouseButton1Click:Connect(function()
 				self:_toggleItem(obj)
 			end)
 			button.MouseEnter:Connect(function()
-				if obj.lift then
-					Tween.Play(obj.lift, LIFT, { BackgroundTransparency = 0.95 })
-				end
-				if obj.selected then
-					if obj.icon then
-						Tween.Play(obj.icon, "HoverIn", { ImageTransparency = 0.2 })
-					end
-					if obj.shadow then
-						Tween.Play(obj.shadow, "HoverIn", { Transparency = 0.35 })
-					end
-				else
-					if obj.icon then
-						Tween.Play(obj.icon, "HoverIn", { ImageTransparency = 0.7 })
-					end
-				end
+				obj.hovered = true
+				local hoveredSelected = obj.selected
+				Tween.Play(button, "HoverIn", {
+					BackgroundTransparency = if hoveredSelected then ROW_SELECTED_BG else ROW_NEUTRAL_HOVER,
+				})
+				Tween.Play(iconTile, "HoverIn", {
+					BackgroundTransparency = if hoveredSelected
+						then ROW_TILE_SELECTED_HOVER
+						else ROW_TILE_UNSELECTED_HOVER,
+				})
+				Tween.Play(itemImage, "HoverIn", {
+					ImageTransparency = if hoveredSelected then ROW_ICON_SELECTED_HOVER else ROW_ICON_UNSELECTED_HOVER,
+				})
+				Tween.Play(itemShadow, "HoverIn", {
+					Transparency = if hoveredSelected then ROW_SHADOW_HOVER else 1,
+				})
 			end)
 			button.MouseLeave:Connect(function()
-				if obj.lift then
-					Tween.Play(obj.lift, LIFT, { BackgroundTransparency = 1 })
-				end
-				local iconTrans = obj.selected and 0.4 or 0.9
-				if obj.icon then
-					Tween.Play(obj.icon, "HoverOut", { ImageTransparency = iconTrans })
-				end
-				if obj.shadow then
-					Tween.Play(obj.shadow, "HoverOut", { Transparency = if obj.selected then 0.5 else 1 })
-				end
+				obj.hovered = false
+				local leftSelected = obj.selected
+				Tween.Play(button, "HoverOut", {
+					BackgroundTransparency = if leftSelected then ROW_SELECTED_BG else ROW_NEUTRAL_REST,
+				})
+				Tween.Play(iconTile, "HoverOut", {
+					BackgroundTransparency = if leftSelected then ROW_TILE_SELECTED_REST else ROW_TILE_UNSELECTED_REST,
+				})
+				Tween.Play(itemImage, "HoverOut", {
+					ImageTransparency = if leftSelected then ROW_ICON_SELECTED else ROW_ICON_UNSELECTED,
+				})
+				Tween.Play(itemShadow, "HoverOut", {
+					Transparency = if leftSelected then ROW_SHADOW_REST else 1,
+				})
 			end)
 		end
+		syncListCanvas()
 	end
 	self:_buildItems()
 	if #default > 0 then
 		self:SetSelection(default)
 	end
 	self:_updateSelectedText()
+
 	confirmBtn.MouseButton1Click:Connect(function()
 		self:_Confirm()
 	end)
@@ -886,31 +1288,74 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	clearBtn.MouseButton1Click:Connect(function()
 		self:ClearSelection()
 	end)
+	selectAllBtn.MouseEnter:Connect(function()
+		if self.MaxItems ~= math.huge then
+			return
+		end
+		Tween.Play(selectAllBtn, "Fast", { BackgroundTransparency = ICON_BTN_BG_HOVER })
+		Tween.Play(selectAllIcon, "Fast", { ImageTransparency = ICON_BTN_ICON_HOVER })
+	end)
+	selectAllBtn.MouseLeave:Connect(function()
+		if self.MaxItems ~= math.huge then
+			Tween.Play(selectAllBtn, "Fast", { BackgroundTransparency = ICON_BTN_BG_DIM })
+			Tween.Play(selectAllIcon, "Fast", { ImageTransparency = ICON_BTN_ICON_DIM })
+			return
+		end
+		Tween.Play(selectAllBtn, "Fast", { BackgroundTransparency = ICON_BTN_BG_REST })
+		Tween.Play(selectAllIcon, "Fast", { ImageTransparency = ICON_BTN_ICON_REST })
+	end)
+	clearBtn.MouseEnter:Connect(function()
+		Tween.Play(clearBtn, "Fast", { BackgroundTransparency = ICON_BTN_BG_HOVER })
+		Tween.Play(clearIcon, "Fast", { ImageTransparency = ICON_BTN_ICON_HOVER })
+	end)
+	clearBtn.MouseLeave:Connect(function()
+		Tween.Play(clearBtn, "Fast", { BackgroundTransparency = ICON_BTN_BG_REST })
+		Tween.Play(clearIcon, "Fast", { ImageTransparency = ICON_BTN_ICON_REST })
+	end)
 	searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		searchClearBtn.Visible = searchBox.Text ~= ""
 		self:_filterItems(searchBox.Text)
+	end)
+	searchClearBtn.MouseEnter:Connect(function()
+		Tween.Play(searchClearBtn, "Fast", { BackgroundTransparency = SEARCH_CLEAR_BG_HOVER })
+	end)
+	searchClearBtn.MouseLeave:Connect(function()
+		Tween.Play(searchClearBtn, "Fast", { BackgroundTransparency = SEARCH_CLEAR_BG_REST })
+	end)
+	searchClearBtn.MouseButton1Click:Connect(function()
+		if searchBox.Text ~= "" then
+			searchBox.Text = ""
+		else
+			self:_filterItems("")
+		end
 	end)
 	confirmBtn.MouseEnter:Connect(function()
 		Tween.Play(confirmShadow, "Fast", {
-			BlurRadius = UDim.new(0, 50),
-			Transparency = 0,
+			BlurRadius = UDim.new(0, CONFIRM_BLUR_HOVER),
+			Transparency = CONFIRM_GLOW_HOVER,
 		})
 	end)
 	confirmBtn.MouseLeave:Connect(function()
 		Tween.Play(confirmShadow, "Fast", {
-			BlurRadius = UDim.new(0, 20),
-			Transparency = 1,
+			BlurRadius = UDim.new(0, CONFIRM_BLUR_REST),
+			Transparency = CONFIRM_GLOW_REST,
 		})
 	end)
 	cancelBtn.MouseEnter:Connect(function()
+		local liveTheme = ThemeManager.GetTheme(self._theme)
 		Tween.Play(cancelBtn, "Fast", {
-			TextTransparency = 0.2,
+			BackgroundTransparency = CANCEL_BG_HOVER,
+			TextTransparency = titleTransparency(liveTheme),
 		})
 	end)
 	cancelBtn.MouseLeave:Connect(function()
+		local liveTheme = ThemeManager.GetTheme(self._theme)
 		Tween.Play(cancelBtn, "Fast", {
-			TextTransparency = 0.5,
+			BackgroundTransparency = CANCEL_BG_REST,
+			TextTransparency = cancelTextTransparency(liveTheme),
 		})
 	end)
+
 	self.SetContent = function(_self, contentSettings)
 		if not self.Popup then
 			return
@@ -919,6 +1364,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		local newTitle = contentSettings.Title or "Select Items"
 		local liveTheme = ThemeManager.GetTheme(contentSettings.Theme or self._theme)
 		self._theme = liveTheme
+		self._window = contentSettings.Window or self._window
 		local newTitleColor = contentSettings.TitleColor
 			or (liveTheme and liveTheme.PopupTextColor)
 			or Color3.fromRGB(255, 255, 255)
@@ -932,7 +1378,9 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		self.OnCancel = contentSettings.OnCancel or function() end
 		self.Title = newTitle
 		self.Header.Text = newTitle
-		self.Header.TextColor3 = newTitleColor or Color3.fromRGB(255, 255, 255)
+		self.Header.TextColor3 = newTitleColor
+		self.Header.TextTransparency = titleTransparency(liveTheme)
+		self.SelectedText.TextTransparency = captionTransparency(liveTheme)
 		if not itemsEqual(oldItems, newItems) then
 			self:_buildItems()
 		end
@@ -940,12 +1388,14 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		self:SetSelection(newDefault)
 		self:_updateSelectedText()
 		self._resolved = false
-		if newMaxItems ~= math.huge then
-			self.SelectAllBtn.Visible = false
-		else
-			self.SelectAllBtn.Visible = true
-		end
+		local selectAllDim = newMaxItems ~= math.huge
+		self.SelectAllBtn.Visible = true
+		Tween.CancelProperty(self.SelectAllBtn, "BackgroundTransparency")
+		self.SelectAllBtn.BackgroundTransparency = selectAllDim and ICON_BTN_BG_DIM or ICON_BTN_BG_REST
+		Tween.CancelProperty(self.SelectAllIcon, "ImageTransparency")
+		self.SelectAllIcon.ImageTransparency = selectAllDim and ICON_BTN_ICON_DIM or ICON_BTN_ICON_REST
 	end
+
 	self.Open = function(_self)
 		if not self.Popup then
 			return
@@ -956,156 +1406,113 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		end
 		self.IsOpen = true
 		self._resolved = false
+		local liveTheme = ThemeManager.GetTheme(ActiveTheme.theme or self._theme or theme)
+		Tween.CancelAllUnder(self.Popup)
+		resetDivider(self)
 		if self.SearchBox then
 			self.SearchBox.Text = ""
+			self.SearchBox.TextColor3 = themeText(liveTheme)
+			self.SearchBox.PlaceholderColor3 = themeMuted(liveTheme)
 		end
+		self._searchClearBtn.Visible = false
+		self._searchClearBtn.BackgroundColor3 = themeText(liveTheme)
+		Tween.CancelProperty(self._searchClearBtn, "BackgroundTransparency")
+		self._searchClearBtn.BackgroundTransparency = SEARCH_CLEAR_BG_REST
+		self._searchClearIcon.ImageColor3 = themeMuted(liveTheme)
+		Tween.CancelProperty(self._searchClearIcon, "ImageTransparency")
+		self._searchClearIcon.ImageTransparency = SEARCH_CLEAR_ICON_REST
+		self:_filterItems("")
+		self._searchField.Focused = false
+		applySearchFill(true)
+		if self._searchStroke then
+			self._searchStroke.Color = searchStrokeColor(liveTheme)
+		end
+		self.SearchIcon.ImageColor3 = themeMuted(liveTheme)
+		self.SearchIcon.ImageTransparency = SEARCH_ICON_REST
+		self.SearchBox.TextTransparency = SEARCH_TEXT_REST
+		self.Header.TextTransparency = titleTransparency(liveTheme)
+		self.SelectedText.TextColor3 = themeText(liveTheme)
+		self.SelectedText.TextTransparency = captionTransparency(liveTheme)
+		self.Interactions.BackgroundTransparency = 1
+		self.ConfirmBtn.TextTransparency = 0
+		self.ConfirmBtn.BackgroundTransparency = 0
+		self.CancelBtn.TextTransparency = cancelTextTransparency(liveTheme)
+		self.CancelBtn.BackgroundTransparency = CANCEL_BG_REST
+		self.ClearBtn.BackgroundTransparency = ICON_BTN_BG_REST
+		local selectAllDim = self.MaxItems ~= math.huge
+		self.SelectAllBtn.BackgroundTransparency = selectAllDim and ICON_BTN_BG_DIM or ICON_BTN_BG_REST
+		self.ClearBtnIcon.ImageTransparency = ICON_BTN_ICON_REST
+		self.SelectAllIcon.ImageTransparency = selectAllDim and ICON_BTN_ICON_DIM or ICON_BTN_ICON_REST
 		for _, obj in ipairs(self._itemObjects) do
-			obj.button.Visible = true
+			self:_paintRow(obj, liveTheme)
+			obj.hovered = false
+			if obj.button then
+				obj.button.BackgroundTransparency = if obj.selected then ROW_SELECTED_BG else ROW_NEUTRAL_REST
+			end
+			if obj.iconTile then
+				obj.iconTile.BackgroundTransparency = if obj.selected
+					then ROW_TILE_SELECTED_REST
+					else ROW_TILE_UNSELECTED_REST
+			end
+			if obj.nameLabel then
+				obj.nameLabel.TextColor3 = themeText(liveTheme)
+				obj.nameLabel.TextTransparency = if obj.selected then ROW_NAME_SELECTED else ROW_NAME_UNSELECTED
+			end
+			if obj.icon then
+				obj.icon.ImageColor3 = rowIconColor(liveTheme, obj.selected)
+				obj.icon.ImageTransparency = if obj.selected then ROW_ICON_SELECTED else ROW_ICON_UNSELECTED
+			end
+			if obj.check then
+				obj.check.ImageColor3 = themeAccent(liveTheme)
+				obj.check.ImageTransparency = if obj.selected then ROW_CHECK_SELECTED else ROW_CHECK_HIDDEN
+			end
+			if obj.selectionStatus then
+				if obj.selected then
+					obj.selectionStatus.BackgroundTransparency = 0
+					obj.selectionStatus.Size = UDim2.new(0, ROW_BAR_WIDTH, ROW_BAR_HEIGHT, 0)
+				else
+					obj.selectionStatus.BackgroundTransparency = 1
+					obj.selectionStatus.Size = UDim2.fromOffset(ROW_BAR_WIDTH, 0)
+				end
+			end
+			if obj.shadow then
+				obj.shadow.BlurRadius = UDim.new(0, ROW_SHADOW_BLUR)
+				obj.shadow.Transparency = if obj.selected then ROW_SHADOW_REST else 1
+			end
 		end
 		self.Popup.Visible = true
 		self.Popup.GroupTransparency = 1
-		self:_connectOutsideClick()
-		local LiveTheme = ActiveTheme.theme or self._theme or theme
-		for _, obj in ipairs(self._itemObjects) do
-			self:_paintRow(obj, LiveTheme or self._theme or theme)
-			if obj.selected then
-				if obj.button then
-					obj.button.BackgroundColor3 = obj.selectedColor
-					obj.button.BackgroundTransparency = 0
-				end
-				if obj.nameLabel then
-					obj.nameLabel.TextTransparency = 0.2
-				end
-				if obj.icon then
-					obj.icon.ImageTransparency = 0.4
-				end
-				if obj.stroke then
-					obj.stroke.Transparency = 0.95
-				end
-				if obj.shadow then
-					obj.shadow.Transparency = 0.5
-				end
-				if obj.selectionStatus then
-					obj.selectionStatus.BackgroundTransparency = 0
-					obj.selectionStatus.Size = UDim2.new(0, 2, 0.7, 0)
-				end
-			else
-				if obj.button then
-					obj.button.BackgroundColor3 = obj.baseColor
-					obj.button.BackgroundTransparency = 1
-				end
-				if obj.nameLabel then
-					obj.nameLabel.TextTransparency = 0.6
-				end
-				if obj.icon then
-					obj.icon.ImageTransparency = 0.9
-				end
-				if obj.stroke then
-					obj.stroke.Transparency = 0.95
-				end
-				if obj.shadow then
-					obj.shadow.Transparency = 1
-				end
-				if obj.selectionStatus then
-					obj.selectionStatus.BackgroundTransparency = 1
-					obj.selectionStatus.Size = UDim2.fromOffset(2, 0)
-				end
-			end
-			if obj.lift then
-				obj.lift.BackgroundTransparency = 1
-			end
-		end
-		self.Popup.BackgroundTransparency = 1
-		self.Interactions.BackgroundTransparency = 1
+		self.Popup.BackgroundTransparency = 0
 		self.Shadow.Transparency = 1
-		if self.ConfirmShadow then
-			self.ConfirmShadow.Transparency = 1
+		self.ConfirmShadow.Transparency = 1
+		self.ConfirmShadow.BlurRadius = UDim.new(0, CONFIRM_BLUR_REST)
+		self.CancelShadow.Transparency = 1
+		self.SelectAllShadow.Transparency = 1
+		self.ClearShadow.Transparency = 1
+		PopupSurface.ChromeIn(self.Popup)
+		if self._searchStroke then
+			Tween.CancelProperty(self._searchStroke, "Transparency")
+			self._searchStroke.Transparency = searchStrokeRest(liveTheme)
 		end
-		if self.CancelShadow then
-			self.CancelShadow.Transparency = 1
+		Tween.Play(self.Popup, "Fast", { GroupTransparency = 0 })
+		Tween.Play(self.Shadow, "Fast", { Transparency = SHADOW_REST })
+		Tween.Play(self.ConfirmShadow, "Fast", {
+			BlurRadius = UDim.new(0, CONFIRM_BLUR_REST),
+			Transparency = CONFIRM_GLOW_REST,
+		})
+		Tween.Play(self.CancelShadow, "Fast", { Transparency = 1 })
+		Tween.Play(self.SelectAllShadow, "Fast", { Transparency = 1 })
+		Tween.Play(self.ClearShadow, "Fast", { Transparency = 1 })
+		-- ChromeIn restores a close-time snapshot; row shadows follow the current selection.
+		for _, obj in ipairs(self._itemObjects) do
+			if obj.shadow then
+				Tween.Play(obj.shadow, "Fast", {
+					BlurRadius = UDim.new(0, ROW_SHADOW_BLUR),
+					Transparency = if obj.selected then ROW_SHADOW_REST else 1,
+				})
+			end
 		end
-		if self.SelectAllShadow then
-			self.SelectAllShadow.Transparency = 1
-		end
-		if self.ClearShadow then
-			self.ClearShadow.Transparency = 1
-		end
-		self.Header.TextTransparency = 1
-		self.SearchBox.TextTransparency = 1
-		self.SelectedText.TextTransparency = 1
-		self.ConfirmBtn.TextTransparency = 1
-		self.ConfirmBtn.BackgroundTransparency = 1
-		self.CancelBtn.TextTransparency = 1
-		self.CancelBtn.BackgroundTransparency = 1
-		self.SelectAllBtn.TextTransparency = 1
-		self.SelectAllBtn.BackgroundTransparency = 1
-		self.ClearBtn.TextTransparency = 1
-		self.ClearBtn.BackgroundTransparency = 1
-		if self.SearchIcon then
-			self.SearchIcon.ImageTransparency = 1
-		end
-		if self.SelectAllIcon then
-			self.SelectAllIcon.ImageTransparency = 1
-		end
-		if self.ClearBtnIcon then
-			self.ClearBtnIcon.ImageTransparency = 1
-		end
-		if self.Divider then
-			self.Divider.BackgroundTransparency = 1
-		end
-		self.Popup.Visible = true
-		if self.Popup then
-			PopupSurface.ChromeIn(self.Popup)
-			Tween.Play(self.Popup, "Fast", { BackgroundTransparency = 0, GroupTransparency = 0 })
-		end
-		if self.Shadow then
-			Tween.Play(self.Shadow, "Fast", { Transparency = 0.5 })
-		end
-		if self.Header then
-			Tween.Play(self.Header, "Fast", { TextTransparency = 0.2 })
-		end
-		if self.SearchBox then
-			Tween.Play(self.SearchBox, "Fast", { TextTransparency = 0.4 })
-		end
-		if self.SelectedText then
-			Tween.Play(self.SelectedText, "Fast", { TextTransparency = 0.45 })
-		end
-		if self.ConfirmBtn then
-			Tween.Play(self.ConfirmBtn, "Fast", { TextTransparency = 0.2, BackgroundTransparency = 0 })
-		end
-		if self.CancelBtn then
-			Tween.Play(self.CancelBtn, "Fast", { TextTransparency = 0.5, BackgroundTransparency = 0.5 })
-		end
-		if self.Interactions then
-			Tween.Play(self.Interactions, "Fast", { BackgroundTransparency = 0.8 })
-		end
-		if self.SelectAllBtn then
-			Tween.Play(self.SelectAllBtn, "Fast", { TextTransparency = 1, BackgroundTransparency = 0 })
-		end
-		if self.ClearBtn then
-			Tween.Play(self.ClearBtn, "Fast", { TextTransparency = 1, BackgroundTransparency = 0 })
-		end
-		if self.SelectAllShadow then
-			Tween.Play(self.SelectAllShadow, "Fast", { Transparency = 0.5 })
-		end
-		if self.ClearShadow then
-			Tween.Play(self.ClearShadow, "Fast", { Transparency = 0.5 })
-		end
-		if self.SearchIcon then
-			Tween.Play(self.SearchIcon, "Fast", { ImageTransparency = 0.7 })
-		end
-		if self.SelectAllIcon then
-			Tween.Play(self.SelectAllIcon, "Fast", { ImageTransparency = 0.2 })
-		end
-		if self.ClearBtnIcon then
-			Tween.Play(self.ClearBtnIcon, "Fast", { ImageTransparency = 0.2 })
-		end
-		if self.Divider then
-			Tween.Play(self.Divider, "Fast", { BackgroundTransparency = 0.9 })
-		end
-		if self.SearchDivider then
-			Tween.Play(self.SearchDivider, "Fast", { BackgroundTransparency = 0.9 })
-		end
+		self:_connectOutsideClick()
 		if self.List then
 			if not self._scrollConnection then
 				self._scrollConnection = self.List:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
@@ -1114,6 +1521,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			end
 		end
 	end
+
 	self.Close = function(_self)
 		if not self.Popup then
 			return
@@ -1122,6 +1530,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			return
 		end
 		self.IsOpen = false
+		resetDivider(self)
 		self:_disconnectOutsideClick()
 		PopupSurface.ChromeOut(self.Popup)
 		if self._inputConnection then
@@ -1132,103 +1541,27 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			task.cancel(self._scrollbarTimer)
 			self._scrollbarTimer = nil
 		end
-		for _, obj in ipairs(self._itemObjects) do
-			if obj.button then
-				Tween.Play(obj.button, "Fast", { BackgroundTransparency = 1 })
-			end
-			if obj.nameLabel then
-				Tween.Play(obj.nameLabel, "Fast", { TextTransparency = 1 })
-			end
-			if obj.icon then
-				Tween.Play(obj.icon, "Fast", { ImageTransparency = 1 })
-			end
-			if obj.stroke then
-				Tween.Play(obj.stroke, "Fast", { Transparency = 1 })
-			end
-			if obj.shadow then
-				Tween.Play(obj.shadow, "Fast", { Transparency = 1 })
-			end
-			if obj.selectionStatus then
-				Tween.Play(obj.selectionStatus, "Fast", { BackgroundTransparency = 1 })
-			end
-			if obj.lift then
-				Tween.Play(obj.lift, "Fast", { BackgroundTransparency = 1 })
-			end
-		end
-		if self.Header then
-			Tween.Play(self.Header, "Fast", { TextTransparency = 1 })
-		end
-		if self.SearchBox then
-			Tween.Play(self.SearchBox, "Fast", { TextTransparency = 1 })
-		end
-		if self.SelectedText then
-			Tween.Play(self.SelectedText, "Fast", { TextTransparency = 1 })
-		end
-		if self.ConfirmBtn then
-			Tween.Play(self.ConfirmBtn, "Fast", { TextTransparency = 1 })
-			Tween.Play(self.ConfirmBtn, "Fast", { BackgroundTransparency = 1 })
-		end
-		if self.ConfirmShadow then
-			Tween.Play(self.ConfirmShadow, "Fast", { Transparency = 1, BlurRadius = UDim.new(0, 20) })
-		end
-		if self.CancelBtn then
-			Tween.Play(self.CancelBtn, "Fast", { TextTransparency = 1 })
-			Tween.Play(self.CancelBtn, "Fast", { BackgroundTransparency = 1 })
-		end
-		if self.CancelShadow then
-			Tween.Play(self.CancelShadow, "Fast", { Transparency = 1 })
-		end
-		if self.SelectAllBtn then
-			Tween.Play(self.SelectAllBtn, "Fast", { TextTransparency = 1 })
-			Tween.Play(self.SelectAllBtn, "Fast", { BackgroundTransparency = 1 })
-		end
-		if self.SelectAllShadow then
-			Tween.Play(self.SelectAllShadow, "Fast", { Transparency = 1 })
-		end
-		if self.SelectAllIcon then
-			Tween.Play(self.SelectAllIcon, "Fast", { ImageTransparency = 1 })
-		end
-		if self.ClearBtn then
-			Tween.Play(self.ClearBtn, "Fast", { TextTransparency = 1 })
-			Tween.Play(self.ClearBtn, "Fast", { BackgroundTransparency = 1 })
-		end
-		if self.ClearShadow then
-			Tween.Play(self.ClearShadow, "Fast", { Transparency = 1 })
-		end
-		if self.ClearBtnIcon then
-			Tween.Play(self.ClearBtnIcon, "Fast", { ImageTransparency = 1 })
-		end
-		if self.SearchIcon then
-			Tween.Play(self.SearchIcon, "Fast", { ImageTransparency = 1 })
-		end
-		if self.Divider then
-			Tween.Play(self.Divider, "Fast", { BackgroundTransparency = 1 })
-		end
-		if self.SearchDivider then
-			Tween.Play(self.SearchDivider, "Fast", { BackgroundTransparency = 1 })
-		end
-		if self.Shadow then
-			Tween.Play(self.Shadow, "Fast", { Transparency = 1 })
-		end
-		if self.Popup then
-			Tween.Play(self.Popup, "Fast", { BackgroundTransparency = 1, GroupTransparency = 1 })
-		end
-		if self.Interactions then
-			Tween.Play(self.Interactions, "Fast", { BackgroundTransparency = 1 })
-		end
 		if self._hideTimer then
 			task.cancel(self._hideTimer)
 			self._hideTimer = nil
 		end
+		Tween.Play(self.Popup, "Fast", { GroupTransparency = 1 })
+		Tween.Play(self.Shadow, "Fast", { Transparency = 1 })
+		Tween.Play(self.ConfirmShadow, "Fast", {
+			BlurRadius = UDim.new(0, CONFIRM_BLUR_REST),
+			Transparency = 1,
+		})
+		Tween.Play(self.CancelShadow, "Fast", { Transparency = 1 })
+		Tween.Play(self.SelectAllShadow, "Fast", { Transparency = 1 })
+		Tween.Play(self.ClearShadow, "Fast", { Transparency = 1 })
 		self._hideTimer = task.delay(0.35, function()
-			if not self.IsOpen then
-				if self.Popup then
-					self.Popup.Visible = false
-				end
+			if not self.IsOpen and self.Popup then
+				self.Popup.Visible = false
 			end
 			self._hideTimer = nil
 		end)
 	end
+
 	self._connectOutsideClick = function(_self)
 		if self._outsideConn then
 			return
@@ -1264,16 +1597,20 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			end
 		end)
 	end
+
 	self._disconnectOutsideClick = function(me)
 		if me._outsideConn then
 			me._outsideConn:Disconnect()
 			me._outsideConn = nil
 		end
 	end
+
 	self.Hide = function(me)
 		if not me.Popup then
 			return
 		end
+		Tween.CancelAllUnder(me.Popup)
+		resetDivider(me)
 		me.Popup.GroupTransparency = 1
 		me.Popup.Visible = false
 		me.IsOpen = false
@@ -1291,10 +1628,12 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			me._scrollbarTimer = nil
 		end
 	end
+
 	-- Cross-popup dismissal commits like a click-off.
 	self.Dismiss = function(me)
 		me:_Confirm()
 	end
+
 	self.Destroy = function(me)
 		if me._inputConnection then
 			me._inputConnection:Disconnect()
@@ -1304,8 +1643,18 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			me._scrollConnection:Disconnect()
 			me._scrollConnection = nil
 		end
+		if me._hideTimer then
+			task.cancel(me._hideTimer)
+			me._hideTimer = nil
+		end
+		if me._scrollbarTimer then
+			task.cancel(me._scrollbarTimer)
+			me._scrollbarTimer = nil
+		end
 		me:_disconnectOutsideClick()
 		if me.Popup then
+			Tween.CancelAllUnder(me.Popup)
+			me.Popup:Destroy()
 			me.Popup = nil
 		end
 		if me._cleanupCallback then
@@ -1313,9 +1662,12 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			me._cleanupCallback = nil
 		end
 	end
+
 	self._showScrollbar = function(_self)
 		-- Scrollbar.Attach owns the CanvasPosition hook; kept for existing call sites.
 	end
+
 	return self
 end
+
 return DropdownPopUp

@@ -1,6 +1,6 @@
 # Button
 
-A row you click. Nothing else to it.
+A row you click. Nothing else to it. It is a borderless neutral row with colour-only hover feedback, a subtle accent fingerprint glyph, a short click bounce on the background surface (the label text stays crisp and never scales) and a primary colour flash on click; every animation uses the Tween library and the theme repaints it live.
 
 ```lua
 section:Button({

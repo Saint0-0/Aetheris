@@ -76,23 +76,6 @@ function ThemeManager.SetColorOverride(instance, property, color)
 	end
 end
 
-function ThemeManager.ClearColorOverride(instance, property)
-	if instance and property then
-		local attr = UUID.Static("ThemeOverride_" .. property)
-		if instance:GetAttribute(attr) ~= nil then
-			instance:SetAttribute(attr, nil)
-			local props = overrideProps[instance]
-			if props then
-				props[property] = nil
-				if next(props) == nil then
-					overrideProps[instance] = nil
-				end
-			end
-			overrideCount -= 1
-		end
-	end
-end
-
 ThemeManager.THEME_KEYS = {
 	"WindowColor",
 	"WindowTransparency",
@@ -236,21 +219,36 @@ local function applyEntry(entry, theme, animate)
 	if entry.opts.live or entry.kind == "color" or entry.kind == "number" then
 		inst:SetAttribute(entry.liveAttr, value)
 	end
-	local current = inst[entry.property]
-	if current == value then
-		return
-	end
 	if animate and not entry.opts.instant and (entry.kind == "color" or entry.kind == "number") then
+		-- A stale theme tween would keep pulling the property back; cancel it before comparing.
+		Tween.CancelTaggedProperty(inst, entry.property, "Theme")
+		if inst[entry.property] == value then
+			return
+		end
 		local info = entry.tweenInfo or TweenInfoCache(entry.opts.duration or ThemeManager.ColorFadeTime)
 		Tween.Play(inst, info, { [entry.property] = value }, true, "Theme")
 	else
+		Tween.CancelProperty(inst, entry.property)
+		if inst[entry.property] == value then
+			return
+		end
 		inst[entry.property] = value
 	end
 end
 
+local function noopHandle()
+	local function noop() end
+	return {
+		SetKey = noop,
+		SetState = noop,
+		SetEnabled = noop,
+		Destroy = noop,
+	}
+end
+
 local function makeHandle(entry)
 	local handle = {}
-	function handle:SetKey(key)
+	function handle:SetKey(key, instant)
 		if ThemeManager.strict and not THEME_KEY_SET[key] then
 			error("[ThemeManager] SetKey: unknown theme key '" .. tostring(key) .. "'", 2)
 		end
@@ -258,10 +256,10 @@ local function makeHandle(entry)
 		entry.stateName = nil
 		local theme = ActiveTheme.theme
 		if theme then
-			applyEntry(entry, theme, true)
+			applyEntry(entry, theme, instant ~= true)
 		end
 	end
-	function handle:SetState(name)
+	function handle:SetState(name, instant)
 		local map = entry.stateMap
 		if not map then
 			return
@@ -283,7 +281,7 @@ local function makeHandle(entry)
 		entry.stateName = name
 		local theme = ActiveTheme.theme
 		if theme then
-			applyEntry(entry, theme, true)
+			applyEntry(entry, theme, instant ~= true)
 		end
 	end
 	function handle:SetEnabled(on)
@@ -314,11 +312,34 @@ local function bind(instance, property, themeKey, kind, opts)
 	opts = opts or {}
 
 	if instance == nil then
-		return {
-			SetState = function() end,
-			SetEnabled = function() end,
-			Destroy = function() end,
-		}
+		return noopHandle()
+	end
+	local canRead, initialValue = pcall(function()
+		return instance[property]
+	end)
+	if not canRead then
+		warn("[ThemeManager] Bind: invalid property '" .. tostring(property) .. "' on " .. tostring(instance))
+		return noopHandle()
+	end
+	if kind == "color" and typeof(initialValue) ~= "Color3" then
+		warn(
+			"[ThemeManager] Bind: property '"
+				.. tostring(property)
+				.. "' on "
+				.. tostring(instance)
+				.. " is not a Color3"
+		)
+		return noopHandle()
+	end
+	if kind == "number" and type(initialValue) ~= "number" then
+		warn(
+			"[ThemeManager] Bind: property '"
+				.. tostring(property)
+				.. "' on "
+				.. tostring(instance)
+				.. " is not a number"
+		)
+		return noopHandle()
 	end
 
 	if droppedCount >= COMPACT_THRESHOLD then
@@ -412,11 +433,20 @@ function ThemeManager.BindTransparency(instance, property, themeKey, opts)
 end
 
 function ThemeManager.Bind(instance, property, themeKey, opts)
-	local t = typeof(instance[property])
+	if instance == nil then
+		return noopHandle()
+	end
+	local canRead, propertyType = pcall(function()
+		return typeof(instance[property])
+	end)
+	if not canRead then
+		warn("[ThemeManager] Bind: invalid property '" .. tostring(property) .. "' on " .. tostring(instance))
+		return noopHandle()
+	end
 	local kind = "value"
-	if t == "Color3" then
+	if propertyType == "Color3" then
 		kind = "color"
-	elseif t == "number" then
+	elseif propertyType == "number" then
 		kind = "number"
 	end
 	return bind(instance, property, themeKey, kind, opts)

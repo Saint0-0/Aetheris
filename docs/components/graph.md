@@ -1,6 +1,6 @@
 # Graph
 
-A line graph drawn from straight segments, with a value readout in the corner. Points animate between updates, so a live feed slides instead of jumping.
+A line graph drawn from straight segments, with a value readout in the corner. Points animate between updates, so a live feed slides instead of jumping. The borderless plot uses the same translucent inset fill as Console and CodeView and floats on a soft theme-coloured shadow that repaints live when the theme switches.
 
 ```lua
 local graph = section:Graph({

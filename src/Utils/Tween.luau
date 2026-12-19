@@ -57,6 +57,28 @@ local function propertyKey(properties)
 	return table.concat(keys, ",")
 end
 
+local function removeHandle(instance, key, handle)
+	local bucket = activeTweens[instance]
+	if bucket and bucket[key] == handle then
+		bucket[key] = nil
+		if next(bucket) == nil then
+			activeTweens[instance] = nil
+		end
+	end
+	local spin = spinHandles and spinHandles[instance]
+	if spin and spin.handle == handle then
+		spin.handle = nil
+	end
+end
+
+local function bucketHandles(bucket)
+	local list = {}
+	for _, handle in pairs(bucket) do
+		list[#list + 1] = handle
+	end
+	return list
+end
+
 function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace, tag)
 	if replace == nil then
 		replace = true
@@ -69,13 +91,27 @@ function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace, ta
 	end
 
 	local key = propertyKey(properties)
-	activeTweens[instance] = activeTweens[instance] or {}
+	local props = {}
+	for prop in pairs(properties) do
+		props[tostring(prop)] = true
+	end
 
-	local existing = activeTweens[instance][key]
-	if existing and replace then
-		-- Cancel fires the old tween's Completed synchronously, so re-read the bucket.
-		existing.Tween:Cancel()
-		activeTweens[instance] = activeTweens[instance] or {}
+	local bucket = activeTweens[instance]
+	if bucket and replace then
+		-- Cancel anything that writes one of the requested properties, even under a different key.
+		local conflicts = {}
+		for _, handle in pairs(bucket) do
+			for prop in pairs(props) do
+				if handle.Props[prop] then
+					conflicts[#conflicts + 1] = handle
+					break
+				end
+			end
+		end
+		for _, handle in ipairs(conflicts) do
+			handle.Tween:Cancel()
+			removeHandle(instance, handle.Key, handle)
+		end
 	end
 
 	local tween = TweenService:Create(instance, tweenInfo, properties)
@@ -83,21 +119,24 @@ function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace, ta
 		Tween = tween,
 		Instance = instance,
 		Key = key,
+		Props = props,
 		Tag = tag,
 		Paused = false,
 	}
 
 	tween.Completed:Connect(function()
-		local bucket = activeTweens[instance]
-		if bucket and bucket[key] == handle then
-			bucket[key] = nil
-			if next(bucket) == nil then
+		local current = activeTweens[instance]
+		if current and current[key] == handle then
+			current[key] = nil
+			if next(current) == nil then
 				activeTweens[instance] = nil
 			end
 		end
 	end)
 
-	activeTweens[instance][key] = handle
+	bucket = activeTweens[instance] or {}
+	activeTweens[instance] = bucket
+	bucket[key] = handle
 	tween:Play()
 	return handle
 end
@@ -121,17 +160,7 @@ function TweenUtil.Cancel(handle)
 		return
 	end
 	handle.Tween:Cancel()
-	local bucket = activeTweens[handle.Instance]
-	if bucket then
-		bucket[handle.Key] = nil
-		if next(bucket) == nil then
-			activeTweens[handle.Instance] = nil
-		end
-	end
-	local spin = spinHandles[handle.Instance]
-	if spin and spin.handle == handle then
-		spin.handle = nil
-	end
+	removeHandle(handle.Instance, handle.Key, handle)
 end
 
 function TweenUtil.CancelAll(instance)
@@ -139,14 +168,11 @@ function TweenUtil.CancelAll(instance)
 	if not bucket then
 		return
 	end
-	for _, handle in pairs(bucket) do
+	local handles = bucketHandles(bucket)
+	for _, handle in ipairs(handles) do
 		handle.Tween:Cancel()
-		local spin = spinHandles[instance]
-		if spin and spin.handle == handle then
-			spin.handle = nil
-		end
+		removeHandle(instance, handle.Key, handle)
 	end
-	activeTweens[instance] = nil
 end
 
 function TweenUtil.CancelProperty(instance, propertyName)
@@ -154,14 +180,34 @@ function TweenUtil.CancelProperty(instance, propertyName)
 	if not bucket then
 		return
 	end
-	local key = tostring(propertyName)
-	local handle = bucket[key]
-	if handle then
-		handle.Tween:Cancel()
-		bucket[key] = nil
-		if next(bucket) == nil then
-			activeTweens[instance] = nil
+	local name = tostring(propertyName)
+	local handles = {}
+	for _, handle in pairs(bucket) do
+		if handle.Props[name] then
+			handles[#handles + 1] = handle
 		end
+	end
+	for _, handle in ipairs(handles) do
+		handle.Tween:Cancel()
+		removeHandle(instance, handle.Key, handle)
+	end
+end
+
+function TweenUtil.CancelTaggedProperty(instance, propertyName, tag)
+	local bucket = activeTweens[instance]
+	if not bucket then
+		return
+	end
+	local name = tostring(propertyName)
+	local handles = {}
+	for _, handle in pairs(bucket) do
+		if handle.Tag == tag and handle.Props[name] then
+			handles[#handles + 1] = handle
+		end
+	end
+	for _, handle in ipairs(handles) do
+		handle.Tween:Cancel()
+		removeHandle(instance, handle.Key, handle)
 	end
 end
 
@@ -178,13 +224,15 @@ function TweenUtil.CancelAllUnder(root)
 	for _, instance in ipairs(snapshot) do
 		local bucket = activeTweens[instance]
 		if bucket then
-			for key, handle in pairs(bucket) do
+			local handles = bucketHandles(bucket)
+			for _, handle in ipairs(handles) do
 				if not handle.isSpin then
 					handle.Tween:Cancel()
-					bucket[key] = nil
+					removeHandle(instance, handle.Key, handle)
 				end
 			end
-			if next(bucket) == nil then
+			bucket = activeTweens[instance]
+			if bucket and next(bucket) == nil then
 				activeTweens[instance] = nil
 			end
 		end
@@ -195,37 +243,19 @@ function TweenUtil.CancelTaggedUnder(root, tag)
 	if not root then
 		return
 	end
-	local snapshot = {}
+	local pending = {}
 	for instance, bucket in pairs(activeTweens) do
 		if instance == root or instance:IsDescendantOf(root) then
 			for _, handle in pairs(bucket) do
 				if handle.Tag == tag and not handle.isSpin then
-					table.insert(snapshot, instance)
-					break
+					pending[#pending + 1] = handle
 				end
 			end
 		end
 	end
-	for _, instance in ipairs(snapshot) do
-		local bucket = activeTweens[instance]
-		if bucket then
-			local keys = {}
-			for key, handle in pairs(bucket) do
-				if handle.Tag == tag and not handle.isSpin then
-					keys[#keys + 1] = key
-				end
-			end
-			for _, key in ipairs(keys) do
-				local handle = bucket[key]
-				if handle then
-					handle.Tween:Cancel()
-					bucket[key] = nil
-				end
-			end
-			if next(bucket) == nil then
-				activeTweens[instance] = nil
-			end
-		end
+	for _, handle in ipairs(pending) do
+		handle.Tween:Cancel()
+		removeHandle(handle.Instance, handle.Key, handle)
 	end
 end
 
@@ -415,7 +445,7 @@ end
 function TweenUtil.SetSpinWanted(instance, wanted)
 	local data = spinHandles[instance]
 	if not data then
-		return
+		return false
 	end
 	data.wanted = wanted
 	if wanted then
@@ -425,6 +455,7 @@ function TweenUtil.SetSpinWanted(instance, wanted)
 	else
 		TweenUtil.PauseSpin(instance)
 	end
+	return true
 end
 
 function TweenUtil.UngateSpin(instance)

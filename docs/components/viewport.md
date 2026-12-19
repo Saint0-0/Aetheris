@@ -26,6 +26,8 @@ section:Viewport({
 
 The camera follows the framing you pick: `"Full"` shows the whole character, the others push in. If the character dies or respawns, the viewport tracks it, and the health bar tracks the character's humanoid — it fills from the bottom and shifts red to yellow to green as health drops.
 
+The card is borderless and carries a floating halo shadow around the character display area only. The card, viewport and health track fills, the info text and the shadow repaint live on theme switches, and `ApplyTheme(theme?)` reapplies the same treatment.
+
 Page fades reach the rendered character through the viewport's `ImageTransparency`, so it dims with the rest of the page instead of popping in or out.
 
 ## Custom info rows
@@ -52,4 +54,5 @@ section:Viewport({
 | `:SetRotate(bool)` | Turn the rotation on or off. |
 | `:SetVisible(bool)` | Show or hide. |
 | `:GetVisible()` | Returns whether it is showing. |
+| `:ApplyTheme(theme?)` | Reapply the card, viewport, health bar and info text colours. |
 | `:Destroy()` | Remove the viewport. |

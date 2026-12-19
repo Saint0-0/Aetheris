@@ -12,7 +12,6 @@ local Tween = require("../Utils/Tween")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local Locale = require("../Utils/Locale")
-local PageAwareness = require("../Utils/PageAwareness")
 local UUID = require("../Utils/UUID")
 local Toggle = {}
 Toggle.__index = Toggle
@@ -134,7 +133,7 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		On = "AccentColor",
 		Off = trackOffSpec,
 	}, { state = state and "On" or "Off", duration = 0.2 })
-	local trackAlphaBinding = ThemeManager.BindTransparency(track, "Transparency", {
+	local trackAlphaBinding = ThemeManager.BindTransparency(track, "BackgroundTransparency", {
 		On = trackOnAlpha,
 		Off = trackOffAlpha,
 	}, { state = state and "On" or "Off", duration = 0.2 })
@@ -152,13 +151,16 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		state = newState
 		thumb:SetAttribute(UUID.Static("IsOn"), state)
 		local stateKey = state and "On" or "Off"
-		thumbColorBinding:SetState(stateKey)
-		trackColorBinding:SetState(stateKey)
-		trackAlphaBinding:SetState(stateKey)
-		glowAlphaBinding:SetState(stateKey)
+		local bindingInstant = not animate
+		thumbColorBinding:SetState(stateKey, bindingInstant)
+		trackColorBinding:SetState(stateKey, bindingInstant)
+		trackAlphaBinding:SetState(stateKey, bindingInstant)
+		glowAlphaBinding:SetState(stateKey, bindingInstant)
 		local targetPos = state and KNOB_ON_POS or KNOB_OFF_POS
 		local targetBgTransparency = state and 0 or KNOB_OFF_TRANSPARENCY
 		local targetLabelTransparency = state and 0.1 or 0.45
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), targetLabelTransparency)
+		thumb:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), targetBgTransparency)
 		if animate then
 			Tween.Play(thumb, "Fast", {
 				Position = targetPos,
@@ -168,31 +170,15 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 				TextTransparency = targetLabelTransparency,
 			})
 		else
+			Tween.CancelProperty(thumb, "Position")
+			Tween.CancelProperty(thumb, "BackgroundTransparency")
+			Tween.CancelProperty(label, "TextTransparency")
 			thumb.Position = targetPos
 			thumb.BackgroundTransparency = targetBgTransparency
 			label.TextTransparency = targetLabelTransparency
 		end
 		if fireCallback and Settings.Callback then
 			Settings.Callback(state)
-		end
-	end
-
-	local dimmed = false
-	local function setDimmed(on, instant)
-		dimmed = on
-		if on then
-			if instant then
-				thumb.Position = KNOB_OFF_POS
-				thumb.BackgroundTransparency = 1
-				track.BackgroundTransparency = 1
-				glow.Transparency = 1
-			else
-				Tween.Play(thumb, "Fast", { Position = KNOB_OFF_POS, BackgroundTransparency = 1 })
-				Tween.Play(track, "Fast", { BackgroundTransparency = 1 })
-				Tween.Play(glow, "Fast", { Transparency = 1 })
-			end
-		else
-			applyState(state, true, false)
 		end
 	end
 
@@ -258,28 +244,12 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		knobOffSpec.value = resolveOffColor(theme)
 		trackOffSpec.value = resolveOffColor(theme)
 		applyState(state, false, false)
-		if dimmed then
-			setDimmed(true)
-		end
 	end, row)
 
-	PageAwareness.Register(row, {
-		Gate = "PageAnimations",
-		OnInactive = function(instant)
-			setDimmed(true, instant)
-		end,
-		OnActive = function()
-			setDimmed(false)
-		end,
-	})
-
 	local function resetInteraction()
+		Tween.CancelAll(thumbScale)
 		thumbScale.Scale = 1
-		if dimmed then
-			setDimmed(true, true)
-		else
-			applyState(state, false, false)
-		end
+		applyState(state, false, false)
 	end
 
 	ComponentAPI.Apply(self, {

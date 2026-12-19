@@ -34,6 +34,7 @@ function TabHandle:Section(Settings)
 	Settings = Settings or {}
 	local side = Settings.Side or "Left"
 	local column = side == "Left" and self.ColumnLeft or self.ColumnRight
+	column = column or self.ColumnLeft or self.ColumnRight or self.ContentScroller
 	return Section.new(column, Settings, self._theme, self.Window)
 end
 function TabGroup.new(window, theme)
@@ -43,8 +44,6 @@ function TabGroup.new(window, theme)
 	self._theme = theme or {}
 	self.Tabs = {}
 	self.ActiveTab = nil
-	self._transitioning = false
-	self._spinHandles = {}
 	ThemeManager.Register(self.Window.TabList, self)
 	return self
 end
@@ -52,13 +51,13 @@ function TabGroup:_pauseSpin(gradient)
 	if not gradient then
 		return
 	end
-	Tween.PauseSpin(gradient)
+	Tween.SetSpinWanted(gradient, false)
 end
 function TabGroup:_resumeSpin(gradient, _reset)
 	if not gradient then
 		return
 	end
-	if not Tween.ResumeSpin(gradient) then
+	if not Tween.SetSpinWanted(gradient, true) then
 		Tween.StartSpin(gradient, { Rotation = 360 }, "SpinIdle")
 	end
 end
@@ -120,12 +119,11 @@ function TabGroup:Tab(Settings)
 	BackImageGradient.Rotation = 0
 	BackImageGradient.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0.000, 0),
-		NumberSequenceKeypoint.new(0.134, 0.3),
-		NumberSequenceKeypoint.new(0.242, 0.53125),
-		NumberSequenceKeypoint.new(0.371, 0.69375),
-		NumberSequenceKeypoint.new(0.484, 0.80625),
-		NumberSequenceKeypoint.new(0.590, 0.91875),
-		NumberSequenceKeypoint.new(0.681, 0.975),
+		NumberSequenceKeypoint.new(0.150, 0.09),
+		NumberSequenceKeypoint.new(0.320, 0.30),
+		NumberSequenceKeypoint.new(0.500, 0.52),
+		NumberSequenceKeypoint.new(0.680, 0.74),
+		NumberSequenceKeypoint.new(0.850, 0.93),
 		NumberSequenceKeypoint.new(1.000, 1),
 	})
 	BackImageGradient.Parent = BackImage
@@ -177,38 +175,46 @@ function TabGroup:Tab(Settings)
 	local ContentScrollerLayout = Instance.new("UIListLayout")
 	ContentScrollerLayout.Padding = UDim.new(0, 12)
 	ContentScrollerLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	ContentScrollerLayout.FillDirection = Enum.FillDirection.Horizontal
+	local fullWidth = Settings.FullWidth == true
+	ContentScrollerLayout.FillDirection = if fullWidth
+		then Enum.FillDirection.Vertical
+		else Enum.FillDirection.Horizontal
 	ContentScrollerLayout.Parent = ContentScroller
-	local ColumnLeft = Instance.new("Frame")
-	ColumnLeft.Name = UUID.Static("Left")
-	ColumnLeft.BorderSizePixel = 0
-	ColumnLeft.BackgroundTransparency = 1
-	ColumnLeft.AutomaticSize = Enum.AutomaticSize.Y
-	ColumnLeft.Size = UDim2.new(0.5, -10, 0, 0)
-	ColumnLeft.Position = UDim2.fromScale(0.512, 0)
-	ColumnLeft.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	ColumnLeft.Parent = ContentScroller
-	local ColumnLeftLayout = Instance.new("UIListLayout")
-	ColumnLeftLayout.Padding = UDim.new(0, 15)
-	ColumnLeftLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	ColumnLeftLayout.Parent = ColumnLeft
-	local ColumnRight = Instance.new("Frame")
-	ColumnRight.Name = UUID.Static("Right")
-	ColumnRight.BorderSizePixel = 0
-	ColumnRight.BackgroundTransparency = 1
-	ColumnRight.AutomaticSize = Enum.AutomaticSize.Y
-	ColumnRight.Size = UDim2.new(0.5, -10, 0, 0)
-	ColumnRight.Position = UDim2.fromScale(0.512, 0)
-	ColumnRight.LayoutOrder = 1
-	ColumnRight.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	ColumnRight.Parent = ContentScroller
-	local ColumnRightLayout = Instance.new("UIListLayout")
-	ColumnRightLayout.Padding = UDim.new(0, 15)
-	ColumnRightLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	ColumnRightLayout.Parent = ColumnRight
+	local ColumnLeft
+	local ColumnRight
+	if not fullWidth then
+		ColumnLeft = Instance.new("Frame")
+		ColumnLeft.Name = UUID.Static("Left")
+		ColumnLeft.BorderSizePixel = 0
+		ColumnLeft.BackgroundTransparency = 1
+		ColumnLeft.AutomaticSize = Enum.AutomaticSize.Y
+		ColumnLeft.Size = UDim2.new(0.5, -10, 0, 0)
+		ColumnLeft.Position = UDim2.fromScale(0.512, 0)
+		ColumnLeft.BorderColor3 = Color3.fromRGB(0, 0, 0)
+		ColumnLeft.Parent = ContentScroller
+		local ColumnLeftLayout = Instance.new("UIListLayout")
+		ColumnLeftLayout.Padding = UDim.new(0, 15)
+		ColumnLeftLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		ColumnLeftLayout.Parent = ColumnLeft
+		ColumnRight = Instance.new("Frame")
+		ColumnRight.Name = UUID.Static("Right")
+		ColumnRight.BorderSizePixel = 0
+		ColumnRight.BackgroundTransparency = 1
+		ColumnRight.AutomaticSize = Enum.AutomaticSize.Y
+		ColumnRight.Size = UDim2.new(0.5, -10, 0, 0)
+		ColumnRight.Position = UDim2.fromScale(0.512, 0)
+		ColumnRight.LayoutOrder = 1
+		ColumnRight.BorderColor3 = Color3.fromRGB(0, 0, 0)
+		ColumnRight.Parent = ContentScroller
+		local ColumnRightLayout = Instance.new("UIListLayout")
+		ColumnRightLayout.Padding = UDim.new(0, 15)
+		ColumnRightLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		ColumnRightLayout.Parent = ColumnRight
+	end
 	local tab = setmetatable({
 		Window = self.Window,
 		Name = name,
+		FullWidth = fullWidth,
 		Button = Button,
 		TabName = TabName,
 		BackImage = BackImage,
@@ -262,13 +268,12 @@ function TabGroup:Tab(Settings)
 	ThemeManager.BindColor(SelectionStatus, "BackgroundColor3", "SecondaryColor")
 	Button.MouseButton1Click:Connect(function()
 		local wasSettings = self.Window.SettingsPages.Visible
-		local previous = self.ActiveTab
 		self.Window.SettingsPages.Visible = false
 		self.Window.TabContent.Visible = true
-		self:SetActiveTab(tab)
-		if previous == tab and wasSettings then
-			PageAwareness.QueueRefresh()
+		if wasSettings then
+			PageAwareness.Refresh(true)
 		end
+		self:SetActiveTab(tab)
 	end)
 	table.insert(self.Tabs, tab)
 	if self._compact then
@@ -329,25 +334,8 @@ function TabGroup:Divider()
 	Divider.Parent = self.Window.TabList
 	return Divider
 end
-function TabGroup:RestoreActiveTab()
-	local tab = self.ActiveTab
-	if not tab then
-		return
-	end
-	for _, other in ipairs(self.Tabs) do
-		if other.FadeLayer then
-			other.FadeLayer.Visible = (other == tab)
-		end
-	end
-	if tab.FadeLayer then
-		PageFade.Snap(tab.FadeLayer, 0)
-	end
-	if self.Window and self.Window.PageTitle then
-		self.Window.PageTitle.TextTransparency = 0.4
-	end
-end
 
-function TabGroup:_applyTabVisuals(t, active)
+function TabGroup:_applyTabVisuals(t, active, instant)
 	local state = active and "Active" or "Inactive"
 	if t._bgHandle then
 		t._bgHandle:SetState(state)
@@ -367,13 +355,27 @@ function TabGroup:_applyTabVisuals(t, active)
 	if t._iconTransHandle then
 		t._iconTransHandle:SetState(state)
 	end
+	local backdrop = if active then 0 else 1
+	local selection = if active then 0 else 1
+	local selectionSize = if active then UDim2.new(0, 2, 0.7, 0) else UDim2.fromOffset(2, 0)
+	t.BackImage:SetAttribute(UUID.Static("ThemeLive_ImageTransparency"), backdrop)
+	t.SelectionStatus:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), selection)
+	if instant then
+		-- A pill switch runs while the window is hidden; the restore fade reads
+		-- these attributes, so snap the values instead of tweening into that fade.
+		Tween.CancelProperty(t.BackImage, "ImageTransparency")
+		Tween.CancelProperty(t.SelectionStatus, "BackgroundTransparency")
+		Tween.CancelProperty(t.SelectionStatus, "Size")
+		t.BackImage.ImageTransparency = backdrop
+		t.SelectionStatus.BackgroundTransparency = selection
+		t.SelectionStatus.Size = selectionSize
+	else
+		Tween.Play(t.BackImage, "Fast", { ImageTransparency = backdrop })
+		Tween.Play(t.SelectionStatus, "OnOff", { BackgroundTransparency = selection, Size = selectionSize })
+	end
 	if active then
-		Tween.Play(t.BackImage, "Fast", { ImageTransparency = 0 })
-		Tween.Play(t.SelectionStatus, "OnOff", { BackgroundTransparency = 0, Size = UDim2.new(0, 2, 0.7, 0) })
 		self:_resumeSpin(t.BackImageGradient, true)
 	else
-		Tween.Play(t.BackImage, "Fast", { ImageTransparency = 1 })
-		Tween.Play(t.SelectionStatus, "OnOff", { BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 0) })
 		self:_pauseSpin(t.BackImageGradient)
 	end
 end
@@ -402,27 +404,33 @@ function TabGroup:SetActiveTab(tab)
 	end
 	local title = self.Window and self.Window.PageTitle
 
+	local instant = w ~= nil and w._windowFaded == true
 	if previous then
-		self:_applyTabVisuals(previous, false)
+		self:_applyTabVisuals(previous, false, instant)
 	end
-	self:_applyTabVisuals(tab, true)
+	self:_applyTabVisuals(tab, true, instant)
 
 	if self.Window and self.Window._windowFaded then
 		for _, other in ipairs(self.Tabs) do
 			if other.FadeLayer then
 				local isTarget = (other == tab)
 				other.FadeLayer.Visible = isTarget
-				PageFade.Snap(other.FadeLayer, isTarget and 0 or 1)
+				if isTarget then
+					PageFade.Snap(other.FadeLayer, 0)
+				elseif other._shown then
+					PageFade.Snap(other.FadeLayer, 1)
+				end
 			end
 		end
 		if title then
 			setPageTitle(title, tab)
 		end
-		PageAwareness.QueueRefresh()
+		PageAwareness.QueueRefresh(true)
 		return
 	end
 
 	if previous == nil then
+		PageAwareness.SetActiveIn(tab.ContentScroller, true, true)
 		tab.FadeLayer.Visible = true
 		PageFade.Snap(tab.FadeLayer, 1)
 		PageFade.Show(tab.FadeLayer, false)
@@ -431,10 +439,12 @@ function TabGroup:SetActiveTab(tab)
 			setPageTitle(title, tab)
 			Tween.Play(title, "Fast", { TextTransparency = 0.4 })
 		end
-		PageAwareness.QueueRefresh()
+		PageAwareness.QueueRefresh(true)
 		return
 	end
 
+	PageAwareness.SetActiveIn(tab.ContentScroller, true, true)
+	PageAwareness.SetActiveIn(previous.ContentScroller, true, true)
 	tab.FadeLayer.Visible = true
 	if title then
 		setPageTitle(title, tab)
@@ -447,8 +457,8 @@ function TabGroup:SetActiveTab(tab)
 		if previous.FadeLayer then
 			previous.FadeLayer.Visible = false
 		end
+		PageAwareness.SetActiveIn(previous.ContentScroller, false, true)
 	end)
-	PageAwareness.QueueRefresh()
 end
 
 function TabGroup:SetActiveTabByName(name)

@@ -46,6 +46,8 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		CornerRadius = 6,
 		Stroke = false,
 		ComponentContainer = false,
+		BindLabelColor = false,
+		BindLabelTransparency = false,
 	})
 	local headerBar = Instance.new("Frame")
 	headerBar.Name = UUID.Static("HeaderBar")
@@ -70,10 +72,6 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	displayCorner.Parent = display
 	local displayScale = Instance.new("UIScale")
 	displayScale.Parent = display
-	local displayStroke = Instance.new("UIStroke")
-	displayStroke.Transparency = 0.8
-	displayStroke.Color = Color3.fromRGB(255, 255, 255)
-	displayStroke.Parent = display
 	local displayShadow = Instance.new("UIShadow")
 	displayShadow.Color = defaultColor
 	displayShadow.Transparency = 0.5
@@ -137,21 +135,34 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		chevron.ImageTransparency = 0.5
 		displayScale.Scale = 1
 	end
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		label.TextColor3 = t.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+		local textTransparency = t.PrimaryTextTransparency or 0.45
+		label.TextTransparency = textTransparency
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		chevron.ImageColor3 = t.AccentColor or chevron.ImageColor3
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
 	self.Destroy = function(me)
 		if me._isOpen and me._popup and me._popup.Close then
 			me._popup:Close()
 		end
-		ThemeManager.UnbindInstance(label)
-		ThemeManager.UnbindInstance(chevron)
+		if unregisterTheme then
+			unregisterTheme()
+			unregisterTheme = nil
+		end
 		Tween.CancelAll(chevron)
 		Tween.CancelAll(displayScale)
 		if row.Parent then
 			row:Destroy()
 		end
 	end
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(chevron, "ImageColor3", "AccentColor")
 	updateDisplay()
 	ComponentAPI.Apply(self, {
 		Root = row,
@@ -221,6 +232,9 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 			ClosePopup = function(me)
 				me._isOpen = false
 				Tween.Play(me.Chevron, "Smooth", { Rotation = 0 })
+			end,
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
 			end,
 		},
 	})

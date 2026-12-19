@@ -7,8 +7,6 @@
 	Copyright (c) 2026 Saint0-0
 ]]
 
-local SettingsStore = require("../Core/Settings/SettingsStore")
-
 local PageAwareness = {}
 
 local attachedWindow = nil
@@ -42,27 +40,21 @@ local function isActiveRoot(root)
 	return isActiveIn(root, currentActivePage())
 end
 
--- OnActive always restores; OnSleep and OnWake never gate, so loops always stop.
+-- OnActive restores; OnSleep and OnWake never gate, so loops always stop.
 local function fire(entry, active, instant)
 	if active then
 		if entry.OnWake then
 			pcall(entry.OnWake)
 		end
 		if entry.OnActive then
-			pcall(entry.OnActive)
+			pcall(entry.OnActive, instant)
 		end
 	else
 		if entry.OnSleep then
 			pcall(entry.OnSleep, instant)
 		end
 		if entry.OnInactive then
-			local allowed = true
-			if entry.Gate then
-				allowed = SettingsStore.Get(entry.Gate) ~= false
-			end
-			if allowed then
-				pcall(entry.OnInactive, instant)
-			end
+			pcall(entry.OnInactive, instant)
 		end
 	end
 end
@@ -73,42 +65,72 @@ end
 
 function PageAwareness.Detach()
 	attachedWindow = nil
-	for token in pairs(entries) do
+	local snapshot = {}
+	for _, entry in pairs(entries) do
+		snapshot[#snapshot + 1] = entry.token
+	end
+	for _, token in ipairs(snapshot) do
 		PageAwareness.Unregister(token)
 	end
 	table.clear(entries)
 	nextToken = 0
 end
 
-function PageAwareness.Refresh()
+function PageAwareness.Refresh(instant)
 	if not attachedWindow then
 		return
 	end
+	instant = instant == true
 	local page = currentActivePage()
 	local snapshot = {}
 	for _, entry in pairs(entries) do
-		table.insert(snapshot, entry)
+		snapshot[#snapshot + 1] = entry
 	end
 	for _, entry in ipairs(snapshot) do
 		if entries[entry.token] then
 			local now = isActiveIn(entry.root, page)
 			if now ~= entry.active then
 				entry.active = now
-				fire(entry, now)
+				fire(entry, now, instant)
 			end
 		end
 	end
 end
 
+-- Flips only entries inside one incoming or outgoing page scope.
+function PageAwareness.SetActiveIn(scope, active, instant)
+	if not scope then
+		return
+	end
+	active = active == true
+	instant = instant == true
+	local snapshot = {}
+	for _, entry in pairs(entries) do
+		if entry.root == scope or entry.root:IsDescendantOf(scope) then
+			snapshot[#snapshot + 1] = entry
+		end
+	end
+	for _, entry in ipairs(snapshot) do
+		if entries[entry.token] and entry.active ~= active then
+			entry.active = active
+			fire(entry, active, instant)
+		end
+	end
+end
+
 local refreshQueued = false
-function PageAwareness.QueueRefresh()
+local queuedInstant = false
+function PageAwareness.QueueRefresh(instant)
+	queuedInstant = queuedInstant or instant == true
 	if refreshQueued then
 		return
 	end
 	refreshQueued = true
 	task.defer(function()
 		refreshQueued = false
-		PageAwareness.Refresh()
+		local runInstant = queuedInstant
+		queuedInstant = false
+		PageAwareness.Refresh(runInstant)
 	end)
 end
 
@@ -126,7 +148,6 @@ function PageAwareness.Register(root, handlers)
 		OnInactive = handlers.OnInactive,
 		OnSleep = handlers.OnSleep,
 		OnWake = handlers.OnWake,
-		Gate = handlers.Gate,
 		active = isActiveRoot(root),
 	}
 	entries[token] = entry
@@ -140,36 +161,12 @@ function PageAwareness.Register(root, handlers)
 		end)
 		entry._conn = conn
 	end
-	if entry.OnInactive or entry.OnSleep then
+	if entry.active then
+		fire(entry, true, true)
+	elseif entry.OnInactive or entry.OnSleep then
 		fire(entry, false, true)
 	end
-	if entry.active then
-		task.defer(function()
-			local live = entries[token]
-			if live and live.active then
-				fire(live, true)
-			end
-		end)
-	end
 	return token
-end
-
-function PageAwareness.ReapplyGates()
-	local snapshot = {}
-	for _, entry in pairs(entries) do
-		if entry.Gate and not entry.active then
-			table.insert(snapshot, entry)
-		end
-	end
-	for _, entry in ipairs(snapshot) do
-		if entries[entry.token] then
-			if SettingsStore.Get(entry.Gate) ~= false then
-				pcall(entry.OnInactive)
-			else
-				pcall(entry.OnActive)
-			end
-		end
-	end
 end
 
 function PageAwareness.Unregister(token)

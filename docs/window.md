@@ -38,6 +38,7 @@ A saved setting always beats the value you pass here: if the player changed the 
 | Method | Description |
 | --- | --- |
 | `:Tab(name, icon)` | Add a sidebar page. Returns the tab. |
+| `:Plugins(name, icon, opts)` | Add a full-width Plugins & Scripts catalog page. Returns its controller. See [Plugins & Scripts Hub](hub.md). |
 | `:Divider()` | Separator between tabs. |
 | `:SetTitle(string)` | Change the title text. |
 | `:SetTheme(string)` | Repaint everything to another theme. |
@@ -57,6 +58,21 @@ A saved setting always beats the value you pass here: if the player changed the 
 | `:OnDestroy(callback)` | Run something when the window is destroyed. |
 | `:Close()` | Close the window from code. Same as `:Destroy()`. |
 | `:Destroy()` | Tear the window down. |
+
+## Plugins & Scripts Hub
+
+`window:Plugins` is the shortcut for a full-width catalog page. It returns a page controller with `Plugin`, `Script`, `AddSource`, `Refresh` and the rest of the Hub API:
+
+```lua
+local page = window:Plugins("Plugins", Aetheris.Icons.plug, {
+	Title = "Plugins & Scripts",
+	Sources = {
+		{ Id = "my-catalog", Type = "json", Url = "https://example.com/catalog.json" },
+	},
+})
+```
+
+The full options, item definition and source format live in [Plugins & Scripts Hub](hub.md).
 
 ## Changelog
 
@@ -93,7 +109,7 @@ Toasts stack in the corner and dismiss themselves. `UINotification` blocks until
 
 ## Layout
 
-The window drags, resizes and maximizes from its edges, and the search box filters the active tab's rows as you type. `SetCompact(true)` swaps the sidebar for a pill row of tabs, which is the mobile-friendly view. Everything repaints live on `SetTheme`.
+The window drags, resizes and maximizes from its edges, and the search box filters the active tab's rows as you type; its panel fades in with a floating halo shadow while the box is focused and fades back out when it loses focus. `SetCompact(true)` swaps the sidebar for a pill row of tabs, which is the mobile-friendly view. The sidebar tab list sizes its scroll canvas from the tab layout's measured content with 8 px of trailing padding (vertical in expanded mode, horizontal in compact mode after the compact left pad), so scrolling stops just past the last tab instead of overshooting when tabs, modes or window sizes change. Everything repaints live on `SetTheme`.
 
 Tabs and sections are covered in [Core Concepts](core-concepts.md).
 

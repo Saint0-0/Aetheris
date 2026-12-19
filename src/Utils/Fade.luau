@@ -92,32 +92,15 @@ end
 
 -- Sequences ------------------------------------------------------------------
 
-local function sequenceValues(seq)
-	local low, high = 1, 0
-	local keypoints = seq.Keypoints
-	for _, keypoint in ipairs(keypoints) do
-		low = math.min(low, keypoint.Value)
-		high = math.max(high, keypoint.Value)
-	end
-	return low, high, #keypoints
-end
-
--- A gradient only needs its own entry when its alpha pattern actually renders.
-local function gradientFades(grad)
-	local seq = grad.Transparency
-	if typeof(seq) ~= "NumberSequence" then
-		return false
-	end
-	local low, high = sequenceValues(seq)
-	return low < 1 - EPSILON and high > EPSILON
-end
-
 local function hiddenSequence(seq)
 	local keypoints = seq.Keypoints
 	local count = #keypoints
+	if count <= 1 then
+		return NumberSequence.new(1)
+	end
 	local out = table.create(count)
 	for index, keypoint in ipairs(keypoints) do
-		out[index] = NumberSequenceKeypoint.new(keypoint.Time, 1, if count > 1 then keypoint.Envelope else 0)
+		out[index] = NumberSequenceKeypoint.new(keypoint.Time, 1, 0)
 	end
 	return NumberSequence.new(out)
 end
@@ -131,16 +114,57 @@ local function sequenceAt(seq, progress)
 	end
 	local keypoints = seq.Keypoints
 	local count = #keypoints
+	if count <= 1 then
+		local value = keypoints[1] and keypoints[1].Value or 0
+		local mixed = math.clamp(value + (1 - value) * progress, 0, 1)
+		return NumberSequence.new({
+			NumberSequenceKeypoint.new(0, mixed, 0),
+			NumberSequenceKeypoint.new(1, mixed, 0),
+		})
+	end
 	local out = table.create(count)
 	for index, keypoint in ipairs(keypoints) do
-		local value = keypoint.Value + (1 - keypoint.Value) * progress
-		out[index] = NumberSequenceKeypoint.new(keypoint.Time, value, if count > 1 then keypoint.Envelope else 0)
+		local value = math.clamp(keypoint.Value + (1 - keypoint.Value) * progress, 0, 1)
+		local envelope = math.clamp(keypoint.Envelope, 0, 1)
+		envelope = math.min(envelope, value, 1 - value)
+		out[index] = NumberSequenceKeypoint.new(keypoint.Time, value, envelope)
 	end
 	return NumberSequence.new(out)
 end
 
--- Two gradients with the same keypoint times mix point by point, so a restore
--- keeps the alpha pattern instead of flattening it.
+local MAX_SEQUENCE_KEYPOINTS = 20
+
+local function sampleKeypoints(keypoints, count, time)
+	if count == 0 then
+		return 0, 0
+	end
+	local function unpackAt(kp)
+		local envelope = if count > 1 then math.clamp(kp.Envelope, 0, 1) else 0
+		return math.clamp(kp.Value, 0, 1), envelope
+	end
+	if count == 1 or time <= keypoints[1].Time then
+		return unpackAt(keypoints[1])
+	end
+	local last = keypoints[count]
+	if time >= last.Time then
+		return unpackAt(last)
+	end
+	for index = 1, count - 1 do
+		local a = keypoints[index]
+		local b = keypoints[index + 1]
+		if time <= b.Time then
+			local span = b.Time - a.Time
+			local ratio = if span > 0 then math.clamp((time - a.Time) / span, 0, 1) else 1
+			local av, ae = unpackAt(a)
+			local bv, be = unpackAt(b)
+			return av + (bv - av) * ratio, ae + (be - ae) * ratio
+		end
+	end
+	return unpackAt(last)
+end
+
+-- Two gradients mix at their union of keypoint times, so mismatched keypoint
+-- counts still restore the alpha pattern instead of flattening it.
 local function mixSequence(from, to, progress)
 	if progress <= EPSILON then
 		return from
@@ -150,15 +174,47 @@ local function mixSequence(from, to, progress)
 	end
 	local fromPoints = from.Keypoints
 	local toPoints = to.Keypoints
-	local count = math.min(#fromPoints, #toPoints)
-	local out = table.create(count)
-	for index = 1, count do
-		local a = fromPoints[index]
-		local b = toPoints[index]
-		local value = a.Value + (b.Value - a.Value) * progress
-		out[index] = NumberSequenceKeypoint.new(a.Time, value, if count > 1 then a.Envelope else 0)
+	local fromCount = #fromPoints
+	local toCount = #toPoints
+	local times = { 0, 1 }
+	for index = 1, fromCount do
+		times[#times + 1] = math.clamp(fromPoints[index].Time, 0, 1)
 	end
-	return NumberSequence.new(out)
+	for index = 1, toCount do
+		times[#times + 1] = math.clamp(toPoints[index].Time, 0, 1)
+	end
+	table.sort(times)
+	local unique = {}
+	for _, t in ipairs(times) do
+		local previous = unique[#unique]
+		if previous == nil or t - previous > 1e-5 then
+			unique[#unique + 1] = t
+		end
+	end
+	local function sample(t)
+		local av, ae = sampleKeypoints(fromPoints, fromCount, t)
+		local bv, be = sampleKeypoints(toPoints, toCount, t)
+		local value = math.clamp(av + (bv - av) * progress, 0, 1)
+		local envelope = math.clamp(ae + (be - ae) * progress, 0, 1)
+		envelope = math.min(envelope, value, 1 - value)
+		return value, envelope
+	end
+	local points
+	if #unique > MAX_SEQUENCE_KEYPOINTS then
+		points = table.create(MAX_SEQUENCE_KEYPOINTS)
+		for index = 1, MAX_SEQUENCE_KEYPOINTS do
+			local t = (index - 1) / (MAX_SEQUENCE_KEYPOINTS - 1)
+			local value, envelope = sample(t)
+			points[index] = NumberSequenceKeypoint.new(t, value, envelope)
+		end
+	else
+		points = table.create(#unique)
+		for index, t in ipairs(unique) do
+			local value, envelope = sample(t)
+			points[index] = NumberSequenceKeypoint.new(t, value, envelope)
+		end
+	end
+	return NumberSequence.new(points)
 end
 
 -- Video ----------------------------------------------------------------------
@@ -190,9 +246,9 @@ end
 
 local function classify(list, inst)
 	if inst:IsA("UIGradient") then
-		if inst:GetAttribute(VIDEO_ATTRIBUTE) == true or gradientFades(inst) then
-			push(list, inst, "Transparency", MODE_SEQUENCE)
-		end
+		-- Capture every gradient: one that happens to be fully transparent while a
+		-- shape rebuild runs still owns its rest pattern and must be restored.
+		push(list, inst, "Transparency", MODE_SEQUENCE)
 		return
 	end
 	if inst:IsA("UIStroke") or inst:IsA("UIShadow") then
@@ -258,13 +314,14 @@ local function buildShape(root, skipRoots)
 end
 
 local function shapeFor(root, skipRoots)
+	skipRoots = skipRoots == true
 	local cached = shapes[root]
 	if cached and cached.skipRoots == skipRoots and not cached.dirty then
-		return cached.list
+		return cached
 	end
 	local list = buildShape(root, skipRoots)
 	if not cached then
-		cached = { list = list, dirty = false, skipRoots = skipRoots }
+		cached = { list = list, dirty = false, skipRoots = skipRoots, revision = 1 }
 		shapes[root] = cached
 		root.DescendantAdded:Connect(function()
 			cached.dirty = true
@@ -276,60 +333,148 @@ local function shapeFor(root, skipRoots)
 		cached.list = list
 		cached.dirty = false
 		cached.skipRoots = skipRoots
+		cached.revision = (cached.revision or 0) + 1
 	end
-	return list
+	return cached
 end
 
 -- Capture and apply ----------------------------------------------------------
 
+local function readProperty(inst, prop, mode)
+	local value = inst[prop]
+	if mode == MODE_SEQUENCE then
+		if typeof(value) ~= "NumberSequence" then
+			return nil
+		end
+	elseif type(value) ~= "number" then
+		return nil
+	end
+	return value
+end
+
+local function makeEntry(inst, prop, mode, rest)
+	return {
+		inst = inst,
+		prop = prop,
+		mode = mode,
+		live = rest,
+		rest = rest,
+		hidden = if mode == MODE_SEQUENCE then hiddenSequence(rest) elseif mode == MODE_VEIL then 0 else 1,
+		liveAttr = if mode == MODE_SEQUENCE then nil else liveAttr(prop),
+	}
+end
+
 local function capture(root, skipRoots)
+	skipRoots = skipRoots == true
 	local shape = shapeFor(root, skipRoots)
+	local list = shape.list
 	local entries = {}
-	for index = 1, #shape, 3 do
-		local inst = shape[index]
-		local prop = shape[index + 1]
-		local mode = shape[index + 2]
+	for index = 1, #list, 3 do
+		local inst = list[index]
+		local prop = list[index + 1]
+		local mode = list[index + 2]
 		if inst.Parent then
-			local live = inst[prop]
-			if mode == MODE_SEQUENCE then
-				if typeof(live) ~= "NumberSequence" then
-					live = nil
-				end
-			elseif type(live) ~= "number" then
-				live = nil
-			end
+			local live = readProperty(inst, prop, mode)
 			entries[#entries + 1] = { inst = inst, prop = prop, mode = mode, live = live }
 		end
 	end
 	-- Reset hover and press looks first, so the captured rest is the settled one.
 	Interaction.ResetUnder(root)
-	for _, entry in ipairs(entries) do
-		local rest = entry.inst[entry.prop]
-		if entry.mode == MODE_SEQUENCE then
-			if typeof(rest) ~= "NumberSequence" then
-				rest = nil
-			end
-		elseif type(rest) ~= "number" then
-			rest = nil
-		end
-		entry.rest = rest
-		entry.live = entry.live or rest
-		entry.hidden = if entry.mode == MODE_SEQUENCE
-			then hiddenSequence(rest)
-			elseif entry.mode == MODE_VEIL then 0
-			else 1
-		entry.liveAttr = if entry.mode == MODE_SEQUENCE then nil else liveAttr(entry.prop)
-	end
 	local kept = {}
+	local index = {}
 	for _, entry in ipairs(entries) do
-		if entry.rest ~= nil then
+		local rest = readProperty(entry.inst, entry.prop, entry.mode)
+		if rest ~= nil then
+			entry.rest = rest
+			entry.live = entry.live or rest
+			entry.hidden = if entry.mode == MODE_SEQUENCE
+				then hiddenSequence(rest)
+				elseif entry.mode == MODE_VEIL then 0
+				else 1
+			entry.liveAttr = if entry.mode == MODE_SEQUENCE then nil else liveAttr(entry.prop)
 			kept[#kept + 1] = entry
+			local bucket = index[entry.inst]
+			if not bucket then
+				bucket = {}
+				index[entry.inst] = bucket
+			end
+			bucket[entry.prop] = entry
 		end
 	end
-	return { entries = kept, progress = 0, hidden = false }
+	return {
+		entries = kept,
+		index = index,
+		root = root,
+		skipRoots = skipRoots,
+		revision = shape.revision,
+		progress = 0,
+		hidden = false,
+		fresh = true,
+	}
+end
+
+local function valueAt(entry, progress)
+	return entry.rest + (entry.hidden - entry.rest) * progress
+end
+
+-- The tree can gain or lose descendants mid-fade. Merge the cached shape
+-- against the live one without discarding surviving entries or their rest.
+local function reconcileState(state)
+	local root = state.root
+	if not root then
+		return false
+	end
+	local shape = shapeFor(root, state.skipRoots)
+	if state.revision == shape.revision then
+		return false
+	end
+	state.revision = shape.revision
+	local list = shape.list
+	local index = state.index or {}
+	local oldEntries = state.entries
+	local kept = {}
+	local nextIndex = {}
+	local changed = false
+	for i = 1, #list, 3 do
+		local inst = list[i]
+		local prop = list[i + 1]
+		local mode = list[i + 2]
+		if inst.Parent then
+			local bucket = index[inst]
+			local entry = bucket and bucket[prop]
+			if entry and entry.mode ~= mode then
+				entry = nil
+			end
+			if not entry then
+				local rest = readProperty(inst, prop, mode)
+				if rest ~= nil then
+					entry = makeEntry(inst, prop, mode, rest)
+					changed = true
+				end
+			end
+			if entry then
+				kept[#kept + 1] = entry
+				local nextBucket = nextIndex[inst]
+				if not nextBucket then
+					nextBucket = {}
+					nextIndex[inst] = nextBucket
+				end
+				nextBucket[prop] = entry
+			end
+		end
+	end
+	if #kept ~= #oldEntries then
+		changed = true
+	end
+	if changed then
+		state.entries = kept
+		state.index = nextIndex
+	end
+	return changed
 end
 
 local function refreshRest(state)
+	reconcileState(state)
 	for _, entry in ipairs(state.entries) do
 		if entry.liveAttr and entry.inst.Parent then
 			local live = entry.inst:GetAttribute(entry.liveAttr)
@@ -337,15 +482,19 @@ local function refreshRest(state)
 				entry.rest = live
 			end
 		end
+		if entry.mode == MODE_SEQUENCE then
+			entry.hidden = hiddenSequence(entry.rest)
+		elseif entry.mode == MODE_VEIL then
+			entry.hidden = 0
+		else
+			entry.hidden = 1
+		end
 	end
 end
 
-local function valueAt(entry, progress)
-	return entry.rest + (entry.hidden - entry.rest) * progress
-end
-
 local function applyState(state, progress, force)
-	local changed = force or state.lastProgress ~= progress
+	local reconciled = reconcileState(state)
+	local changed = force or reconciled or state.lastProgress ~= progress
 	state.lastProgress = progress
 	state.progress = progress
 	for _, entry in ipairs(state.entries) do
@@ -372,13 +521,16 @@ local function applyRecord(record, eased)
 	local state = record.state
 	local origins = record.origins
 	local hiding = record.to >= 0.5
-	for index, entry in ipairs(state.entries) do
+	reconcileState(state)
+	for _, entry in ipairs(state.entries) do
 		local inst = entry.inst
 		if inst.Parent then
 			local target = if hiding then entry.hidden else entry.rest
-			local from = origins[index]
+			local from = origins[entry]
 			if from == nil then
-				from = target
+				local current = readProperty(inst, entry.prop, entry.mode)
+				from = current or (if hiding then entry.hidden else entry.rest)
+				origins[entry] = from
 			end
 			if entry.mode == MODE_SEQUENCE then
 				inst[entry.prop] = mixSequence(from, target, eased)
@@ -456,7 +608,10 @@ end
 function finishRecord(record)
 	local root = record.root
 	local state = record.state
-	activeByRoot[root] = nil
+	if activeByRoot[root] == record then
+		activeByRoot[root] = nil
+	end
+	state.hidden = record.to >= 0.5
 	state.progress = record.to
 	applyState(state, record.to, true)
 	if record.to <= 0 then
@@ -464,7 +619,6 @@ function finishRecord(record)
 			states[root] = nil
 		end
 	else
-		state.hidden = true
 		local generation = record.generation
 		task.delay(0.05, function()
 			if generations[root] == generation and states[root] == state and state.hidden then
@@ -477,13 +631,24 @@ function finishRecord(record)
 	end
 end
 
+local function scheduleHiddenReapply(root, state, generation)
+	task.delay(0.05, function()
+		if generations[root] == generation and states[root] == state and state.hidden then
+			applyState(state, 1, true)
+		end
+	end)
+end
+
 local function start(root, state, target, instant, preset, onComplete)
+	local hiding = target >= 0.5
 	local generation = bump(root)
 	cancelRecord(root)
+	reconcileState(state)
 	cancelConflicts(state)
-	root:SetAttribute(HIDDEN_ATTRIBUTE, target >= 0.5)
-	state.hidden = target >= 0.5
+	root:SetAttribute(HIDDEN_ATTRIBUTE, hiding)
+	state.hidden = hiding
 	if instant then
+		state.fresh = false
 		state.progress = target
 		applyState(state, target, true)
 		if target <= 0 then
@@ -491,12 +656,7 @@ local function start(root, state, target, instant, preset, onComplete)
 				states[root] = nil
 			end
 		else
-			local generationAtSnap = generation
-			task.delay(0.05, function()
-				if generations[root] == generationAtSnap and states[root] == state and state.hidden then
-					applyState(state, 1, true)
-				end
-			end)
+			scheduleHiddenReapply(root, state, generation)
 		end
 		if onComplete then
 			onComplete()
@@ -504,23 +664,32 @@ local function start(root, state, target, instant, preset, onComplete)
 		return
 	end
 	local info = resolvePreset(preset)
-	local from = state.progress or (if target >= 0.5 then 0 else 1)
+	local from = state.progress or (if hiding then 0 else 1)
 	local distance = math.abs(target - from)
-	-- A fresh hide fades from the look that was on screen; anything else fades
-	-- from the value that is actually applied right now.
-	local origins = table.create(#state.entries)
-	local useLive = target >= 0.5 and from <= EPSILON
-	for index, entry in ipairs(state.entries) do
-		local value = if useLive and entry.live ~= nil then entry.live else entry.inst[entry.prop]
+	-- A fresh hide fades from the look that was on screen; a show from fully
+	-- hidden starts at the hidden endpoints, so nothing flashes before easing.
+	local origins = {}
+	local useLive = hiding and state.fresh and from <= EPSILON
+	local fromHidden = not hiding and from >= 1 - EPSILON
+	for _, entry in ipairs(state.entries) do
+		local value
+		if fromHidden then
+			value = entry.hidden
+		elseif useLive then
+			value = entry.live
+		else
+			value = entry.inst[entry.prop]
+		end
 		if entry.mode == MODE_SEQUENCE then
 			if typeof(value) ~= "NumberSequence" then
-				value = if target >= 0.5 then entry.hidden else entry.rest
+				value = if hiding then entry.hidden else entry.rest
 			end
 		elseif type(value) ~= "number" then
-			value = if target >= 0.5 then entry.hidden else entry.rest
+			value = if hiding then entry.hidden else entry.rest
 		end
-		origins[index] = value
+		origins[entry] = value
 	end
+	state.fresh = false
 	local record = {
 		root = root,
 		state = state,
@@ -537,11 +706,14 @@ local function start(root, state, target, instant, preset, onComplete)
 	active[#active + 1] = record
 	activeByRoot[root] = record
 	ensureDriver()
+	applyRecord(record, 0)
 end
 
 -- Public API ----------------------------------------------------------------
 
 function Fade.Set(root, hidden, instant, preset, onComplete, skipRoots)
+	hidden = hidden == true
+	skipRoots = skipRoots == true
 	if not root then
 		if onComplete then
 			onComplete()
@@ -554,8 +726,9 @@ function Fade.Set(root, hidden, instant, preset, onComplete, skipRoots)
 		state = states[root]
 		if not state or state.skipRoots ~= skipRoots then
 			state = capture(root, skipRoots)
-			state.skipRoots = skipRoots
 			states[root] = state
+		else
+			reconcileState(state)
 		end
 	else
 		state = states[root]
@@ -570,10 +743,12 @@ function Fade.Set(root, hidden, instant, preset, onComplete, skipRoots)
 		end
 		refreshRest(state)
 	end
-	start(root, state, if hidden then 1 else 0, instant, preset, onComplete)
+	start(root, state, if hidden then 1 else 0, instant == true, preset, onComplete)
 end
 
 function Fade.Snap(root, hidden, skipRoots)
+	hidden = hidden == true
+	skipRoots = skipRoots == true
 	if not root then
 		return
 	end
@@ -583,8 +758,9 @@ function Fade.Snap(root, hidden, skipRoots)
 		state = states[root]
 		if not state or state.skipRoots ~= skipRoots then
 			state = capture(root, skipRoots)
-			state.skipRoots = skipRoots
 			states[root] = state
+		else
+			reconcileState(state)
 		end
 	else
 		state = states[root]
@@ -596,16 +772,19 @@ function Fade.Snap(root, hidden, skipRoots)
 		end
 		refreshRest(state)
 	end
-	bump(root)
+	local generation = bump(root)
 	cancelRecord(root)
 	cancelConflicts(state)
 	local target = if hidden then 1 else 0
-	root:SetAttribute(HIDDEN_ATTRIBUTE, hidden == true)
-	state.hidden = hidden == true
+	root:SetAttribute(HIDDEN_ATTRIBUTE, hidden)
+	state.hidden = hidden
+	state.fresh = false
 	state.progress = target
 	applyState(state, target, true)
 	if not hidden and states[root] == state then
 		states[root] = nil
+	elseif hidden then
+		scheduleHiddenReapply(root, state, generation)
 	end
 end
 
@@ -614,16 +793,21 @@ function Fade.Targets(root, skipRoots, hidden)
 	if not root then
 		return {}
 	end
+	skipRoots = skipRoots == true
 	local state
 	if hidden then
 		state = states[root]
-		if not state then
+		if not state or state.skipRoots ~= skipRoots then
 			state = capture(root, skipRoots)
-			state.skipRoots = skipRoots
 			states[root] = state
+		else
+			reconcileState(state)
 		end
 	else
 		state = states[root]
+		if state then
+			reconcileState(state)
+		end
 	end
 	if not state then
 		return {}
@@ -660,8 +844,9 @@ function Fade.Unmanaged(root, skipRoots)
 	if not root then
 		return {}
 	end
+	skipRoots = skipRoots == true
 	local covered = {}
-	local shape = shapeFor(root, skipRoots)
+	local shape = shapeFor(root, skipRoots).list
 	for index = 1, #shape, 3 do
 		local inst = shape[index]
 		local prop = shape[index + 1]
@@ -679,10 +864,7 @@ function Fade.Unmanaged(root, skipRoots)
 	local function check(inst)
 		local bucket = covered[inst]
 		if inst:IsA("UIGradient") then
-			if
-				(inst:GetAttribute(VIDEO_ATTRIBUTE) == true or gradientFades(inst))
-				and not (bucket and bucket.Transparency)
-			then
+			if not (bucket and bucket.Transparency) then
 				miss(inst, "gradient transparency")
 			end
 			return
@@ -760,6 +942,7 @@ end
 function Fade.ReassertHidden()
 	for root, state in pairs(states) do
 		if state.hidden and root.Parent then
+			reconcileState(state)
 			applyState(state, state.progress, true)
 		end
 	end
@@ -800,22 +983,24 @@ function Fade.Decorations(group, hidden, instant, preset)
 		return
 	end
 	for _, d in ipairs(getDecorations(group)) do
-		local base = d:GetAttribute(liveAttr("Transparency"))
-		if base == nil then
-			base = d:GetAttribute(DECORATION_BASE)
-		end
-		if base == nil then
-			if d.Transparency < 1 then
-				base = d.Transparency
-				d:SetAttribute(DECORATION_BASE, base)
+		if d.Parent then
+			local base = d:GetAttribute(liveAttr("Transparency"))
+			if base == nil then
+				base = d:GetAttribute(DECORATION_BASE)
 			end
-		end
-		local target = if hidden then 1 else (base or d.Transparency)
-		if instant then
-			Tween.CancelProperty(d, "Transparency")
-			d.Transparency = target
-		else
-			Tween.Play(d, preset or Fade.PRESET, { Transparency = target })
+			if base == nil then
+				if d.Transparency < 1 then
+					base = d.Transparency
+					d:SetAttribute(DECORATION_BASE, base)
+				end
+			end
+			local target = if hidden then 1 else (base or d.Transparency)
+			if instant then
+				Tween.CancelProperty(d, "Transparency")
+				d.Transparency = target
+			else
+				Tween.Play(d, preset or Fade.PRESET, { Transparency = target })
+			end
 		end
 	end
 end
@@ -824,10 +1009,6 @@ function Fade.InvalidateDecorations()
 	for _, entry in pairs(decorationCache) do
 		entry.dirty = true
 	end
-end
-
-function Fade.ActiveCount()
-	return #active
 end
 
 return Fade

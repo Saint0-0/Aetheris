@@ -24,6 +24,9 @@ local DEFAULT_HEIGHT = 120
 local DEFAULT_MAX_POINTS = 60
 local LINE_THICKNESS = 2
 local DOT_SIZE = 5
+local panelShadowBlur = 18
+local panelShadowOffsetY = 6
+local panelShadowRestTransparency = 0.45
 
 local function copyPoints(points)
 	local copy = {}
@@ -103,7 +106,7 @@ function Graph.new(parent, Settings, theme)
 	root.Name = UUID.Static("Graph")
 	root.BorderSizePixel = 0
 	root.BackgroundColor3 = theme.ComponentBackgroundColor
-	root.BackgroundTransparency = theme.ComponentBackgroundTransparency or 0.985
+	root.BackgroundTransparency = theme.ComponentBackgroundTransparency or 0
 	root.AutomaticSize = Enum.AutomaticSize.Y
 	root.Size = UDim2.fromScale(1, 0)
 	root.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -176,13 +179,25 @@ function Graph.new(parent, Settings, theme)
 	plot.BorderSizePixel = 0
 	plot.ClipsDescendants = true
 	plot.BackgroundColor3 = theme.InputBackgroundColor or theme.ComponentBackgroundColor
-	plot.BackgroundTransparency = 0.88
+	plot.BackgroundTransparency = 0.15
 	plot.Size = UDim2.new(1, 0, 0, height)
 	plot.LayoutOrder = 1
 	plot.Parent = root
 	local plotCorner = Instance.new("UICorner")
 	plotCorner.CornerRadius = UDim.new(0, 6)
 	plotCorner.Parent = plot
+
+	-- Mask the shadow behind the translucent plot so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, panelShadowBlur)
+	panelShadow.Offset = UDim2.fromOffset(0, panelShadowOffsetY)
+	panelShadow.Transparency = panelShadowRestTransparency
+	panelShadow.Color = theme.PopupShadowColor or theme.NotificationShadowColor or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = plot
+	self._panelShadow = panelShadow
+
 	ThemeManager.BindColor(plot, "BackgroundColor3", "InputBackgroundColor")
 
 	local grid = Instance.new("Frame")
@@ -467,6 +482,7 @@ function Graph.new(parent, Settings, theme)
 
 	ThemeManager.OnThemeApplied(function(applied)
 		self._paintedColor = nil
+		panelShadow.Color = applied.PopupShadowColor or applied.NotificationShadowColor or panelShadow.Color
 		if self._showGrid then
 			for _, line in ipairs(gridLines) do
 				line.BackgroundColor3 = applied.TertiaryColor or gridColor

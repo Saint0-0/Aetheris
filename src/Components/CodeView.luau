@@ -36,6 +36,12 @@ local gutterWidth = 36
 local codeX = gutterWidth - 4
 local relayoutDelay = 0.12
 local copyButtonSize = 22
+local iconRestTransparency = 0.35
+local iconHoverTransparency = 0.1
+local iconPressTransparency = 0
+local panelShadowBlur = 18
+local panelShadowOffsetY = 6
+local panelShadowRestTransparency = 0.45
 
 -- A monospaced font keeps line numbers and code columns aligned.
 local monoFont = Font.fromEnum(Enum.Font.Code)
@@ -114,11 +120,9 @@ function CodeView.new(parent, Settings, theme)
 			return
 		end
 		self._hoveringCopy = false
-		Tween.CancelAll(self._copyScale)
 		Tween.CancelAll(self._copyIcon)
 		Tween.CancelAll(self._copyFlash)
-		self._copyScale.Scale = 1
-		self._copyIcon.ImageTransparency = 0.35
+		self._copyIcon.ImageTransparency = iconRestTransparency
 		self._copyFlash.BackgroundTransparency = 1
 		self._copyIcon.Image = Icons["clipboard"] or self._copyIcon.Image
 		self._copyVersion += 1
@@ -134,6 +138,11 @@ function CodeView.new(parent, Settings, theme)
 			Locale.set(me._title, "Text", tostring(newName or ""))
 			me._title.Visible = newName ~= nil and newName ~= ""
 		end,
+		Methods = {
+			ApplyTheme = function(_, newTheme)
+				self:_applyTheme(newTheme)
+			end,
+		},
 	})
 
 	return self
@@ -147,24 +156,14 @@ function CodeView:_build()
 	main.BorderSizePixel = 0
 	main.BackgroundColor3 = theme.ComponentBackgroundColor or Color3.fromRGB(30, 30, 34)
 	main.BackgroundTransparency = theme.ComponentBackgroundTransparency or 0
+	main:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), main.BackgroundTransparency)
 	main.Size = UDim2.new(1, 0, 0, self._height + titleHeight + padding * 2)
 	main.Parent = self._parent
 	self._main = main
-	ThemeManager.BindColor(main, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(main, "BackgroundTransparency", "ComponentBackgroundTransparency")
 
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 8)
 	corner.Parent = main
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	stroke.Transparency = theme.StrokeTransparency or 0.9
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = main
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
-	stroke.Transparency = theme.StrokeTransparency or 0.9
 
 	local title = Instance.new("TextLabel")
 	title.Name = UUID.Static("Title")
@@ -177,12 +176,12 @@ function CodeView:_build()
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
 	title.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+	title.TextTransparency = theme.PrimaryTextTransparency or 0.1
+	title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), title.TextTransparency)
 	title.Position = UDim2.fromOffset(padding, 7)
 	title.Size = UDim2.new(1, -(padding * 2 + copyButtonSize + 8), 0, titleHeight)
 	title.Visible = self._name ~= nil and self._name ~= ""
 	title.Parent = main
-	ThemeManager.BindColor(title, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(title, "TextTransparency", "PrimaryTextTransparency")
 	self._title = title
 
 	local copyBtn = Instance.new("ImageButton")
@@ -199,17 +198,6 @@ function CodeView:_build()
 	local copyCorner = Instance.new("UICorner")
 	copyCorner.CornerRadius = UDim.new(0, 6)
 	copyCorner.Parent = copyBtn
-	ThemeManager.BindColor(copyBtn, "BackgroundColor3", "InputBackgroundColor")
-
-	local copyStroke = Instance.new("UIStroke")
-	copyStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	copyStroke.Transparency = theme.StrokeTransparency or 0.9
-	copyStroke.Thickness = 0.7
-	copyStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	copyStroke.Parent = copyBtn
-	ThemeManager.BindColor(copyStroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(copyStroke, "Transparency", "StrokeTransparency")
-	copyStroke.Transparency = theme.StrokeTransparency or 0.9
 
 	local copyFlash = Instance.new("Frame")
 	copyFlash.Name = UUID.Static("CopyFlash")
@@ -221,7 +209,6 @@ function CodeView:_build()
 	local flashCorner = Instance.new("UICorner")
 	flashCorner.CornerRadius = UDim.new(0, 6)
 	flashCorner.Parent = copyFlash
-	ThemeManager.BindColor(copyFlash, "BackgroundColor3", "PrimaryColor")
 
 	local copyIcon = Instance.new("ImageLabel")
 	copyIcon.Name = UUID.Static("CopyIcon")
@@ -229,47 +216,44 @@ function CodeView:_build()
 	copyIcon.BorderSizePixel = 0
 	copyIcon.Image = Icons["clipboard"] or ""
 	copyIcon.ImageColor3 = theme.AccentColor or Color3.fromRGB(120, 140, 255)
-	copyIcon.ImageTransparency = 0.35
+	copyIcon.ImageTransparency = iconRestTransparency
 	copyIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	copyIcon.Position = UDim2.fromScale(0.5, 0.5)
 	copyIcon.Size = UDim2.fromOffset(13, 13)
 	copyIcon.Parent = copyBtn
-	ThemeManager.BindColor(copyIcon, "ImageColor3", "AccentColor")
-
-	local copyScale = Instance.new("UIScale")
-	copyScale.Scale = 1
-	copyScale.Parent = copyBtn
 
 	self._copyBtn = copyBtn
-	self._copyScale = copyScale
 	self._copyIcon = copyIcon
 	self._copyFlash = copyFlash
 	self._copyVersion = 0
-
-	local ICON_BASE = 0.35
-	local ICON_HOVER = 0.1
 
 	copyBtn.MouseEnter:Connect(function()
 		if self._destroyed then
 			return
 		end
 		self._hoveringCopy = true
-		Tween.Play(copyIcon, "Smooth", { ImageTransparency = ICON_HOVER })
-		Tween.Play(copyScale, "HoverIn", { Scale = 1.02 })
+		Tween.Play(copyIcon, "Smooth", { ImageTransparency = iconHoverTransparency })
 	end)
 	copyBtn.MouseLeave:Connect(function()
 		if self._destroyed then
 			return
 		end
 		self._hoveringCopy = false
-		Tween.Play(copyIcon, "Smooth", { ImageTransparency = ICON_BASE })
-		Tween.Play(copyScale, "HoverOut", { Scale = 1 })
+		Tween.Play(copyIcon, "Smooth", { ImageTransparency = iconRestTransparency })
 	end)
 	copyBtn.MouseButton1Down:Connect(function()
-		Tween.Play(copyScale, "Fast", { Scale = 0.97 })
+		if self._destroyed then
+			return
+		end
+		Tween.Play(copyIcon, "Fast", { ImageTransparency = iconPressTransparency })
 	end)
 	copyBtn.MouseButton1Up:Connect(function()
-		Tween.Play(copyScale, "HoverIn", { Scale = self._hoveringCopy and 1.02 or 1 })
+		if self._destroyed then
+			return
+		end
+		Tween.Play(copyIcon, "Smooth", {
+			ImageTransparency = self._hoveringCopy and iconHoverTransparency or iconRestTransparency,
+		})
 	end)
 
 	table.insert(
@@ -318,19 +302,21 @@ function CodeView:_build()
 	panel.BackgroundTransparency = 0.15
 	panel.Parent = main
 	self._panel = panel
-	ThemeManager.BindColor(panel, "BackgroundColor3", "InputBackgroundColor")
 
 	local panelCorner = Instance.new("UICorner")
 	panelCorner.CornerRadius = UDim.new(0, 6)
 	panelCorner.Parent = panel
 
-	local panelStroke = Instance.new("UIStroke")
-	panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	panelStroke.Color = theme.StrokeColor or Color3.fromRGB(255, 255, 255)
-	panelStroke.Transparency = 0.9
-	panelStroke.Parent = panel
-	ThemeManager.BindColor(panelStroke, "Color", "StrokeColor")
-	self._panelStroke = panelStroke
+	-- Mask the shadow behind the translucent panel so only the outer halo shows.
+	local panelShadow = Instance.new("UIShadow")
+	panelShadow.Name = UUID.Static("PanelShadow")
+	panelShadow.ShowBehindParent = false
+	panelShadow.BlurRadius = UDim.new(0, panelShadowBlur)
+	panelShadow.Offset = UDim2.fromOffset(0, panelShadowOffsetY)
+	panelShadow.Transparency = panelShadowRestTransparency
+	panelShadow.Color = theme.PopupShadowColor or theme.NotificationShadowColor or Color3.fromRGB(0, 0, 0)
+	panelShadow.Parent = panel
+	self._panelShadow = panelShadow
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = UUID.Static("Scroll")
@@ -378,14 +364,14 @@ function CodeView:_build()
 	box.TextYAlignment = Enum.TextYAlignment.Top
 	box.RichText = false
 	box.TextColor3 = theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+	box.TextTransparency = theme.PrimaryTextTransparency or 0.1
+	box:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), box.TextTransparency)
 	box.Position = UDim2.fromOffset(codeX, 0)
 	box.Size = UDim2.new(1, -codeX, 0, 0)
 	box.Text = ""
 	box.Visible = false
 	box.Parent = editStack
 	self._box = box
-	ThemeManager.BindColor(box, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(box, "TextTransparency", "PrimaryTextTransparency")
 
 	local gutterClip = Instance.new("Frame")
 	gutterClip.Name = UUID.Static("GutterClip")
@@ -412,7 +398,6 @@ function CodeView:_build()
 	gutterLayout.VerticalAlignment = Enum.VerticalAlignment.Top
 	gutterLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	gutterLayout.Parent = gutterInner
-	self._gutterLayout = gutterLayout
 
 	table.insert(
 		self._conns,
@@ -450,9 +435,6 @@ end
 
 function CodeView:_buildRows()
 	for _, row in ipairs(self._rows) do
-		for _, descendant in ipairs(row:GetDescendants()) do
-			ThemeManager.UnbindInstance(descendant)
-		end
 		row:Destroy()
 	end
 	table.clear(self._rows)
@@ -462,6 +444,7 @@ function CodeView:_buildRows()
 
 	local lines = splitLines(self._text)
 	local rich = splitLines(SyntaxHighlight.Render(self._text, self._language, self._palette))
+	local textTransparency = self._theme.PrimaryTextTransparency or 0.1
 
 	for index in ipairs(lines) do
 		local row = Instance.new("Frame")
@@ -489,7 +472,6 @@ function CodeView:_buildRows()
 		num.Size = UDim2.fromOffset(gutterWidth - 8, 0)
 		num.AutomaticSize = Enum.AutomaticSize.Y
 		num.Parent = row
-		ThemeManager.BindColor(num, "TextColor3", "SecondaryTextColor")
 
 		local code = Instance.new("TextLabel")
 		code.Name = UUID.Static("CodeLine")
@@ -503,14 +485,14 @@ function CodeView:_buildRows()
 		code.TextXAlignment = Enum.TextXAlignment.Left
 		code.TextYAlignment = Enum.TextYAlignment.Top
 		code.TextColor3 = self._theme.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
+		code.TextTransparency = textTransparency
+		code:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
 		-- A single space keeps empty lines from collapsing.
 		code.Text = if rich[index] ~= nil and rich[index] ~= "" then rich[index] else " "
 		code.Position = UDim2.fromOffset(codeX, 0)
 		code.Size = UDim2.new(1, -codeX, 0, 0)
 		code.AutomaticSize = Enum.AutomaticSize.Y
 		code.Parent = row
-		ThemeManager.BindColor(code, "TextColor3", "PrimaryTextColor")
-		ThemeManager.BindTransparency(code, "TextTransparency", "PrimaryTextTransparency")
 
 		if self._editable then
 			row.InputBegan:Connect(function(input)
@@ -602,7 +584,6 @@ function CodeView:_relayout()
 
 	for _, child in ipairs(self._gutterInner:GetChildren()) do
 		if child:IsA("TextLabel") then
-			ThemeManager.UnbindInstance(child)
 			child:Destroy()
 		end
 	end
@@ -622,7 +603,6 @@ function CodeView:_relayout()
 		num.Size = UDim2.new(1, -8, 0, rowHeight)
 		num.LayoutOrder = index
 		num.Parent = self._gutterInner
-		ThemeManager.BindColor(num, "TextColor3", "SecondaryTextColor")
 	end
 	self:_syncGutterPosition()
 end
@@ -635,13 +615,41 @@ function CodeView:_applyTheme(liveTheme)
 	if self._destroyed then
 		return
 	end
-	self._theme = ThemeManager.GetTheme(liveTheme)
-	self._palette = buildPalette(self._theme)
-	self._panel.BackgroundTransparency = 0.15
-	self._panelStroke.Transparency = 0.9
+	local theme = ThemeManager.GetTheme(liveTheme)
+	self._theme = theme
+	self._palette = buildPalette(theme)
+
+	self._main.BackgroundColor3 = theme.ComponentBackgroundColor or self._main.BackgroundColor3
+	local componentTransparency = theme.ComponentBackgroundTransparency or 0
+	self._main.BackgroundTransparency = componentTransparency
+	self._main:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), componentTransparency)
+
+	local textTransparency = theme.PrimaryTextTransparency or 0.1
+	self._title.TextColor3 = theme.PrimaryTextColor or self._title.TextColor3
+	self._title.TextTransparency = textTransparency
+	self._title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+
+	self._copyBtn.BackgroundColor3 = theme.InputBackgroundColor or self._copyBtn.BackgroundColor3
+	Tween.CancelAll(self._copyFlash)
+	self._copyFlash.BackgroundColor3 = theme.PrimaryColor or self._copyFlash.BackgroundColor3
 	self._copyFlash.BackgroundTransparency = 1
-	self._copyIcon.ImageTransparency = if self._hoveringCopy then 0.1 else 0.35
+	Tween.CancelAll(self._copyIcon)
+	self._copyIcon.ImageColor3 = theme.AccentColor or self._copyIcon.ImageColor3
+	self._copyIcon.ImageTransparency = if self._hoveringCopy then iconHoverTransparency else iconRestTransparency
+
+	self._panel.BackgroundColor3 = theme.InputBackgroundColor or self._panel.BackgroundColor3
+	self._panel.BackgroundTransparency = 0.15
+	self._panelShadow.Color = theme.PopupShadowColor or theme.NotificationShadowColor or self._panelShadow.Color
+	self._box.TextColor3 = theme.PrimaryTextColor or self._box.TextColor3
+	self._box.TextTransparency = textTransparency
+	self._box:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+
 	if self._editing then
+		for _, child in ipairs(self._gutterInner:GetChildren()) do
+			if child:IsA("TextLabel") then
+				child.TextColor3 = theme.SecondaryTextColor or child.TextColor3
+			end
+		end
 		self:_scheduleRelayout()
 	else
 		self:_rerenderRows()
@@ -654,12 +662,20 @@ function CodeView:_rerenderRows()
 		return
 	end
 	local rich = splitLines(SyntaxHighlight.Render(self._text, self._language, self._palette))
+	local textTransparency = self._theme.PrimaryTextTransparency or 0.1
 	for index, row in ipairs(self._rows) do
+		local num = row:FindFirstChild(UUID.Static("LineNumber"))
+		if num then
+			num.TextColor3 = self._theme.SecondaryTextColor or num.TextColor3
+		end
 		local code = row:FindFirstChild(UUID.Static("CodeLine"))
 		if not code then
 			self:_buildRows()
 			return
 		end
+		code.TextColor3 = self._theme.PrimaryTextColor or code.TextColor3
+		code.TextTransparency = textTransparency
+		code:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
 		local line = rich[index]
 		code.Text = if line ~= nil and line ~= "" then line else " "
 	end
@@ -715,10 +731,6 @@ function CodeView:Destroy()
 		self._unregisterTheme = nil
 	end
 	if self._main then
-		for _, descendant in ipairs(self._main:GetDescendants()) do
-			ThemeManager.UnbindInstance(descendant)
-		end
-		ThemeManager.UnbindInstance(self._main)
 		self._main:Destroy()
 		self._main = nil
 	end

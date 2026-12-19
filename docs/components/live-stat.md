@@ -2,6 +2,8 @@
 
 A big number with a label, a change chip and an optional icon. The digits roll like an odometer when the value changes, and the card tints a soft accent wash, bar and icon tile toward the change direction.
 
+The card is borderless: a soft accent wash, spinning sheen, left accent bar, icon tile and accent glow follow the active theme and repaint live on theme switches.
+
 ```lua
 local stat = section:LiveStat({
 	Name = "Coins",

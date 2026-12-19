@@ -2,7 +2,7 @@
 
 Attaches the gradient a bare `VideoFrame` fades through.
 
-`VideoFrame.Transparency` does not affect the rendered video, so an attached `UIGradient` named `FadeGradient` carries the fade instead. The gradient is tagged with `IsVideoFade`, and the [Fade](tree-fade.md) engine picks it up automatically: it captures the `NumberSequence`, mixes it keypoint by keypoint, and restores it with the rest of the page.
+`VideoFrame.Transparency` does not affect the rendered video, so an attached `UIGradient` named `FadeGradient` carries the fade instead. The gradient is tagged with `IsVideoFade`, and the [Fade](fade.md) engine picks it up automatically: it captures the `NumberSequence`, mixes it keypoint by keypoint, and restores it with the rest of the page.
 
 ```lua
 local VideoFade = require(ReplicatedStorage.Aetheris.Utils.VideoFade)

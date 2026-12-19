@@ -809,12 +809,6 @@ function KeyServices.SaveRecord(record)
 	end
 end
 
-function KeyServices.ClearRecord()
-	if type(delfile) == "function" then
-		pcall(delfile, recordPath())
-	end
-end
-
 local MAX_SAVED_KEYS = 8
 
 function KeyServices.GetSavedKeys(record)

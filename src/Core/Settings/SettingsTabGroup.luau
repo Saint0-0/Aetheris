@@ -108,8 +108,6 @@ function SettingsTabGroup.new(window, theme)
 	self._theme = theme or {}
 	self.Tabs = {}
 	self.ActiveTab = nil
-	self._transitioning = false
-	self._spinHandles = {}
 
 	self.Bar = Instance.new("Frame")
 	self.Bar.Name = UUID.Static("SettingsTabBar")
@@ -172,14 +170,14 @@ function SettingsTabGroup:_pauseSpin(gradient)
 	if not gradient then
 		return
 	end
-	Tween.PauseSpin(gradient)
+	Tween.SetSpinWanted(gradient, false)
 end
 
 function SettingsTabGroup:_resumeSpin(gradient, _reset)
 	if not gradient then
 		return
 	end
-	if not Tween.ResumeSpin(gradient) then
+	if not Tween.SetSpinWanted(gradient, true) then
 		Tween.StartSpin(gradient, { Rotation = 360 }, "SpinIdle")
 	end
 end
@@ -240,12 +238,11 @@ function SettingsTabGroup:Tab(Settings)
 	BackImageGradient.Rotation = 0
 	BackImageGradient.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0.000, 0),
-		NumberSequenceKeypoint.new(0.134, 0.3),
-		NumberSequenceKeypoint.new(0.242, 0.53125),
-		NumberSequenceKeypoint.new(0.371, 0.69375),
-		NumberSequenceKeypoint.new(0.484, 0.80625),
-		NumberSequenceKeypoint.new(0.590, 0.91875),
-		NumberSequenceKeypoint.new(0.681, 0.975),
+		NumberSequenceKeypoint.new(0.150, 0.09),
+		NumberSequenceKeypoint.new(0.320, 0.30),
+		NumberSequenceKeypoint.new(0.500, 0.52),
+		NumberSequenceKeypoint.new(0.680, 0.74),
+		NumberSequenceKeypoint.new(0.850, 0.93),
 		NumberSequenceKeypoint.new(1.000, 1),
 	})
 	BackImageGradient.Parent = BackImage
@@ -434,6 +431,7 @@ function SettingsTabGroup:SetActiveTab(tab)
 	end
 
 	local w = self.Window
+	local settingsVisible = w ~= nil and w.SettingsPages ~= nil and w.SettingsPages.Visible and not w._minimized
 	if w and w.SearchBox and w.SearchBox.Text ~= "" then
 		if previous and previous.Page then
 			SearchFilter.Clear(previous.Page)
@@ -444,13 +442,33 @@ function SettingsTabGroup:SetActiveTab(tab)
 	end
 
 	if previous == nil then
+		if settingsVisible then
+			PageAwareness.SetActiveIn(tab.Page, true, true)
+			tab.FadeLayer.Visible = true
+			PageFade.Snap(tab.FadeLayer, 1)
+			PageFade.Show(tab.FadeLayer, false)
+			tab._shown = true
+			self:_applyActiveVisuals(tab)
+			self:_resumeSpin(tab.BackImageGradient, true)
+			return
+		end
 		tab.FadeLayer.Visible = true
-		PageFade.Snap(tab.FadeLayer, 1)
-		PageFade.Show(tab.FadeLayer, false)
+		PageFade.Snap(tab.FadeLayer, 0)
 		tab._shown = true
 		self:_applyActiveVisuals(tab)
 		self:_resumeSpin(tab.BackImageGradient, true)
-		PageAwareness.Refresh()
+		return
+	end
+
+	if not settingsVisible then
+		previous.FadeLayer.Visible = false
+		previous._shown = false
+		PageFade.Snap(previous.FadeLayer, 0)
+		self:_applyInactiveVisuals(previous)
+		tab.FadeLayer.Visible = true
+		PageFade.Snap(tab.FadeLayer, 0)
+		tab._shown = true
+		self:_applyActiveVisuals(tab)
 		return
 	end
 
@@ -458,6 +476,8 @@ function SettingsTabGroup:SetActiveTab(tab)
 	self:_applyActiveVisuals(tab)
 
 	tab.FadeLayer.Visible = true
+	PageAwareness.SetActiveIn(tab.Page, true, true)
+	PageAwareness.SetActiveIn(previous.Page, true, true)
 	if not tab._shown then
 		tab._shown = true
 		PageFade.Snap(tab.FadeLayer, 1)
@@ -466,24 +486,8 @@ function SettingsTabGroup:SetActiveTab(tab)
 		if previous.FadeLayer then
 			previous.FadeLayer.Visible = false
 		end
+		PageAwareness.SetActiveIn(previous.Page, false, true)
 	end)
-	PageAwareness.Refresh()
-end
-
-function SettingsTabGroup:RestoreActivePage()
-	local tab = self.ActiveTab
-	if not tab then
-		return
-	end
-	for _, other in ipairs(self.Tabs) do
-		if other.FadeLayer then
-			other.FadeLayer.Visible = (other == tab)
-		end
-	end
-	if tab.FadeLayer then
-		PageFade.Snap(tab.FadeLayer, 0)
-	end
-	self:RefreshTitle()
 end
 
 function SettingsTabGroup:SetActiveTabByName(name)

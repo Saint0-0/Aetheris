@@ -10,7 +10,6 @@
 local Tween = require("../../Utils/Tween")
 local Sound = require("../../Utils/Sound")
 local SettingsStore = require("./SettingsStore")
-local PageAwareness = require("../../Utils/PageAwareness")
 local Constants = require("../../Constants")
 local Locale = require("../../Utils/Locale")
 local UUID = require("../../Utils/UUID")
@@ -146,14 +145,6 @@ function UISettings.Build(window, tab)
 		Callback = function(state)
 			Tween.SetSpinsEnabled(state)
 			SettingsStore.Set("SpinsEnabled", state)
-		end,
-	})
-	behaviourSection:Toggle({
-		Name = "Page Animations",
-		Default = SettingsStore.Get("PageAnimations") ~= false,
-		Callback = function(state)
-			SettingsStore.Set("PageAnimations", state)
-			PageAwareness.ReapplyGates()
 		end,
 	})
 	behaviourSection:Toggle({

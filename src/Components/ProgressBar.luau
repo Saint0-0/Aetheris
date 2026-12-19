@@ -1,8 +1,9 @@
 --[[
 	Aetheris/Components/ProgressBar.luau
 
-	Read-only progress bar: label, track, spinning gradient fill and an optional
-	readout. SetValue animates the fill.
+	Borderless read-only progress bar: label, track, spinning gradient fill
+	and an optional readout. One live theme repaint keeps the row, fill,
+	sheen and shadow in sync; SetValue animates the fill.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -38,7 +39,10 @@ function ProgressBar.new(parent, Settings, theme)
 		LabelWidth = 0.59985,
 		LabelHeight = 0.31745,
 		LabelPosition = UDim2.fromScale(0, 0.12063),
+		BindLabelColor = false,
+		BindLabelTransparency = false,
 	})
+	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), label.TextTransparency)
 	local holder = Instance.new("Frame")
 	holder.Name = UUID.Static("ProgressBarHolder")
 	holder.BorderSizePixel = 0
@@ -48,12 +52,14 @@ function ProgressBar.new(parent, Settings, theme)
 	holder.Position = UDim2.fromScale(0.5003, 0.72338)
 	holder.BorderColor3 = Color3.fromRGB(255, 255, 255)
 	holder.Parent = row
+	holder:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), 0)
 	local holderCorner = Instance.new("UICorner")
 	holderCorner.CornerRadius = UDim.new(0, 5)
 	holderCorner.Parent = holder
 	local holderShadow = Instance.new("UIShadow")
 	-- Page fades make the holder translucent, so the shadow cannot sit behind the track.
 	holderShadow.ShowBehindParent = false
+	holderShadow.Color = theme.ComponentShadowColor or holderShadow.Color
 	holderShadow.Parent = holder
 	local visual = Instance.new("Frame")
 	visual.Name = UUID.Static("Visual")
@@ -62,6 +68,7 @@ function ProgressBar.new(parent, Settings, theme)
 	visual.Size = UDim2.fromScale(0, 1)
 	visual.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	visual.Parent = holder
+	visual:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), 0)
 	local visualCorner = Instance.new("UICorner")
 	visualCorner.CornerRadius = UDim.new(0, 6)
 	visualCorner.Parent = visual
@@ -70,6 +77,7 @@ function ProgressBar.new(parent, Settings, theme)
 	backImage.BorderSizePixel = 0
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	backImage.ImageTransparency = 0.5
+	backImage:SetAttribute(UUID.Static("ThemeLive_ImageTransparency"), 0.5)
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
 	WallpaperManager.ApplyThumb(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
@@ -98,7 +106,7 @@ function ProgressBar.new(parent, Settings, theme)
 	stats.BorderSizePixel = 0
 	stats.TextSize = 12
 	stats.TextXAlignment = Enum.TextXAlignment.Right
-	stats.TextTransparency = theme.PrimaryTextTransparency
+	stats.TextTransparency = theme.PrimaryTextTransparency or 0.45
 	stats.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
 	stats.FontFace = Constants.Font(Enum.FontWeight.Regular)
 	stats.TextColor3 = theme.PrimaryTextColor
@@ -110,6 +118,7 @@ function ProgressBar.new(parent, Settings, theme)
 	stats.Text = ""
 	stats.Position = UDim2.fromScale(1, 0.12063)
 	stats.Parent = row
+	stats:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), stats.TextTransparency)
 	self.Row = row
 	self.Label = label
 	self.Holder = holder
@@ -120,10 +129,6 @@ function ProgressBar.new(parent, Settings, theme)
 	self.MinValue = minValue
 	self.MaxValue = maxValue
 	self.Color = color
-	-- A custom colour is override-locked against theme switches.
-	if color then
-		ThemeManager.SetColorOverride(visual, "BackgroundColor3", color)
-	end
 	self.Animate = animate
 	self._spinTween = nil
 	self._currentValue = nil
@@ -153,18 +158,42 @@ function ProgressBar.new(parent, Settings, theme)
 	if spinEnabled then
 		startSpin()
 	end
-	ThemeManager.BindColor(label, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(label, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(stats, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(stats, "TextTransparency", "PrimaryTextTransparency")
-	ThemeManager.BindColor(holder, "BackgroundColor3", "Undercolor")
-	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
-	ThemeManager.OnThemeApplied(function(applied)
-		WallpaperManager.ApplyThumb(backImage, applied, "Base")
-	end, row)
-	ThemeManager.Bind(backImage, "Visible", "WallpaperEnabled")
-	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
-	ThemeManager.Register(row, self)
+
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		WallpaperManager.ApplyThumb(backImage, t, "Base")
+		backImage.Visible = not (t and t.WallpaperEnabled == false)
+		local backTransparency = 0.5
+		backImage.ImageTransparency = backTransparency
+		backImage:SetAttribute(UUID.Static("ThemeLive_ImageTransparency"), backTransparency)
+		holder.BackgroundColor3 = t.Undercolor or holder.BackgroundColor3
+		holder.BackgroundTransparency = 0
+		holder:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), 0)
+		holderShadow.Color = t.ComponentShadowColor or holderShadow.Color
+		visual.BackgroundColor3 = self.Color or t.PrimaryColor or visual.BackgroundColor3
+		visual.BackgroundTransparency = 0
+		visual:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), 0)
+		label.TextColor3 = t.PrimaryTextColor or label.TextColor3
+		local labelTransparency = t.PrimaryTextTransparency or 0.45
+		label.TextTransparency = labelTransparency
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), labelTransparency)
+		stats.TextColor3 = t.PrimaryTextColor or stats.TextColor3
+		local statsTransparency = t.PrimaryTextTransparency or 0.45
+		stats.TextTransparency = statsTransparency
+		stats:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), statsTransparency)
+		local value = self._currentValue or currentValue
+		local span = self.MaxValue - self.MinValue
+		local ratio = if span > 0 then math.clamp((value - self.MinValue) / span, 0, 1) else 0
+		visual.Size = UDim2.fromScale(ratio, 1)
+		updateStats(value)
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
+
 	ComponentAPI.Apply(self, {
 		Root = row,
 		Label = label,
@@ -200,9 +229,9 @@ function ProgressBar.new(parent, Settings, theme)
 				self.MaxValue = newMax
 				self:SetValue(self._currentValue, true)
 			end,
-			SetColor = function(_, newColor)
-				self.Color = newColor
-				ThemeManager.SetColorOverride(self.Visual, "BackgroundColor3", newColor)
+			SetColor = function(me, newColor)
+				me.Color = newColor
+				me.Visual.BackgroundColor3 = newColor or theme.PrimaryColor or me.Visual.BackgroundColor3
 			end,
 			EnableSpinning = function(_, enabled)
 				if enabled then
@@ -211,28 +240,16 @@ function ProgressBar.new(parent, Settings, theme)
 					stopSpin()
 				end
 			end,
-			ApplyTheme = function(me, newTheme)
-				theme = ThemeManager.GetTheme(newTheme)
-				me._theme = theme
-				WallpaperManager.ApplyThumb(backImage, theme, "Base")
-				holder.BackgroundTransparency = 0
-				visual.BackgroundTransparency = 0
-				backImage.ImageTransparency = 0.5
-				local value = me._currentValue or currentValue
-				local span = me.MaxValue - me.MinValue
-				local ratio = if span > 0 then math.clamp((value - me.MinValue) / span, 0, 1) else 0
-				me.Visual.Size = UDim2.fromScale(ratio, 1)
-				updateStats(value)
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
 			end,
 			Destroy = function(me)
 				stopSpin()
 				Tween.CancelAll(me.Visual)
-				ThemeManager.UnbindInstance(label)
-				ThemeManager.UnbindInstance(stats)
-				ThemeManager.UnbindInstance(holder)
-				ThemeManager.UnbindInstance(visual)
-				ThemeManager.UnbindInstance(backImage)
-				ThemeManager.UnbindInstance(holderShadow)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
+				end
 				if row and row.Parent then
 					row:Destroy()
 				end

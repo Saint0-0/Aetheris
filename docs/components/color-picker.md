@@ -1,6 +1,6 @@
 # Color Picker
 
-A colour swatch that opens the picker popup when clicked.
+A colour swatch that opens the picker popup when clicked. The label and chevron repaint live when the theme switches; the swatch is a borderless circle with a soft colour-matched glow and textless press feedback.
 
 ```lua
 section:ColorPicker({
@@ -23,7 +23,7 @@ section:ColorPicker({
 | `Alpha` | number | Starting opacity, `0`-`255`. Fully opaque if omitted. |
 | `Callback` | function | Fires with `(color, alpha)` after Confirm. `alpha` is `0`-`255`. |
 
-The popup has a saturation/value square, hue and alpha bars, a hex field with a live swatch, RGB fields, preset and recent swatches, and an original → new pair in the footer. It is themed with the rest of the window, so it follows your theme automatically, and it scales down to fit compact windows.
+The popup is a glass card with a tinted header tile, a saturation/value square with a borderless target ring, hue and alpha pill bars with ring handles, a filled hex field with a live swatch, filled RGB fields (they highlight on hover or focus), preset and recent swatches, and an original → new pair beside the Cancel and Confirm buttons in the footer. It is themed with the rest of the window, so it follows your theme automatically. It uses the shared responsive shell (61.1% width clamped to 320–368 px, height fits the content up to 480 px): the right column stays 154 px and the left colour area takes the remaining width. In the footer, the old/new wells sit at the left while Cancel and Confirm are pinned to the right edge in a right-aligned horizontal `UIListLayout` (7 px gap, 12 px side padding, Cancel `LayoutOrder = 1`, Confirm `LayoutOrder = 2`), the same recipe as `UINotification`.
 
 The hex field accepts `#abc`, `abc`, `#AABBCC` and `#AABBCCAA` (the last two set alpha too). Clicking outside the popup confirms the edit, and opening any other popup resolves it the same way. Preset and recent swatches glide the picker to their colour instead of snapping.
 

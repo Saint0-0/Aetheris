@@ -43,7 +43,6 @@ SettingsStore.Defaults = {
 	Volume = 1,
 	PillPosition = "right",
 	CompactMode = "auto",
-	PageAnimations = true,
 	Font = nil,
 	MaskDisplayName = false,
 	AutoSaveConfigs = false,

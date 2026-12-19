@@ -25,16 +25,43 @@ local Workspace = game:GetService("Workspace")
 local Popover = {}
 Popover.__index = Popover
 
-local CORNER_SHELL = 10
-local SIDE_PAD = 8
-local HEADER_H = 30
-local ITEM_H = 34
-local ITEM_H_DESC = 46
-local ITEM_GAP = 2
+local CORNER_SHELL = 20
+local CORNER_ROW = 10
+local CORNER_TILE = 8
+local SIDE_PAD = 12
+local HEADER_TILE = 30
+local HEADER_TOP = 10
+local HEADER_H = 50
+local HEADER_TITLE_X = SIDE_PAD + HEADER_TILE + 9
+local ITEM_H = 36
+local ITEM_H_DESC = 50
+local ITEM_GAP = 6
+local ITEM_TILE = 24
+local ITEM_TILE_X = 12
+local ITEM_ICON_SIZE = 14
+local ITEM_TEXT_X = 46
+local ITEM_TEXT_X_PLAIN = 12
+local ITEM_TEXT_RIGHT = 12
 local DEFAULT_WIDTH = 240
 local MIN_WIDTH = 180
 local MAX_WIDTH = 420
 local EDGE_PAD = 8
+local SHADOW_BLUR = 40
+local SHADOW_OFFSET_Y = 12
+local SHADOW_REST = 0.28
+local ROW_NEUTRAL_REST = 0.6
+local ROW_NEUTRAL_HOVER = 0.42
+local ROW_NEUTRAL_PRESS = 0.32
+local ROW_NEUTRAL_DISABLED = 0.74
+local ROW_TILE_REST = 0.48
+local ROW_TILE_HOVER = 0.32
+local ROW_TILE_DISABLED = 0.7
+local ROW_ICON_REST = 0.15
+local ROW_ICON_HOVER = 0
+local ROW_ICON_DISABLED = 0.55
+local ROW_LABEL_REST = 0.05
+local ROW_LABEL_DISABLED = 0.55
+local ROW_DESC_DISABLED = 0.7
 local FALLBACK_POPUP = Color3.fromRGB(15, 15, 16)
 local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
 local FALLBACK_SECONDARY = Color3.fromRGB(200, 200, 200)
@@ -45,7 +72,70 @@ local function clamp(value, min, max)
 	return math.max(min, math.min(max, value))
 end
 
-local stampShellGradient = PopupSurface.StampWash
+local function luminance(color)
+	return color.R * 0.299 + color.G * 0.587 + color.B * 0.114
+end
+
+local function isDark(color)
+	return luminance(color) < 0.5
+end
+
+local function accentText(color, onDark)
+	if onDark then
+		local h, s, v = color:ToHSV()
+		return Color3.fromHSV(h, math.min(s, 0.72), math.max(v, 0.95))
+	end
+	return color:Lerp(Color3.new(0, 0, 0), 0.25)
+end
+
+local function tileFill(tint, base)
+	if isDark(base) then
+		return base:Lerp(tint, 0.42):Lerp(Color3.new(0, 0, 0), 0.32)
+	end
+	return base:Lerp(tint, 0.2)
+end
+
+local function themeBase(theme)
+	return (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
+end
+
+local function themeText(theme)
+	return (theme and (theme.PopupTextColor or theme.TitleTextColor)) or FALLBACK_TEXT
+end
+
+local function themeNeutral(theme)
+	return (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
+end
+
+local function themeAccent(theme)
+	return (theme and (theme.AccentColor or theme.PrimaryColor)) or FALLBACK_ACCENT
+end
+
+local function titleTransparency(theme)
+	return math.clamp(((theme and theme.PopupTextTransparency) or 0.2) * 0.5, 0.02, 0.25)
+end
+
+local function descriptionTransparency(theme)
+	return (theme and theme.SecondaryTextTransparency) or 0.35
+end
+
+-- A vertical glass sheen: white multiply at the top, a slightly deeper bottom.
+local function stampGlassGradient(gradient, theme)
+	local base = themeBase(theme)
+	local bottom = if isDark(base) then 0.82 else 0.94
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(bottom, bottom, bottom)),
+	})
+end
+
+local function stampHeaderTile(tile, glyph, t)
+	local tint = themeAccent(t)
+	local base = themeBase(t)
+	tile.BackgroundColor3 = tileFill(tint, base)
+	glyph.ImageColor3 = accentText(tint, isDark(base))
+end
 
 local function addCorner(parent, radius)
 	local corner = Instance.new("UICorner")
@@ -54,8 +144,12 @@ local function addCorner(parent, radius)
 	return corner
 end
 
+local function hasDescription(item)
+	return item.Description ~= nil and tostring(item.Description) ~= ""
+end
+
 local function itemHeight(item)
-	return if item.Description ~= nil and tostring(item.Description) ~= "" then ITEM_H_DESC else ITEM_H
+	return if hasDescription(item) then ITEM_H_DESC else ITEM_H
 end
 
 -- World points need the inset because a non-inset ScreenGui starts below the top bar.
@@ -122,6 +216,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 	self._closed = false
 	self._notify = true
 	self._destroyed = false
+	self._theme = theme
 
 	local screenGui = parent:FindFirstAncestorOfClass("ScreenGui")
 	self._ignoreGuiInset = screenGui ~= nil and screenGui.IgnoreGuiInset == true
@@ -136,7 +231,6 @@ function Popover.new(parent, Settings, cleanupCallback)
 		windowScale = scaleObject.Scale
 	end
 	self._uiScale = windowScale
-	self._windowScaleObject = scaleObject
 
 	local viewport = parent.AbsoluteSize
 	local width = clamp(tonumber(Settings.Width) or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
@@ -147,6 +241,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 
 	local titleText = Settings.Title
 	local hasTitle = type(titleText) == "string" and titleText ~= ""
+	local bodyTop = if hasTitle then HEADER_H else SIDE_PAD
 	local contentHeight = 0
 	for index, item in ipairs(self._items) do
 		contentHeight += itemHeight(item)
@@ -154,27 +249,24 @@ function Popover.new(parent, Settings, cleanupCallback)
 			contentHeight += ITEM_GAP
 		end
 	end
-	if hasTitle then
-		contentHeight += HEADER_H
-	end
-	local maxBody = math.max(
-		60,
-		(if viewport.Y > 0 then viewport.Y else 640) / windowScale - HEADER_H - SIDE_PAD * 2 - EDGE_PAD * 2
-	)
+	local maxBody =
+		math.max(60, (if viewport.Y > 0 then viewport.Y else 640) / windowScale - bodyTop - SIDE_PAD - EDGE_PAD * 2)
 	local bodyHeight = math.min(contentHeight, maxBody)
-	local height = bodyHeight + SIDE_PAD * 2
-	if hasTitle then
-		height += HEADER_H
-	end
+	local height = bodyTop + bodyHeight + SIDE_PAD
 	self._height = height
 	self._bodyHeight = bodyHeight
+
+	local base = themeBase(theme)
+	local text = themeText(theme)
+	local accent = themeAccent(theme)
 
 	local popup = Instance.new("CanvasGroup")
 	popup.Name = UUID.Generate("Popover")
 	popup.BorderSizePixel = 0
 	popup.GroupTransparency = 1
-	popup.BackgroundColor3 = (theme and theme.PopupBackgroundColor) or FALLBACK_POPUP
-	popup.BackgroundTransparency = (theme and theme.PopupBackgroundTransparency) or 0.07
+	popup.BackgroundColor3 = base
+	-- R29.5: the card stays opaque at rest.
+	popup.BackgroundTransparency = 0
 	popup.Size = UDim2.fromOffset(width, height)
 	popup.Position = UDim2.fromOffset(-1000, -1000)
 	popup.Visible = false
@@ -184,55 +276,95 @@ function Popover.new(parent, Settings, cleanupCallback)
 	popup.Parent = parent
 	self.Popup = popup
 
-	ThemeManager.BindColor(popup, "BackgroundColor3", "PopupBackgroundColor")
-	ThemeManager.BindTransparency(popup, "BackgroundTransparency", "PopupBackgroundTransparency")
-
 	local shellGradient = Instance.new("UIGradient")
-	stampShellGradient(shellGradient, theme)
+	stampGlassGradient(shellGradient, theme)
 	shellGradient.Parent = popup
 	self._shellGradient = shellGradient
 
 	local shadow = Instance.new("UIShadow")
-	shadow.Color = (theme and theme.PopupShadowColor) or Color3.new(0, 0, 0)
-	shadow.BlurRadius = UDim.new(0, 18)
+	shadow.BlurRadius = UDim.new(0, SHADOW_BLUR)
+	shadow.Offset = UDim2.fromOffset(0, SHADOW_OFFSET_Y)
+	shadow.Color = (theme and (theme.PopupShadowColor or theme.NotificationShadowColor)) or Color3.new(0, 0, 0)
 	shadow.Transparency = 1
 	shadow.Parent = popup
 	self._shadow = shadow
 
 	addCorner(popup, UDim.new(0, CORNER_SHELL))
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = (theme and theme.StrokeColor) or FALLBACK_NEUTRAL
-	stroke.Transparency = 1
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = popup
-	self._stroke = stroke
-	self._strokeBase = (theme and theme.StrokeTransparency) or 0.9
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
+	local aura = Instance.new("Frame")
+	aura.Name = UUID.Static("Aura")
+	aura.BorderSizePixel = 0
+	aura.BackgroundColor3 = accent
+	aura.BackgroundTransparency = 0
+	aura.Size = UDim2.fromScale(1, 1)
+	aura.Position = UDim2.fromOffset(0, 0)
+	aura.ZIndex = 12
+	aura.Parent = popup
+	addCorner(aura, UDim.new(0, CORNER_SHELL))
+	local auraGradient = Instance.new("UIGradient")
+	auraGradient.Rotation = 35
+	auraGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.78),
+		NumberSequenceKeypoint.new(0.25, 0.94),
+		NumberSequenceKeypoint.new(0.55, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	auraGradient.Parent = aura
+	self._aura = aura
 
-	local scale = Instance.new("UIScale")
-	scale.Scale = windowScale
-	scale.Parent = popup
-	self._scale = scale
+	local content = Instance.new("Frame")
+	content.Name = UUID.Static("Content")
+	content.BorderSizePixel = 0
+	content.BackgroundTransparency = 1
+	content.Size = UDim2.fromScale(1, 1)
+	content.Position = UDim2.fromOffset(0, 0)
+	content.ZIndex = 13
+	content.Parent = popup
 
 	local title
+	local headTile
+	local headGlyph
 	if hasTitle then
+		headTile = Instance.new("Frame")
+		headTile.Name = UUID.Static("HeaderTile")
+		headTile.BorderSizePixel = 0
+		headTile.Size = UDim2.fromOffset(HEADER_TILE, HEADER_TILE)
+		headTile.Position = UDim2.fromOffset(SIDE_PAD, HEADER_TOP)
+		headTile.Parent = content
+		addCorner(headTile, UDim.new(1, 0))
+		local tileSheen = Instance.new("UIGradient")
+		tileSheen.Rotation = 90
+		tileSheen.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.new(0.82, 0.82, 0.82)),
+		})
+		tileSheen.Parent = headTile
+		headGlyph = Instance.new("ImageLabel")
+		headGlyph.Name = UUID.Static("HeaderGlyph")
+		headGlyph.BorderSizePixel = 0
+		headGlyph.BackgroundTransparency = 1
+		headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
+		headGlyph.Position = UDim2.fromScale(0.5, 0.5)
+		headGlyph.Size = UDim2.fromOffset(14, 14)
+		headGlyph.Image = Icons["ellipsis"] or Icons["menu"] or ""
+		headGlyph.Parent = headTile
+		stampHeaderTile(headTile, headGlyph, theme)
+
 		title = Instance.new("TextLabel")
 		title.Name = UUID.Static("PopoverTitle")
 		title.BorderSizePixel = 0
 		title.BackgroundTransparency = 1
 		title.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
 		title.Text = titleText
-		title.TextSize = 11
+		title.TextSize = 14
 		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.TextYAlignment = Enum.TextYAlignment.Center
 		title.TextTruncate = Enum.TextTruncate.AtEnd
-		title.TextColor3 = (theme and theme.SecondaryTextColor) or FALLBACK_SECONDARY
-		title.TextTransparency = 0.25
-		title.Position = UDim2.fromOffset(12, SIDE_PAD + 2)
-		title.Size = UDim2.new(1, -24, 0, HEADER_H - 8)
-		title.Parent = popup
-		ThemeManager.BindColor(title, "TextColor3", "SecondaryTextColor")
-		ThemeManager.BindTransparency(title, "TextTransparency", "SecondaryTextTransparency")
+		title.TextColor3 = text
+		title.TextTransparency = titleTransparency(theme)
+		title.Position = UDim2.fromOffset(HEADER_TITLE_X, HEADER_TOP)
+		title.Size = UDim2.new(1, -(HEADER_TITLE_X + SIDE_PAD), 0, HEADER_TILE)
+		title.Parent = content
 		self.Title = title
 	end
 
@@ -244,9 +376,9 @@ function Popover.new(parent, Settings, cleanupCallback)
 	body.CanvasSize = UDim2.fromOffset(0, 0)
 	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	body.ScrollingDirection = Enum.ScrollingDirection.Y
-	body.Position = UDim2.fromOffset(0, SIDE_PAD + (if hasTitle then HEADER_H else 0))
+	body.Position = UDim2.fromOffset(0, bodyTop)
 	body.Size = UDim2.new(1, 0, 0, bodyHeight)
-	body.Parent = popup
+	body.Parent = content
 	ScrollBar.Attach(body, theme)
 	self._body = body
 
@@ -261,35 +393,49 @@ function Popover.new(parent, Settings, cleanupCallback)
 	padding.Parent = body
 
 	local itemViews = {}
+	local rowViews = {}
 	for index, item in ipairs(self._items) do
+		local withDescription = hasDescription(item)
+		local disabled = item.Disabled == true
 		local row = Instance.new("TextButton")
 		row.Name = UUID.Generate("PopoverItem")
 		row.BorderSizePixel = 0
 		row.AutoButtonColor = false
 		row.Text = ""
-		row.BackgroundColor3 = (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
-		row.BackgroundTransparency = 1
+		row.BackgroundColor3 = themeNeutral(theme)
+		row.BackgroundTransparency = if disabled then ROW_NEUTRAL_DISABLED else ROW_NEUTRAL_REST
 		row.LayoutOrder = index
 		row.Size = UDim2.new(1, 0, 0, itemHeight(item))
 		row.Parent = body
-		addCorner(row, UDim.new(0, 7))
-		ThemeManager.BindColor(row, "BackgroundColor3", "PopupNeutralColor")
+		addCorner(row, UDim.new(0, CORNER_ROW))
 
+		local tile
 		local icon
-		local textX = 10
+		local textX = ITEM_TEXT_X_PLAIN
 		if item.Icon ~= nil and Icons[item.Icon] ~= nil then
+			textX = ITEM_TEXT_X
+			tile = Instance.new("Frame")
+			tile.Name = UUID.Static("IconTile")
+			tile.BorderSizePixel = 0
+			tile.BackgroundColor3 = themeNeutral(theme)
+			tile.BackgroundTransparency = if disabled then ROW_TILE_DISABLED else ROW_TILE_REST
+			tile.AnchorPoint = Vector2.new(0, 0.5)
+			tile.Position = UDim2.new(0, ITEM_TILE_X, 0.5, 0)
+			tile.Size = UDim2.fromOffset(ITEM_TILE, ITEM_TILE)
+			tile.Parent = row
+			addCorner(tile, UDim.new(0, CORNER_TILE))
+
 			icon = Instance.new("ImageLabel")
 			icon.Name = UUID.Static("Icon")
 			icon.BorderSizePixel = 0
 			icon.BackgroundTransparency = 1
-			icon.AnchorPoint = Vector2.new(0, 0.5)
-			icon.Position = UDim2.new(0, 9, 0.5, 0)
-			icon.Size = UDim2.fromOffset(14, 14)
+			icon.AnchorPoint = Vector2.new(0.5, 0.5)
+			icon.Position = UDim2.fromScale(0.5, 0.5)
+			icon.Size = UDim2.fromOffset(ITEM_ICON_SIZE, ITEM_ICON_SIZE)
 			icon.Image = Icons[item.Icon]
-			icon.ImageColor3 = (theme and theme.AccentColor) or FALLBACK_ACCENT
-			icon.Parent = row
-			ThemeManager.BindColor(icon, "ImageColor3", "AccentColor")
-			textX = 31
+			icon.ImageColor3 = accent
+			icon.ImageTransparency = if disabled then ROW_ICON_DISABLED else ROW_ICON_REST
+			icon.Parent = tile
 		end
 
 		local label = Instance.new("TextLabel")
@@ -298,71 +444,86 @@ function Popover.new(parent, Settings, cleanupCallback)
 		label.BackgroundTransparency = 1
 		label.FontFace = Constants.Font(Enum.FontWeight.Medium)
 		label.Text = tostring(item.Label or "")
-		label.TextSize = 12
+		label.TextSize = 13
 		label.TextXAlignment = Enum.TextXAlignment.Left
-		label.TextYAlignment = if item.Description ~= nil then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
+		label.TextYAlignment = if withDescription then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
 		label.TextTruncate = Enum.TextTruncate.AtEnd
-		label.TextColor3 = (theme and theme.PopupTextColor) or FALLBACK_TEXT
-		label.TextTransparency = 0.05
-		label.Position = UDim2.fromOffset(textX, if item.Description ~= nil then 7 else 0)
-		label.Size = UDim2.new(1, -(textX + 10), 0, if item.Description ~= nil then 16 else 34)
+		label.TextColor3 = text
+		label.TextTransparency = if disabled then ROW_LABEL_DISABLED else ROW_LABEL_REST
+		label.Position = UDim2.fromOffset(textX, if withDescription then 8 else 0)
+		label.Size = UDim2.new(1, -(textX + ITEM_TEXT_RIGHT), 0, if withDescription then 18 else ITEM_H)
 		label.Parent = row
-		ThemeManager.BindColor(label, "TextColor3", "PopupTextColor")
 
 		local description
-		if item.Description ~= nil and tostring(item.Description) ~= "" then
+		if withDescription then
 			description = Instance.new("TextLabel")
 			description.Name = UUID.Static("Description")
 			description.BorderSizePixel = 0
 			description.BackgroundTransparency = 1
 			description.FontFace = Constants.Font(Enum.FontWeight.Regular)
 			description.Text = tostring(item.Description)
-			description.TextSize = 10
+			description.TextSize = 11
 			description.TextXAlignment = Enum.TextXAlignment.Left
 			description.TextTruncate = Enum.TextTruncate.AtEnd
 			description.TextColor3 = (theme and theme.SecondaryTextColor) or FALLBACK_SECONDARY
-			description.TextTransparency = 0.35
-			description.Position = UDim2.fromOffset(textX, 24)
-			description.Size = UDim2.new(1, -(textX + 10), 0, 14)
+			description.TextTransparency = if disabled then ROW_DESC_DISABLED else descriptionTransparency(theme)
+			description.Position = UDim2.fromOffset(textX, 28)
+			description.Size = UDim2.new(1, -(textX + ITEM_TEXT_RIGHT), 0, 14)
 			description.Parent = row
-			ThemeManager.BindColor(description, "TextColor3", "SecondaryTextColor")
-			ThemeManager.BindTransparency(description, "TextTransparency", "SecondaryTextTransparency")
 		end
 
-		if item.Disabled then
+		local state = {
+			row = row,
+			tile = tile,
+			icon = icon,
+			label = label,
+			description = description,
+			disabled = disabled,
+			hovered = false,
+		}
+		rowViews[index] = state
+
+		if disabled then
 			row.Active = false
 			row.Selectable = false
-			if icon then
-				icon.ImageTransparency = 0.55
-			end
-			label.TextTransparency = 0.55
-			if description then
-				description.TextTransparency = 0.7
-			end
 		else
 			row.MouseEnter:Connect(function()
 				if self._closed then
 					return
 				end
-				Tween.Play(row, "Fast", { BackgroundTransparency = 0.9 })
+				state.hovered = true
+				Tween.Play(row, "Fast", { BackgroundTransparency = ROW_NEUTRAL_HOVER })
+				if tile then
+					Tween.Play(tile, "Fast", { BackgroundTransparency = ROW_TILE_HOVER })
+				end
+				if icon then
+					Tween.Play(icon, "Fast", { ImageTransparency = ROW_ICON_HOVER })
+				end
 			end)
 			row.MouseLeave:Connect(function()
 				if self._closed then
 					return
 				end
-				Tween.Play(row, "Fast", { BackgroundTransparency = 1 })
+				state.hovered = false
+				Tween.Play(row, "Fast", { BackgroundTransparency = ROW_NEUTRAL_REST })
+				if tile then
+					Tween.Play(tile, "Fast", { BackgroundTransparency = ROW_TILE_REST })
+				end
+				if icon then
+					Tween.Play(icon, "Fast", { ImageTransparency = ROW_ICON_REST })
+				end
 			end)
 			row.MouseButton1Down:Connect(function()
 				if self._closed then
 					return
 				end
-				Tween.Play(row, "Fast", { BackgroundTransparency = 0.84 })
+				Tween.Play(row, "Fast", { BackgroundTransparency = ROW_NEUTRAL_PRESS })
 			end)
 			row.MouseButton1Up:Connect(function()
 				if self._closed then
 					return
 				end
-				Tween.Play(row, "Fast", { BackgroundTransparency = 0.9 })
+				Tween.Play(row, "Fast", { BackgroundTransparency = ROW_NEUTRAL_HOVER })
 			end)
 			row.MouseButton1Click:Connect(function()
 				if self._closed then
@@ -378,18 +539,64 @@ function Popover.new(parent, Settings, cleanupCallback)
 		itemViews[index] = row
 	end
 	self._itemViews = itemViews
+	self._rows = rowViews
 
 	local function applyTheme(newTheme)
 		local t = ThemeManager.GetTheme(newTheme)
-		stampShellGradient(shellGradient, t)
-		shadow.Color = (t and t.PopupShadowColor) or shadow.Color
-		popup.BackgroundColor3 = (t and t.PopupBackgroundColor) or popup.BackgroundColor3
-		self._strokeBase = (t and t.StrokeTransparency) or self._strokeBase
-		if self.IsOpen and not self._closed and self._stroke then
-			Tween.Play(self._stroke, "Fast", { Transparency = self._strokeBase })
+		self._theme = t
+		stampGlassGradient(shellGradient, t)
+		shadow.Color = (t and (t.PopupShadowColor or t.NotificationShadowColor)) or shadow.Color
+		popup.BackgroundColor3 = themeBase(t)
+		popup.BackgroundTransparency = 0
+		aura.BackgroundColor3 = themeAccent(t)
+		if headTile and headGlyph then
+			stampHeaderTile(headTile, headGlyph, t)
+		end
+		if title then
+			title.TextColor3 = themeText(t)
+			title.TextTransparency = titleTransparency(t)
+		end
+		for _, state in ipairs(rowViews) do
+			local row = state.row
+			Tween.CancelProperty(row, "BackgroundTransparency")
+			row.BackgroundColor3 = themeNeutral(t)
+			row.BackgroundTransparency = if state.disabled then ROW_NEUTRAL_DISABLED else ROW_NEUTRAL_REST
+			state.hovered = false
+			if state.tile then
+				Tween.CancelProperty(state.tile, "BackgroundTransparency")
+				state.tile.BackgroundColor3 = themeNeutral(t)
+				state.tile.BackgroundTransparency = if state.disabled then ROW_TILE_DISABLED else ROW_TILE_REST
+			end
+			if state.icon then
+				Tween.CancelProperty(state.icon, "ImageTransparency")
+				state.icon.ImageColor3 = themeAccent(t)
+				state.icon.ImageTransparency = if state.disabled then ROW_ICON_DISABLED else ROW_ICON_REST
+			end
+			if state.label then
+				state.label.TextColor3 = themeText(t)
+				state.label.TextTransparency = if state.disabled then ROW_LABEL_DISABLED else ROW_LABEL_REST
+			end
+			if state.description then
+				state.description.TextColor3 = (t and t.SecondaryTextColor) or FALLBACK_SECONDARY
+				state.description.TextTransparency = if state.disabled
+					then ROW_DESC_DISABLED
+					else descriptionTransparency(t)
+			end
 		end
 	end
 	ThemeManager.OnThemeApplied(applyTheme, popup)
+
+	self.ApplyTheme = function(_me, newTheme)
+		if not self.Popup then
+			return
+		end
+		applyTheme(newTheme)
+	end
+
+	local scale = Instance.new("UIScale")
+	scale.Scale = windowScale
+	scale.Parent = popup
+	self._scale = scale
 
 	-- Hit-test the live popup rect so the window beneath never receives a ghost click.
 	self._inputConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -487,6 +694,9 @@ function Popover:Open()
 	end
 	self.IsOpen = true
 	self.Popup.Visible = true
+	self.Popup.GroupTransparency = 1
+	self._shadow.Transparency = 1
+	Tween.CancelAllUnder(self.Popup)
 	Sound.Play("Notification")
 	PopupSurface.ChromeIn(self.Popup)
 	self:_place()
@@ -496,11 +706,7 @@ function Popover:Open()
 		end)
 	end
 	Tween.Play(self.Popup, "Fast", { GroupTransparency = 0 })
-	Tween.Play(self._shadow, "Fast", { Transparency = 0.55 })
-	if self._stroke then
-		self._stroke.Transparency = 1
-		Tween.Play(self._stroke, "Fast", { Transparency = self._strokeBase })
-	end
+	Tween.Play(self._shadow, "Fast", { Transparency = SHADOW_REST })
 	return self
 end
 
@@ -537,9 +743,6 @@ function Popover:Close()
 		PopupSurface.ChromeOut(self.Popup)
 		Tween.Play(self.Popup, "Fast", { GroupTransparency = 1 })
 		Tween.Play(self._shadow, "Fast", { Transparency = 1 })
-		if self._stroke then
-			Tween.Play(self._stroke, "Fast", { Transparency = 1 })
-		end
 		self._destroyTimer = task.delay(0.2, function()
 			self._destroyTimer = nil
 			self:Destroy()
@@ -589,11 +792,13 @@ function Popover:Destroy()
 		task.spawn(cleanup)
 	end
 	if self.Popup then
+		Tween.CancelAllUnder(self.Popup)
 		unbindTree(self.Popup)
 		self.Popup:Destroy()
 		self.Popup = nil
 	end
 	self._itemViews = nil
+	self._rows = nil
 end
 
 return Popover

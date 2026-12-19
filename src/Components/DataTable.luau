@@ -207,6 +207,7 @@ function DataTable.new(parent, Settings, theme, window)
 	root.TextTransparency = 1
 	root.BackgroundColor3 = (theme and theme.ComponentBackgroundColor) or Color3.fromRGB(255, 255, 255)
 	root.BackgroundTransparency = (theme and theme.ComponentBackgroundTransparency) or 0.985
+	root:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), root.BackgroundTransparency)
 	root.Size = UDim2.new(1, 0, 0, CARD_HEIGHT)
 	root.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	root:SetAttribute(UUID.Static("IsComponentContainer"), true)
@@ -216,17 +217,6 @@ function DataTable.new(parent, Settings, theme, window)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, CARD_CORNER)
 	corner.Parent = root
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Transparency = (theme and theme.StrokeTransparency) or 0.95
-	stroke.Color = (theme and theme.StrokeColor)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = root
-
-	ThemeManager.BindColor(root, "BackgroundColor3", "ComponentBackgroundColor")
-	ThemeManager.BindTransparency(root, "BackgroundTransparency", "ComponentBackgroundTransparency")
-	ThemeManager.BindColor(stroke, "Color", "StrokeColor")
-	ThemeManager.BindTransparency(stroke, "Transparency", "StrokeTransparency")
 
 	local tile = Instance.new("Frame")
 	tile.Name = UUID.Static("IconTile")
@@ -239,7 +229,6 @@ function DataTable.new(parent, Settings, theme, window)
 	local tileCorner = Instance.new("UICorner")
 	tileCorner.CornerRadius = UDim.new(0, 9)
 	tileCorner.Parent = tile
-	ThemeManager.BindColor(tile, "BackgroundColor3", "AccentColor")
 
 	local glyph = Instance.new("ImageLabel")
 	glyph.Name = UUID.Static("Icon")
@@ -251,7 +240,6 @@ function DataTable.new(parent, Settings, theme, window)
 	glyph.Image = Icons["table"] or Icons["table-2"]
 	glyph.ImageColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
 	glyph.Parent = tile
-	ThemeManager.BindColor(glyph, "ImageColor3", "PrimaryTextColor")
 
 	local title = Instance.new("TextLabel")
 	title.Name = UUID.Static("ElementName")
@@ -264,11 +252,10 @@ function DataTable.new(parent, Settings, theme, window)
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.TextColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
 	title.TextTransparency = (theme and theme.PrimaryTextTransparency) or 0.2
+	title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), title.TextTransparency)
 	title.Position = UDim2.fromOffset(58, 11)
 	title.Size = UDim2.new(1, -58 - 44, 0, 18)
 	title.Parent = root
-	ThemeManager.BindColor(title, "TextColor3", "PrimaryTextColor")
-	ThemeManager.BindTransparency(title, "TextTransparency", "PrimaryTextTransparency")
 
 	local subtitle = Instance.new("TextLabel")
 	subtitle.Name = UUID.Static("Subtitle")
@@ -281,11 +268,10 @@ function DataTable.new(parent, Settings, theme, window)
 	subtitle.TextTruncate = Enum.TextTruncate.AtEnd
 	subtitle.TextColor3 = (theme and theme.SecondaryTextColor) or Color3.fromRGB(200, 200, 200)
 	subtitle.TextTransparency = (theme and theme.SecondaryTextTransparency) or 0.4
+	subtitle:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), subtitle.TextTransparency)
 	subtitle.Position = UDim2.fromOffset(58, 29)
 	subtitle.Size = UDim2.new(1, -58 - 44, 0, 14)
 	subtitle.Parent = root
-	ThemeManager.BindColor(subtitle, "TextColor3", "SecondaryTextColor")
-	ThemeManager.BindTransparency(subtitle, "TextTransparency", "SecondaryTextTransparency")
 
 	local chevron = Instance.new("ImageLabel")
 	chevron.Name = UUID.Static("Chevron")
@@ -298,11 +284,9 @@ function DataTable.new(parent, Settings, theme, window)
 	chevron.ImageTransparency = 0.35
 	chevron.ImageColor3 = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
 	chevron.Parent = root
-	ThemeManager.BindColor(chevron, "ImageColor3", "AccentColor")
 
 	self.Title = title
 	self.Subtitle = subtitle
-	self._chevron = chevron
 
 	local popup = nil
 
@@ -471,27 +455,65 @@ function DataTable.new(parent, Settings, theme, window)
 	end
 
 	root.MouseButton1Click:Connect(openPopup)
-	local function restingTransparency()
-		return ThemeManager.Get("ComponentBackgroundTransparency") or 0.985
+
+	local isHovered = false
+	local function restTransparency(t)
+		return (t and t.ComponentBackgroundTransparency) or 0.985
 	end
-	local function hoverTransparency()
-		return math.max(0, restingTransparency() - 0.035)
+	local function hoverTransparency(t)
+		return math.max(0, restTransparency(t) - 0.035)
 	end
+
+	local function applyTheme(newTheme)
+		local t = ThemeManager.GetTheme(newTheme) or theme
+		if not t then
+			return
+		end
+		theme = t
+		self._theme = t
+		root.BackgroundColor3 = t.ComponentBackgroundColor or root.BackgroundColor3
+		local rest = restTransparency(t)
+		root:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), rest)
+		Tween.CancelProperty(root, "BackgroundTransparency")
+		root.BackgroundTransparency = if isHovered then hoverTransparency(t) else rest
+		tile.BackgroundColor3 = t.AccentColor or tile.BackgroundColor3
+		glyph.ImageColor3 = t.PrimaryTextColor or glyph.ImageColor3
+		title.TextColor3 = t.PrimaryTextColor or title.TextColor3
+		local textTransparency = t.PrimaryTextTransparency or 0.2
+		title.TextTransparency = textTransparency
+		title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		subtitle.TextColor3 = t.SecondaryTextColor or subtitle.TextColor3
+		local secondaryTransparency = t.SecondaryTextTransparency or 0.4
+		subtitle.TextTransparency = secondaryTransparency
+		subtitle:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), secondaryTransparency)
+		chevron.ImageColor3 = t.AccentColor or chevron.ImageColor3
+		Tween.CancelProperty(chevron, "ImageTransparency")
+		chevron.ImageTransparency = if isHovered then 0.1 else 0.35
+	end
+	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, root)
+
 	root.MouseEnter:Connect(function()
 		if popup and popup.IsOpen then
 			return
 		end
-		Tween.Play(root, "Fast", { BackgroundTransparency = hoverTransparency() })
+		isHovered = true
+		Tween.CancelProperty(root, "BackgroundTransparency")
+		Tween.Play(root, "Fast", { BackgroundTransparency = hoverTransparency(theme) })
+		Tween.CancelProperty(chevron, "ImageTransparency")
 		Tween.Play(chevron, "Fast", { ImageTransparency = 0.1 })
 	end)
 	root.MouseLeave:Connect(function()
-		Tween.Play(root, "Fast", { BackgroundTransparency = restingTransparency() })
+		isHovered = false
+		Tween.CancelProperty(root, "BackgroundTransparency")
+		Tween.Play(root, "Fast", { BackgroundTransparency = restTransparency(theme) })
+		Tween.CancelProperty(chevron, "ImageTransparency")
 		Tween.Play(chevron, "Fast", { ImageTransparency = 0.35 })
 	end)
 	local function resetInteraction()
+		isHovered = false
 		Tween.CancelProperty(root, "BackgroundTransparency")
 		Tween.CancelProperty(chevron, "ImageTransparency")
-		root.BackgroundTransparency = restingTransparency()
+		root.BackgroundTransparency = restTransparency(theme)
 		chevron.ImageTransparency = 0.35
 	end
 
@@ -503,6 +525,9 @@ function DataTable.new(parent, Settings, theme, window)
 		Name = name,
 		Reset = resetInteraction,
 		Methods = {
+			ApplyTheme = function(_, newTheme)
+				applyTheme(newTheme)
+			end,
 			SetRows = function(me, rows)
 				local incoming = rows or {}
 				local previous = me._rowsById
@@ -791,11 +816,15 @@ function DataTable.new(parent, Settings, theme, window)
 				return me
 			end,
 			Destroy = function(me)
-				for _, descendant in ipairs(me.Frame:GetDescendants()) do
-					ThemeManager.UnbindInstance(descendant)
+				if unregisterTheme then
+					unregisterTheme()
+					unregisterTheme = nil
 				end
-				ThemeManager.UnbindInstance(me.Frame)
-				me.Frame:Destroy()
+				Tween.CancelAll(root)
+				Tween.CancelAll(chevron)
+				if me.Frame then
+					me.Frame:Destroy()
+				end
 				me.Frame = nil
 				if popup then
 					if window and window._activePopUp == popup then

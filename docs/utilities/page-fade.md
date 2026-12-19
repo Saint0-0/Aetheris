@@ -1,6 +1,6 @@
 # Page Fade
 
-The page-level facade over the [Fade](tree-fade.md) engine.
+The page-level facade over the [Fade](fade.md) engine.
 
 A page layer is a plain transparent `Frame` that owns its page content. The fade lives on the descendants: Fade captures every opacity target when the layer hides and restores the settled values when it returns. There is no page-wide `CanvasGroup`, so nothing is rasterised into a 1024px texture and text stays sharp as the window grows.
 
@@ -40,3 +40,7 @@ end)
 ## Window layers
 
 The window shell is also a Fade root, but it is marked `SkipFadeRoots` so a shell fade never touches page layers inside it. Minimize, restore and close handle the page layer they are showing separately; that keeps page crossfades and window fades from overwriting each other.
+
+## Caller contract for page switches
+
+When a tab switch crossfades two layers, activate the incoming page (`PageAwareness.SetActiveIn(scope, true, true)`) and settle its page-level features before `Snap(incoming, 1)` captures it. Deactivate the outgoing page only after the outgoing fade completes, or instantly before hiding it. Sliders, steppers, toggles and value readouts no longer subscribe to `PageAwareness`; they keep showing their current values and do not replay a reopen animation. The page lifecycle still drives Video, Viewport, Carousel, Graph and Themes. Hidden page switches should clear the old layer's state with `Snap(old, 0)` while it is invisible instead of capturing a dim look.

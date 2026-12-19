@@ -1,6 +1,6 @@
 # Code View
 
-A code block with syntax highlighting, a line-number gutter, and optionally inline editing.
+A code block with syntax highlighting, a line-number gutter, and optionally inline editing. The block, code panel and copy button are borderless; the code panel floats on a soft theme-coloured shadow, colours repaint live when the theme switches, and the copy button's hover/press feedback is colour-and-opacity-only.
 
 ```lua
 section:CodeView({
