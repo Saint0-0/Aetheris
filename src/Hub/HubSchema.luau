@@ -503,7 +503,7 @@ function HubSchema.GameThumbnail(gameId)
 	if not id then
 		return nil
 	end
-	return "rbxthumb://type=GameThumbnail&id=" .. id .. "&w=420&h=420"
+	return "rbxthumb://type=GameThumbnail&id=" .. id .. "&w=480&h=270"
 end
 
 function HubSchema.DefaultImageForGame(gameIds)

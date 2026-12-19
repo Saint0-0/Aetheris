@@ -578,19 +578,19 @@ test("uiconfig kind aliases and config normalization", function()
 end)
 
 test("game thumbnail fallback for game-specific images", function()
-	eq(HubSchema.GameThumbnail(123), "rbxthumb://type=GameThumbnail&id=123&w=420&h=420")
-	eq(HubSchema.GameThumbnail(" 456 "), "rbxthumb://type=GameThumbnail&id=456&w=420&h=420")
+	eq(HubSchema.GameThumbnail(123), "rbxthumb://type=GameThumbnail&id=123&w=480&h=270")
+	eq(HubSchema.GameThumbnail(" 456 "), "rbxthumb://type=GameThumbnail&id=456&w=480&h=270")
 	for _, bad in ipairs({ 0, -5, 1.5, "abc", "0", {}, true }) do
 		eq(HubSchema.GameThumbnail(bad), nil, "expected nil thumbnail for " .. tostring(bad))
 	end
 	eq(HubSchema.DefaultImageForGame({}), HubSchema.DEFAULT_IMAGE)
-	eq(HubSchema.DefaultImageForGame({ "abc", 42 }), "rbxthumb://type=GameThumbnail&id=42&w=420&h=420")
-	eq(HubSchema.DefaultImageForGame({ 99, 42 }), "rbxthumb://type=GameThumbnail&id=99&w=420&h=420")
-	eq(HubSchema.DefaultImageForGame("77"), "rbxthumb://type=GameThumbnail&id=77&w=420&h=420")
+	eq(HubSchema.DefaultImageForGame({ "abc", 42 }), "rbxthumb://type=GameThumbnail&id=42&w=480&h=270")
+	eq(HubSchema.DefaultImageForGame({ 99, 42 }), "rbxthumb://type=GameThumbnail&id=99&w=480&h=270")
+	eq(HubSchema.DefaultImageForGame("77"), "rbxthumb://type=GameThumbnail&id=77&w=480&h=270")
 
 	local gameDef, err = HubSchema.NormalizeDef({ Name = "Game Only", Kind = "plugin", GameIds = { 123 } })
 	check(gameDef, err)
-	eq(gameDef.Image, "rbxthumb://type=GameThumbnail&id=123&w=420&h=420")
+	eq(gameDef.Image, "rbxthumb://type=GameThumbnail&id=123&w=480&h=270")
 	eq(gameDef.Universal, false)
 	local universal, uErr = HubSchema.NormalizeDef({ Name = "Universal", Kind = "plugin" })
 	check(universal, uErr)
@@ -610,7 +610,7 @@ test("game thumbnail fallback for game-specific images", function()
 		Config = { Theme = "Obsidian" },
 		Image = "nope",
 	})
-	eq(invalid.Image, "rbxthumb://type=GameThumbnail&id=321&w=420&h=420")
+	eq(invalid.Image, "rbxthumb://type=GameThumbnail&id=321&w=480&h=270")
 	local forced = HubSchema.NormalizeDef({
 		Name = "Forced Universal",
 		Kind = "plugin",

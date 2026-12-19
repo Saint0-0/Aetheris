@@ -9,7 +9,7 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.16.0"
+UIChangelog.Version = "1.16.1"
 
 UIChangelog.Entries = {
 	{
@@ -26,7 +26,7 @@ UIChangelog.Entries = {
 	},
 	{
 		Title = "Lighter surfaces and the Plugins & Scripts Hub",
-		Description = "Borders and heavy background washes have been removed from component cards across the library, leaving flat, translucent surfaces that repaint cleanly with the active theme. Floating panels, including labels, paragraphs, code views, tooltips, status cards and media containers, now use one soft shadow, and the sidebar search bar shows the same shadow only while it has focus. This release also introduces the Plugins & Scripts Hub, a native catalog page available through window:Plugins that accepts inline, JSON and GitHub sources, installs plugin configurations, keeps a saved library and runs scripts only after consent.",
+		Description = "Borders and heavy background washes have been removed from component cards across the library, leaving flat, translucent surfaces that repaint cleanly with the active theme. Floating panels, including labels, paragraphs, code views, tooltips, status cards and media containers, now use one soft shadow, and the sidebar search bar shows the same shadow only while it has focus. This release also introduces the Plugins & Scripts Hub, a native catalog page available through window:Plugins that accepts inline, JSON and GitHub sources, installs plugin configurations, keeps a saved library and runs scripts only after consent. Game thumbnails on catalog cards now request a valid widescreen size, so game artwork loads without an invalid thumbnail size error.",
 		Icon = "puzzle",
 		Tint = "teal",
 	},
