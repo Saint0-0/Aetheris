@@ -787,17 +787,33 @@ test("store rejects game mismatch and duplicate filename", function()
 	eq(err, "duplicate-name")
 end)
 
-test("store update preserves plugin config and save works", function()
+test("store update adopts catalog config on newer version and preserves on save", function()
 	local store = newStore()
-	local def = { Name = "Configurable", Kind = "plugin", GameIds = { 5 }, Version = "1.0.0" }
-	store:InstallPlugin(def, 5, { A = 1 })
+	local def = {
+		Name = "Configurable",
+		Kind = "plugin",
+		GameIds = { 5 },
+		Version = "1.0.0",
+		Config = { A = 1 },
+	}
+	store:InstallPlugin(def, 5)
 	local saved, savedPath = store:SavePluginConfig(5, "plugin:configurable", { A = 2, B = "x" })
 	check(saved, savedPath)
+	local same, sameErr = store:UpdatePlugin(def, 5)
+	check(same, sameErr)
+	eq(same.Config.A, 2)
+	eq(same.Config.B, "x")
 	def.Version = "1.1.0"
-	local updated, upErr = store:InstallPlugin(def, 5)
+	def.Config = { A = 3, Spots = { Boss = { x = 1 } } }
+	local updated, upErr = store:UpdatePlugin(def, 5)
 	check(updated, upErr)
-	eq(updated.Config.A, 2)
+	eq(updated.Config.A, 3)
+	eq(updated.Config.B, nil)
+	eq(updated.Config.Spots.Boss.x, 1)
 	eq(updated.Version, "1.1.0")
+	local override, overrideErr = store:InstallPlugin(def, 5, { A = 9 })
+	check(override, overrideErr)
+	eq(override.Config.A, 9)
 end)
 
 test("store archives and restores plugin", function()
@@ -960,6 +976,14 @@ test("store separates plugin and uiconfig records", function()
 	local badSave, badSaveCode = store:SavePluginConfig(5, "uiconfig:compact-ui", { Theme = 42 })
 	check(badSave == nil)
 	eq(badSaveCode, "invalid-config")
+	ui.Version = "1.1.0"
+	ui.Config = { UI = { Theme = "Carmine", UIScale = 1.1 } }
+	local updatedUI, updateUIErr = store:UpdatePlugin(ui, 5)
+	check(updatedUI, updateUIErr)
+	eq(updatedUI.Config.UI.Theme, "Carmine")
+	eq(updatedUI.Config.UI.UIScale, 1.1)
+	eq(updatedUI.Config.UI.PillPosition, nil)
+	ui.Version = "1.0.0"
 
 	local uiMismatch, mismatchCode = store:InstallPlugin({
 		Name = "Other Game UI",

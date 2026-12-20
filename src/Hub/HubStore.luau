@@ -880,7 +880,16 @@ function HubStore:InstallPlugin(def, gameId, configOverride)
 	if configOverride ~= nil then
 		config = configOverride
 	elseif type(existingRecord) == "table" and type(existingRecord.Config) == "table" then
-		config = existingRecord.Config
+		if
+			HubSchema.CompareVersions(norm.Version, existingRecord.Version or "0.0.0") > 0
+			and type(norm.Config) == "table"
+		then
+			-- A newer catalog version replaces the saved config; saves and
+			-- same-version installs keep the installed config.
+			config = norm.Config
+		else
+			config = existingRecord.Config
+		end
 	else
 		config = norm.Config or {}
 	end
