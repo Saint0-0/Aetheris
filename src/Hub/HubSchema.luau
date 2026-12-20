@@ -669,6 +669,7 @@ local function normalizePluginUI(raw)
 	local booleanKeys = {
 		"SpinsEnabled",
 		"ConfirmClose",
+		"AutoRefreshPlugins",
 		"MaskDisplayName",
 		"AutoSaveConfigs",
 		"AutoLoadConfig",

@@ -266,6 +266,7 @@ test("plugin settings normalize UI and pass through config", function()
 			WallpaperTransparency = 0.5,
 			SpinsEnabled = false,
 			ConfirmClose = "yes",
+			AutoRefreshPlugins = false,
 			MaskDisplayName = true,
 			AutoSaveConfigs = true,
 			AutoLoadConfig = false,
@@ -290,6 +291,7 @@ test("plugin settings normalize UI and pass through config", function()
 	eq(out.UI.WallpaperTransparency, 0.5)
 	eq(out.UI.SpinsEnabled, false)
 	eq(out.UI.ConfirmClose, nil)
+	eq(out.UI.AutoRefreshPlugins, false)
 	eq(out.UI.MaskDisplayName, true)
 	eq(out.UI.AutoSaveConfigs, true)
 	eq(out.UI.AutoLoadConfig, false)
@@ -319,6 +321,7 @@ test("plugin settings validate invalid values and Config.Spots", function()
 			Volume = math.huge,
 			AuroraTransparency = "cold",
 			SpinsEnabled = 1,
+			AutoRefreshPlugins = "always",
 		},
 		Config = { Spots = { { Name = "Nested" } } },
 	})

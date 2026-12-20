@@ -56,6 +56,7 @@ local MAX_VISIBLE_CATEGORIES = 12
 local MAX_VISIBLE_TAGS = 16
 local MAX_CARD_CHIPS = 4
 local STATUS_LIFETIME = 4.5
+local AUTO_REFRESH_INTERVAL = 600
 
 local HOVER_INFO = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local FAST_INFO = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -460,6 +461,7 @@ function HubUI.new(window, tab, opts)
 	self._tagDisplay = {}
 	self._statusToken = 0
 	self._refreshSerial = 0
+	self._autoRefreshTimer = nil
 
 	self.Store = opts.Store
 		or HubStore.new({
@@ -544,6 +546,7 @@ function HubUI.new(window, tab, opts)
 	if opts.AutoRefresh ~= false then
 		self:Refresh()
 	end
+	self:_startAutoRefresh()
 	task.defer(function()
 		if not self._destroyed then
 			self:_syncLayout()
@@ -4047,6 +4050,11 @@ function HubUI:_applyPluginUISettings(ui)
 		applied += 1
 	end
 
+	if type(ui.AutoRefreshPlugins) == "boolean" then
+		SettingsStore.Set("AutoRefreshPlugins", ui.AutoRefreshPlugins)
+		applied += 1
+	end
+
 	if applied > 0 then
 		SettingsStore.Flush()
 	end
@@ -4558,6 +4566,30 @@ function HubUI:RemoveSource(id)
 	return true
 end
 
+-- Periodic catalog refresh: one cancellable timer per live page. The
+-- "Auto Refresh Plugins Every 10 Minutes" UI Settings toggle is read on every
+-- tick, so turning it off stops future fetches and turning it back on resumes
+-- them without rebuilding the page.
+function HubUI:_startAutoRefresh()
+	if self._destroyed then
+		return
+	end
+	if self._autoRefreshTimer then
+		pcall(task.cancel, self._autoRefreshTimer)
+		self._autoRefreshTimer = nil
+	end
+	self._autoRefreshTimer = task.delay(AUTO_REFRESH_INTERVAL, function()
+		self._autoRefreshTimer = nil
+		if self._destroyed then
+			return
+		end
+		if SettingsStore.Get("AutoRefreshPlugins") ~= false then
+			self:Refresh()
+		end
+		self:_startAutoRefresh()
+	end)
+end
+
 function HubUI:Refresh(callback)
 	if self._destroyed then
 		return nil
@@ -4739,6 +4771,10 @@ function HubUI:Destroy()
 	self._destroyed = true
 	self._statusToken += 1
 	self._refreshSerial += 1
+	if self._autoRefreshTimer then
+		pcall(task.cancel, self._autoRefreshTimer)
+		self._autoRefreshTimer = nil
+	end
 	if self._themeDisconnect then
 		pcall(self._themeDisconnect)
 		self._themeDisconnect = nil

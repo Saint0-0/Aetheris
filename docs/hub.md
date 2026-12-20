@@ -18,7 +18,7 @@ local page = window:Plugins("Plugins", Aetheris.Icons.plug, {
 })
 ```
 
-`window:Plugins` creates a full-width tab and returns a page controller. Pass `AutoRefresh = false` if you want to add sources with `page:AddSource` before the first fetch; otherwise the page refreshes as soon as it is built.
+`window:Plugins` creates a full-width tab and returns a page controller. Pass `AutoRefresh = false` if you want to add sources with `page:AddSource` before the first fetch; otherwise the page refreshes as soon as it is built. A live page also refreshes itself every 10 minutes while the **Auto Refresh Plugins Every 10 Minutes** toggle in UI Settings is on (the default); turning the toggle off stops those automatic refreshes, and manual **Refresh** always fetches on demand.
 
 ## Options
 
@@ -338,6 +338,7 @@ Plugins and UI configs store a JSON config. Installing or updating a plugin only
 | `Volume` | number 0–1 | Sets UI sound volume |
 | `SpinsEnabled` | boolean | `Tween.SetSpinsEnabled` |
 | `ConfirmClose` | boolean | Stores `ConfirmClose` |
+| `AutoRefreshPlugins` | boolean | Enables or disables the 10-minute automatic Plugins page refresh |
 | `MaskDisplayName` | boolean | Mask display name setting (`window:SetMaskEnabled`) |
 | `AutoSaveConfigs` | boolean | Stores `AutoSaveConfigs` |
 | `AutoLoadConfig` | boolean | Stores `AutoLoadConfig` |

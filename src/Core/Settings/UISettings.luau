@@ -154,6 +154,13 @@ function UISettings.Build(window, tab)
 			SettingsStore.Set("ConfirmClose", state)
 		end,
 	})
+	behaviourSection:Toggle({
+		Name = "Auto Refresh Plugins Every 10 Minutes",
+		Default = SettingsStore.Get("AutoRefreshPlugins") ~= false,
+		Callback = function(state)
+			SettingsStore.Set("AutoRefreshPlugins", state)
+		end,
+	})
 	behaviourSection:Keybind({
 		Name = "Minimize UI",
 		Default = window._minimizeKey,

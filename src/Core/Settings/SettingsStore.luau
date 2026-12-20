@@ -40,6 +40,7 @@ SettingsStore.Defaults = {
 	MinimizeKey = nil,
 	SpinsEnabled = true,
 	ConfirmClose = true,
+	AutoRefreshPlugins = true,
 	Volume = 1,
 	PillPosition = "right",
 	CompactMode = "auto",
