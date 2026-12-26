@@ -257,7 +257,6 @@ test("plugin settings normalize UI and pass through config", function()
 			Theme = "  Obsidian ",
 			UIScale = 2.5,
 			Font = "Gotham",
-			Locale = "PT",
 			CompactMode = "Always",
 			PillPosition = "left",
 			MinimizeKey = "m",
@@ -282,7 +281,6 @@ test("plugin settings normalize UI and pass through config", function()
 	eq(out.UI.Theme, "Obsidian")
 	eq(out.UI.UIScale, 1.25)
 	eq(out.UI.Font, "Gotham")
-	eq(out.UI.Locale, "pt")
 	eq(out.UI.CompactMode, "always")
 	eq(out.UI.PillPosition, "left")
 	eq(out.UI.MinimizeKey, "M")
@@ -314,7 +312,6 @@ test("plugin settings validate invalid values and Config.Spots", function()
 		UISettings = {
 			Theme = "   ",
 			UIScale = "big",
-			Locale = "fr",
 			CompactMode = "sometimes",
 			PillPosition = "diagonal",
 			MinimizeKey = string.rep("k", 40),
@@ -551,10 +548,9 @@ test("uiconfig kind aliases and config normalization", function()
 	check(invalidCfg == nil)
 	eq(invalidErr, "UIConfig Config has no valid UI settings")
 
-	local wrapped = HubSchema.NormalizeUIConfigConfig({ UI = { Theme = " Midnight ", Locale = "PT" } })
+	local wrapped = HubSchema.NormalizeUIConfigConfig({ UI = { Theme = " Midnight " } })
 	check(wrapped)
 	eq(wrapped.UI.Theme, "Midnight")
-	eq(wrapped.UI.Locale, "pt")
 	eq(wrapped.UI.UI, nil)
 	local aliasWrapped = HubSchema.NormalizeUIConfigConfig({ UISettings = { CompactMode = "Always" } })
 	eq(aliasWrapped.UI.CompactMode, "always")
@@ -585,7 +581,7 @@ test("uiconfig keeps ConfigManager dotted keys and _theme", function()
 		_theme = "Carmine",
 		["Interface.UI Scale"] = 100,
 		["Interface.Font"] = "rbxassetid://12187365364",
-		["Interface.Locale"] = "en",
+		["Interface.Extra Toggle"] = true,
 		["Interface.Auto Mask"] = true,
 		["Interface.Top activity bar"] = true,
 		["Compact Mode.RadioButtonGroup"] = "Auto",
@@ -611,11 +607,11 @@ test("uiconfig keeps ConfigManager dotted keys and _theme", function()
 	local mixed = HubSchema.NormalizeUIConfigConfig({
 		UI = { Theme = "Midnight", UIScale = 1.1 },
 		_theme = "Carmine",
-		["Interface.Locale"] = "en",
+		["Interface.Extra Toggle"] = true,
 	})
 	check(mixed)
 	eq(mixed._theme, "Carmine")
-	eq(mixed["Interface.Locale"], "en")
+	eq(mixed["Interface.Extra Toggle"], true)
 	eq(mixed.UI.Theme, "Midnight")
 	eq(mixed.UI.UIScale, 1.1)
 
@@ -634,7 +630,7 @@ test("uiconfig keeps ConfigManager dotted keys and _theme", function()
 	eq(settings.UI, nil)
 	local mixedSettings = HubSchema.NormalizePluginSettings(mixed)
 	eq(mixedSettings._theme, "Carmine")
-	eq(mixedSettings["Interface.Locale"], "en")
+	eq(mixedSettings["Interface.Extra Toggle"], true)
 	eq(mixedSettings.UI.Theme, "Midnight")
 
 	local bad, badErr = HubSchema.NormalizeUIConfigConfig({ ["Interface.Bad"] = function() end })

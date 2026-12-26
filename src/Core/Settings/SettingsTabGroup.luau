@@ -17,7 +17,6 @@ local ScrollBar = require("../../Utils/ScrollBar")
 local SearchFilter = require("../SearchFilter")
 local Interaction = require("../../Utils/Interaction")
 local Constants = require("../../Constants")
-local Locale = require("../../Utils/Locale")
 local UUID = require("../../Utils/UUID")
 
 local TAB_SIZE = 40
@@ -50,7 +49,7 @@ local function stampWash(gradient, base, t)
 end
 
 local function settingsTitleWrap(resolved)
-	return '<font weight="500">' .. Locale.resolve("Settings") .. " | </font>" .. resolved
+	return '<font weight="500">Settings | </font>' .. resolved
 end
 
 local SettingsTabGroup = {}
@@ -333,7 +332,7 @@ function SettingsTabGroup:Tab(Settings)
 		Tween.Play(Lift, "Lift", { BackgroundTransparency = 0.95 })
 		local tip = self.Window and self.Window.Tooltip
 		if tip then
-			tip:ShowAt(Button, Locale.resolve(name), "Top", TOOLTIP_GAP)
+			tip:ShowAt(Button, name, "Top", TOOLTIP_GAP)
 		end
 	end)
 	Button.MouseLeave:Connect(function()
@@ -415,7 +414,7 @@ function SettingsTabGroup:RefreshTitle()
 		return
 	end
 	local name = self.ActiveTab and self.ActiveTab.Name or "Settings"
-	Locale.set(w.PageTitle, "Text", name, settingsTitleWrap)
+	w.PageTitle.Text = settingsTitleWrap(name)
 end
 
 function SettingsTabGroup:SetActiveTab(tab)

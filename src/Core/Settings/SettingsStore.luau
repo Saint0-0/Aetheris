@@ -49,7 +49,6 @@ SettingsStore.Defaults = {
 	AutoSaveConfigs = false,
 	AutoLoadConfig = false,
 	ConfigSelection = {},
-	Locale = "en",
 	WindowWallpaperEnabled = false,
 	ContentWallpaperEnabled = false,
 	WallpaperTransparency = 0.85,

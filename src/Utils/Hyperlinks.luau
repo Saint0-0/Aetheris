@@ -9,7 +9,6 @@
 ]]
 
 local Tween = require("./Tween")
-local Locale = require("./Locale")
 local TextMetrics = require("./TextMetrics")
 local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
@@ -346,7 +345,7 @@ function Hyperlinks.render(parent, opts)
 		local token = buildToken
 		-- GetTextBoundsAsync yields, so drop this build if a newer one started.
 		task.spawn(function()
-			local text = Locale.resolve(renderer._source)
+			local text = renderer._source
 			local lines, spaceWidth =
 				layout(tokenize(Hyperlinks.parse(text)), available, renderer._textSize, renderer._font)
 			if token ~= buildToken or not root or not root.Parent then
@@ -401,16 +400,6 @@ function Hyperlinks.render(parent, opts)
 	end, root)
 	root.Destroying:Connect(unsubscribe)
 
-	local localeListener = function()
-		renderer._lastWidth = -1
-		if root and root.Parent then
-			rebuild()
-		end
-	end
-	Locale.onChanged(localeListener)
-	root.Destroying:Connect(function()
-		Locale.offChanged(localeListener)
-	end)
 	liveRenderers[root] = renderer
 	root.Destroying:Connect(function()
 		liveRenderers[root] = nil

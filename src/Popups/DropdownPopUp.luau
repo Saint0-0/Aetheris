@@ -15,7 +15,6 @@ local ActiveTheme = require("../Themes/ActiveTheme")
 local SearchFilter = require("../Core/SearchFilter")
 local Notification = require("./Notification")
 local Constants = require("../Constants")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
@@ -392,7 +391,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	searchBox.TextColor3 = text
 	searchBox.TextTransparency = SEARCH_TEXT_REST
 	searchBox.PlaceholderColor3 = themeMuted(theme)
-	searchBox.PlaceholderText = Locale.resolve("Search...")
+	searchBox.PlaceholderText = "Search..."
 	searchBox.Size = UDim2.new(1, -(SEARCH_INPUT_X + SEARCH_INPUT_RIGHT), 1, 0)
 	searchBox.Position = UDim2.fromOffset(SEARCH_INPUT_X, 0)
 	searchBox.Parent = searchArea
@@ -539,7 +538,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	selectedText.Size = UDim2.new(1, -SIDE_PAD * 2, 0, SUMMARY_HEIGHT)
 	selectedText.Position = UDim2.fromOffset(SIDE_PAD, SUMMARY_TOP)
 	selectedText.Parent = content
-	selectedText.Text = Locale.resolve("None selected")
+	selectedText.Text = "None selected"
 
 	local selectedDivider = Instance.new("Frame")
 	selectedDivider.Name = UUID.Static("ComponentDivider")
@@ -578,7 +577,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	cancelBtn.BackgroundTransparency = CANCEL_BG_REST
 	cancelBtn.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
 	cancelBtn.Size = UDim2.fromOffset(BUTTON_WIDTH, BUTTON_HEIGHT)
-	cancelBtn.Text = Locale.resolve("Cancel")
+	cancelBtn.Text = "Cancel"
 	cancelBtn.TextTruncate = Enum.TextTruncate.AtEnd
 	cancelBtn.LayoutOrder = 1
 	cancelBtn.Parent = footerActions
@@ -600,7 +599,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	confirmBtn.BackgroundTransparency = 0
 	confirmBtn.FontFace = Constants.Font(Enum.FontWeight.SemiBold)
 	confirmBtn.Size = UDim2.fromOffset(BUTTON_WIDTH, BUTTON_HEIGHT)
-	confirmBtn.Text = Locale.resolve("Confirm")
+	confirmBtn.Text = "Confirm"
 	confirmBtn.TextTruncate = Enum.TextTruncate.AtEnd
 	confirmBtn.LayoutOrder = 2
 	confirmBtn.Parent = footerActions
@@ -1089,7 +1088,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		if #names > 0 then
 			me.SelectedText.Text = string.format("{ %s }", table.concat(names, ", "))
 		else
-			me.SelectedText.Text = Locale.resolve("None selected")
+			me.SelectedText.Text = "None selected"
 		end
 	end
 

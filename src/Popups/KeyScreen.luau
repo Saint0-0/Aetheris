@@ -30,7 +30,6 @@ local SettingsStore = require("../Core/Settings/SettingsStore")
 local Notification = require("./Notification")
 local Constants = require("../Constants")
 local Icons = require("../Assets/Icons")
-local Locale = require("../Utils/Locale")
 
 local KeyScreen = {}
 KeyScreen.__index = KeyScreen
@@ -1134,7 +1133,7 @@ local function buildLoading(self)
 		Size = UDim2.new(1, -(52 + 58), 0, 18),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
-		Text = Locale.resolve("Preparing"),
+		Text = "Preparing",
 		TextSize = 14,
 		TextColor3 = themePrimary(theme),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -1149,7 +1148,7 @@ local function buildLoading(self)
 		Size = UDim2.new(1, -(52 + 58), 0, 14),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = Locale.resolve("Getting things ready"),
+		Text = "Getting things ready",
 		TextSize = 10,
 		TextColor3 = themeSecondary(theme),
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -1313,7 +1312,7 @@ local function buildLoading(self)
 			Size = UDim2.fromOffset(58, 14),
 			BackgroundTransparency = 1,
 			FontFace = Constants.Font(Enum.FontWeight.Medium),
-			Text = Locale.resolve("Queued"),
+			Text = "Queued",
 			TextSize = 10,
 			TextColor3 = themeSecondary(theme),
 			TextTransparency = 0.45,
@@ -1337,7 +1336,7 @@ local function buildLoading(self)
 		Size = UDim2.new(1, -(CONTENT_PAD * 2), 0, HINT_H),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = Locale.resolve("This only takes a moment."),
+		Text = "This only takes a moment.",
 		TextSize = 10,
 		TextColor3 = themeSecondary(theme),
 		TextTransparency = 0.3,
@@ -1390,21 +1389,21 @@ local function paintStepRow(self, row, state)
 		row.Glyph.Image = Icons["check"] or row.Icon
 		row.Glyph.ImageColor3 = accentText(SUCCESS_COLOR, onDark)
 		row.Label.TextColor3 = secondary
-		row.Status.Text = Locale.resolve("Done")
+		row.Status.Text = "Done"
 		row.Status.TextColor3 = accentText(SUCCESS_COLOR, onDark)
 	elseif state == "failed" then
 		row.Tile.BackgroundColor3 = tileFill(ERROR_COLOR, base)
 		row.Glyph.Image = Icons["x"] or row.Icon
 		row.Glyph.ImageColor3 = accentText(ERROR_COLOR, onDark)
 		row.Label.TextColor3 = primary
-		row.Status.Text = Locale.resolve("Failed")
+		row.Status.Text = "Failed"
 		row.Status.TextColor3 = accentText(ERROR_COLOR, onDark)
 	elseif state == "active" then
 		row.Tile.BackgroundColor3 = tileFill(accent, base)
 		row.Glyph.Image = row.Icon
 		row.Glyph.ImageColor3 = accentText(accent, onDark)
 		row.Label.TextColor3 = primary
-		row.Status.Text = Locale.resolve("Working")
+		row.Status.Text = "Working"
 		row.Status.TextColor3 = accentText(accent, onDark)
 		row.Pulse =
 			Tween.Play(row.Tile, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, -1, true), {
@@ -1417,7 +1416,7 @@ local function paintStepRow(self, row, state)
 		row.Glyph.ImageTransparency = 0.35
 		row.Label.TextColor3 = secondary
 		row.Label.TextTransparency = 0.15
-		row.Status.Text = Locale.resolve("Queued")
+		row.Status.Text = "Queued"
 		row.Status.TextColor3 = secondary
 		row.Status.TextTransparency = 0.45
 	end
@@ -1671,7 +1670,7 @@ local function buildKeyPhase(self)
 		Size = UDim2.fromOffset(PANEL_W - 70 - 14, 12),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = Locale.resolve("Detected on this device"),
+		Text = "Detected on this device",
 		TextSize = 9,
 		TextColor3 = secondary,
 		TextTransparency = 0.3,
@@ -1739,7 +1738,7 @@ local function buildKeyPhase(self)
 			Size = UDim2.fromOffset(dcW - 90 - 50, 18),
 			BackgroundTransparency = 1,
 			FontFace = Constants.Font(Enum.FontWeight.SemiBold),
-			Text = Locale.resolve("Discord"),
+			Text = "Discord",
 			TextSize = 14,
 			TextColor3 = primary,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -1753,7 +1752,7 @@ local function buildKeyPhase(self)
 			Size = UDim2.fromOffset(dcW - 90 - 40, 13),
 			BackgroundTransparency = 1,
 			FontFace = Constants.Font(Enum.FontWeight.Medium),
-			Text = Locale.resolve("Tap to copy the invite"),
+			Text = "Tap to copy the invite",
 			TextSize = 10,
 			TextColor3 = secondary,
 			TextTransparency = 0.2,
@@ -1896,7 +1895,7 @@ local function buildKeyPhase(self)
 			Size = UDim2.fromOffset(premiumW - 60 - 46, 17),
 			BackgroundTransparency = 1,
 			FontFace = Constants.Font(Enum.FontWeight.SemiBold),
-			Text = self._premiumTitle or Locale.resolve("Purchase premium"),
+			Text = self._premiumTitle or "Purchase premium",
 			TextSize = 13,
 			TextColor3 = primary,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -1910,7 +1909,7 @@ local function buildKeyPhase(self)
 			Size = UDim2.fromOffset(premiumW - 60 - 46, 13),
 			BackgroundTransparency = 1,
 			FontFace = Constants.Font(Enum.FontWeight.Medium),
-			Text = self._premiumDescription or Locale.resolve("Unlock more with a premium key"),
+			Text = self._premiumDescription or "Unlock more with a premium key",
 			TextSize = 9,
 			TextColor3 = secondary,
 			TextTransparency = 0.2,
@@ -1982,7 +1981,7 @@ local function buildKeyPhase(self)
 		Size = UDim2.fromOffset(PANEL_W, 28),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
-		Text = Locale.resolve("Enter your key"),
+		Text = "Enter your key",
 		TextSize = 21,
 		TextColor3 = primary,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -1995,7 +1994,7 @@ local function buildKeyPhase(self)
 		Size = UDim2.fromOffset(PANEL_W, 14),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = Locale.resolve("One check, then your key is saved on this device."),
+		Text = "One check, then your key is saved on this device.",
 		TextSize = 10,
 		TextColor3 = secondary,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -2015,7 +2014,7 @@ local function buildKeyPhase(self)
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		PlaceholderText = Locale.resolve("Paste or type your key"),
+		PlaceholderText = "Paste or type your key",
 		PlaceholderColor3 = secondary,
 		Text = "",
 		TextSize = 13,
@@ -2145,7 +2144,7 @@ local function buildKeyPhase(self)
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
-		Text = Locale.resolve("Continue"),
+		Text = "Continue",
 		TextSize = 13,
 		TextColor3 = Color3.new(1, 1, 1),
 		ZIndex = 3,
@@ -2175,7 +2174,7 @@ local function buildKeyPhase(self)
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = Locale.resolve("Get a key"),
+		Text = "Get a key",
 		TextSize = 12,
 		TextColor3 = primary,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -2250,7 +2249,7 @@ local function buildKeyPhase(self)
 		Size = UDim2.fromOffset(PANEL_W - 52 - 92, 14),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.SemiBold),
-		Text = Locale.resolve("Key history"),
+		Text = "Key history",
 		TextSize = 12,
 		TextColor3 = primary,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -2283,7 +2282,7 @@ local function buildKeyPhase(self)
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = Locale.resolve("Clear"),
+		Text = "Clear",
 		TextSize = 10,
 		TextColor3 = primary,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -2317,7 +2316,7 @@ local function buildKeyPhase(self)
 		Size = UDim2.fromOffset(PANEL_W - 18, 14),
 		BackgroundTransparency = 1,
 		FontFace = Constants.Font(Enum.FontWeight.Medium),
-		Text = Locale.resolve("Saved locally. Never shared."),
+		Text = "Saved locally. Never shared.",
 		TextSize = 9,
 		TextColor3 = secondary,
 		TextTransparency = 0.25,
@@ -2708,7 +2707,7 @@ function KeyScreen:_showKeyPhase()
 	if not self._card then
 		return
 	end
-	self._subtitle.Text = Locale.resolve("Enter your key to continue")
+	self._subtitle.Text = "Enter your key to continue"
 	Tween.Play(self._card, "Smooth", { Size = UDim2.fromOffset(CARD_WIDTH, KEY_HEIGHT) })
 	self:_phaseOut(self._splash)
 	self:_phaseOut(self._loadingBody)
@@ -2866,7 +2865,7 @@ function KeyScreen:_updateHistory()
 	self._clearToken = (self._clearToken or 0) + 1
 	self._clearSavedConfirm = nil
 	if self._clearSaved then
-		self._clearSaved.Text = Locale.resolve("Clear")
+		self._clearSaved.Text = "Clear"
 		self._clearSaved.Visible = #KeyServices.GetSavedKeys(record) > 0
 	end
 end
@@ -2877,7 +2876,7 @@ function KeyScreen:_clearSavedKeys()
 	end
 	if not self._clearSavedConfirm then
 		self._clearSavedConfirm = true
-		self._clearSaved.Text = Locale.resolve("Confirm?")
+		self._clearSaved.Text = "Confirm?"
 		self._clearToken = (self._clearToken or 0) + 1
 		local token = self._clearToken
 		task.delay(2.5, function()
@@ -2981,7 +2980,7 @@ function KeyScreen:_showSuccess(message)
 	if self._successLabel then
 		self._successLabel.Text = message or "Key accepted"
 	end
-	self._subtitle.Text = Locale.resolve("Access granted")
+	self._subtitle.Text = "Access granted"
 	self:_phaseOut(self._keyBody, self._keyFadeTargets)
 	self:_phaseOut(self._loadingBody)
 	self:_phaseIn(self._successBody, self._successFadeTargets)
@@ -3015,7 +3014,7 @@ function KeyScreen:_submitKey()
 		if self._destroyed or not self._card then
 			return
 		end
-		self._continue.Text = Locale.resolve("Continue")
+		self._continue.Text = "Continue"
 		self._continue.TextTransparency = 0
 		self._field.TextEditable = true
 
@@ -3214,8 +3213,8 @@ function KeyScreen:_runSteps()
 	end
 	setProgress(self, 1)
 	if self._statusTitle then
-		self._statusTitle.Text = Locale.resolve("Ready")
-		self._statusSub.Text = Locale.resolve("Starting your interface")
+		self._statusTitle.Text = "Ready"
+		self._statusSub.Text = "Starting your interface"
 	end
 end
 
@@ -3300,7 +3299,7 @@ function KeyScreen.Run(keyConfig, opts)
 
 	self._steps = {
 		{
-			Label = Locale.resolve("Preparing wallpapers"),
+			Label = "Preparing wallpapers",
 			Icon = "wallpaper",
 			Weight = 2,
 			Run = function(report)
@@ -3310,7 +3309,7 @@ function KeyScreen.Run(keyConfig, opts)
 			end,
 		},
 		{
-			Label = Locale.resolve("Loading assets"),
+			Label = "Loading assets",
 			Icon = "image",
 			Weight = 2,
 			Run = function(report)
@@ -3339,7 +3338,7 @@ function KeyScreen.Run(keyConfig, opts)
 			end,
 		},
 		{
-			Label = Locale.resolve("Loading sounds"),
+			Label = "Loading sounds",
 			Icon = "volume-2",
 			Weight = 4,
 			Run = function(report)
@@ -3553,7 +3552,7 @@ function KeyScreen.Run(keyConfig, opts)
 	if self._destroyed or not self._card then
 		return waitResult()
 	end
-	self._subtitle.Text = Locale.resolve("Loading")
+	self._subtitle.Text = "Loading"
 	self:_phaseOut(self._introBody, self._introFadeTargets)
 	Tween.StopSpin(self._introComet)
 	self._introSpin = nil
@@ -3564,7 +3563,7 @@ function KeyScreen.Run(keyConfig, opts)
 
 	if self._loadingOnly then
 		if self._subtitle then
-			self._subtitle.Text = Locale.resolve("Ready")
+			self._subtitle.Text = "Ready"
 		end
 		self:_phaseOut(self._loadingBody)
 		task.wait(0.3)

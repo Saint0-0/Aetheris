@@ -25,7 +25,6 @@ local Tween = require("../Utils/Tween")
 local PopupSurface = require("../Utils/PopupSurface")
 local Sound = require("../Utils/Sound")
 local ScrollBar = require("../Utils/ScrollBar")
-local Locale = require("../Utils/Locale")
 local SettingsStore = require("../Core/Settings/SettingsStore")
 local UUID = require("../Utils/UUID")
 local UIChangelog = require("../Core/UIChangelog")
@@ -3874,21 +3873,6 @@ function HubUI:_applyPluginUISettings(ui)
 			else
 				Constants.SetFontAsset(match)
 				SettingsStore.Set("Font", match)
-				applied += 1
-			end
-		else
-			skipped += 1
-		end
-	end
-
-	if type(ui.Locale) == "string" then
-		local locale = ui.Locale
-		if locale == "en" or locale == "es" or locale == "pt" then
-			Locale.setActive(locale)
-			SettingsStore.Set("Locale", locale)
-			if safeCall("Locale", function()
-				Locale.refresh()
-			end) then
 				applied += 1
 			end
 		else

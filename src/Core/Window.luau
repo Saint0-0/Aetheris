@@ -24,7 +24,6 @@ local TabGroup = require("./TabGroup")
 local UINotification = require("../Popups/UINotification")
 local Changelog = require("../Popups/Changelog")
 local UIChangelog = require("./UIChangelog")
-local Locale = require("../Utils/Locale")
 local DropdownPopUp = require("../Popups/DropdownPopUp")
 local ColorPickerPopUp = require("../Popups/ColorPickerPopUp")
 local Popover = require("../Popups/Popover")
@@ -130,8 +129,6 @@ function Window.new(Settings)
 	local startPosition = resolveSize(Settings.Position, UDim2.fromScale(0.013, 0.015))
 
 	SettingsStore.Load()
-	-- The locale must be active before pages or popups resolve their strings.
-	Locale.setActive(SettingsStore.Get("Locale"))
 	local savedTheme = SettingsStore.Get("Theme")
 	local savedKey = SettingsStore.Get("MinimizeKey")
 	if savedTheme ~= nil then
@@ -748,7 +745,7 @@ function Window.new(Settings)
 	SearchBox.TextColor3 = theme.PrimaryTextColor
 	SearchBox.BackgroundTransparency = 1
 	SearchBox.FontFace = Constants.Font(Enum.FontWeight.Medium)
-	Locale.set(SearchBox, "PlaceholderText", "Search...")
+	SearchBox.PlaceholderText = "Search..."
 	SearchBox.Size = UDim2.fromScale(0.7921, 1)
 	SearchBox.Position = UDim2.fromScale(0.17991, 0)
 	SearchBox.BorderColor3 = Color3.fromRGB(0, 0, 0)
@@ -2377,16 +2374,13 @@ function Window.new(Settings)
 			doClose()
 			return
 		end
-		local appName = (ScriptName.Text ~= "" and ScriptName.Text) or Locale.resolve("the UI")
+		local appName = (ScriptName.Text ~= "" and ScriptName.Text) or "the UI"
 		self:UINotification({
-			Title = string.format(Locale.resolve("Close %s?"), appName),
-			Description = string.format(
-				Locale.resolve('Are you sure you want to <font color="#FF0000">close</font> %s?'),
-				appName
-			),
+			Title = string.format("Close %s?", appName),
+			Description = string.format('Are you sure you want to <font color="#FF0000">close</font> %s?', appName),
 			TitleColor = Color3.fromRGB(255, 0, 0),
-			ConfirmText = Locale.resolve("Yes, close it"),
-			CancelText = Locale.resolve("No, keep it open"),
+			ConfirmText = "Yes, close it",
+			CancelText = "No, keep it open",
 			OnConfirm = doClose,
 		})
 	end)

@@ -12,7 +12,6 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local Hyperlinks = require("../Utils/Hyperlinks")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local Paragraph = {}
 Paragraph.__index = Paragraph
@@ -94,7 +93,7 @@ function Paragraph.new(parent, Settings, theme, window)
 		descLabel.TextWrapped = false
 		descLabel.Size = UDim2.fromOffset(0, 0)
 		descLabel.Visible = false
-		Locale.set(descLabel, "Text", Hyperlinks.plain(description))
+		descLabel.Text = Hyperlinks.plain(description)
 		linkRenderer = Hyperlinks.render(container, {
 			Text = description,
 			Position = UDim2.fromOffset(11, 38),
@@ -120,19 +119,19 @@ function Paragraph.new(parent, Settings, theme, window)
 			end,
 		})
 		setDescription = function(newDesc)
-			Locale.set(descLabel, "Text", Hyperlinks.plain(newDesc))
+			descLabel.Text = Hyperlinks.plain(newDesc)
 			linkRenderer:SetText(newDesc)
 		end
 	else
 		descLabel.TextWrapped = true
 		descLabel.Size = UDim2.fromScale(0.91, 0)
 		descLabel.AutomaticSize = Enum.AutomaticSize.Y
-		Locale.set(descLabel, "Text", description)
+		descLabel.Text = description
 		local descPadding = Instance.new("UIPadding")
 		descPadding.PaddingBottom = UDim.new(0, 15)
 		descPadding.Parent = descLabel
 		setDescription = function(newDesc)
-			Locale.set(descLabel, "Text", newDesc)
+			descLabel.Text = newDesc
 		end
 	end
 
@@ -169,7 +168,7 @@ function Paragraph.new(parent, Settings, theme, window)
 		Name = title,
 		Methods = {
 			SetTitle = function(_, newTitle)
-				Locale.set(titleLabel, "Text", newTitle)
+				titleLabel.Text = newTitle
 			end,
 			SetDescription = function(_, newDesc)
 				setDescription(newDesc)

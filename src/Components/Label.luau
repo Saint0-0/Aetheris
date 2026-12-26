@@ -12,7 +12,6 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local Hyperlinks = require("../Utils/Hyperlinks")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local Label = {}
 Label.__index = Label
@@ -120,7 +119,7 @@ function Label.new(parent, Settings, theme, window)
 		label.Visible = false
 		label.Size = UDim2.fromOffset(0, 0)
 		label.AutomaticSize = Enum.AutomaticSize.None
-		Locale.set(label, "Text", Hyperlinks.plain(text))
+		label.Text = Hyperlinks.plain(text)
 		renderer = Hyperlinks.render(container, {
 			Text = text,
 			Position = UDim2.fromOffset(0, 0),
@@ -179,7 +178,7 @@ function Label.new(parent, Settings, theme, window)
 		Label = label,
 		Name = Settings.Text,
 		OnName = hasLinks and function(_, newName)
-			Locale.set(label, "Text", Hyperlinks.plain(newName))
+			label.Text = Hyperlinks.plain(newName)
 			if renderer then
 				renderer:SetText(newName)
 			end

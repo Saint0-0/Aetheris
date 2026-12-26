@@ -11,7 +11,6 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local Toggle = {}
 Toggle.__index = Toggle
@@ -208,11 +207,11 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		-- Confirmation guards only user-driven turns on; programmatic sets bypass it.
 		if confirmEnabled and ShowNotification and intendedState then
 			pendingNotification = ShowNotification({
-				Title = Locale.resolve(confirm.Title or "Confirm Action"),
-				Description = Locale.resolve(confirm.Description or "Are you sure you want to change this setting?"),
+				Title = confirm.Title or "Confirm Action",
+				Description = confirm.Description or "Are you sure you want to change this setting?",
 				TitleColor = confirm.TitleColor,
-				ConfirmText = Locale.resolve(confirm.ConfirmText or "Yes"),
-				CancelText = Locale.resolve(confirm.CancelText or "No"),
+				ConfirmText = confirm.ConfirmText or "Yes",
+				CancelText = confirm.CancelText or "No",
 				OnConfirm = function()
 					pendingNotification = nil
 					applyState(intendedState, true, true)

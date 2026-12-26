@@ -11,7 +11,6 @@ local Tween = require("../Utils/Tween")
 local Sound = require("../Utils/Sound")
 local Constants = require("../Constants")
 local Icons = require("../Assets/Icons")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
@@ -143,11 +142,11 @@ function UINotification.new(parent, Settings)
 	local accent = themeAccent(theme)
 	local primary = themePrimary(theme)
 	local neutral = (theme and theme.PopupNeutralColor) or FALLBACK_NEUTRAL
-	local title = Locale.resolve(Settings.Title or "Notification")
+	local title = Settings.Title or "Notification"
 	local description = Settings.Description or ""
 	local titleColor = Settings.TitleColor or text
-	local confirmText = Locale.resolve(Settings.ConfirmText or "Confirm")
-	local cancelText = Locale.resolve(Settings.CancelText or "Cancel")
+	local confirmText = Settings.ConfirmText or "Confirm"
+	local cancelText = Settings.CancelText or "Cancel"
 	local onConfirm = Settings.OnConfirm or function() end
 	local onCancel = Settings.OnCancel or function() end
 	self.IsOpen = false
@@ -546,11 +545,11 @@ function UINotification:SetContent(Settings)
 		Settings = {}
 	end
 	local theme = self._activeTheme
-	local title = Locale.resolve(Settings.Title or "Notification")
+	local title = Settings.Title or "Notification"
 	local description = Settings.Description or ""
 	local titleColor = Settings.TitleColor or themeText(theme)
-	local confirmText = Locale.resolve(Settings.ConfirmText or "Confirm")
-	local cancelText = Locale.resolve(Settings.CancelText or "Cancel")
+	local confirmText = Settings.ConfirmText or "Confirm"
+	local cancelText = Settings.CancelText or "Cancel"
 	self.OnConfirm = Settings.OnConfirm or function() end
 	self.OnCancel = Settings.OnCancel or function() end
 	self._title = title

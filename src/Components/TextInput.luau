@@ -18,7 +18,6 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 
 local TextInput = {}
@@ -351,7 +350,7 @@ function TextInput.new(parent, Settings, theme)
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
 		OnName = function(_, newName)
-			Locale.set(label, "Text", newName)
+			label.Text = newName
 			sizeBox(false)
 		end,
 		Methods = {

@@ -13,7 +13,6 @@ local Icons = require("../Assets/Icons")
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 local ColorPicker = {}
 ColorPicker.__index = ColorPicker
@@ -171,7 +170,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
 		OnName = function(me, newName)
-			Locale.set(label, "Text", newName)
+			label.Text = newName
 			me._popupId = newName .. "ColorPicker"
 		end,
 		Methods = {

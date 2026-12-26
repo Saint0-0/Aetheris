@@ -11,7 +11,6 @@ local Window = require("./Core/Window")
 local KeyScreen = require("./Popups/KeyScreen")
 local SettingsStore = require("./Core/Settings/SettingsStore")
 local CustomThemeManager = require("./Themes/CustomThemeManager")
-local Locale = require("./Utils/Locale")
 local Icons = require("./Assets/Icons")
 local Aurora = require("./Utils/Aurora")
 local ThemeManager = require("./Themes/ThemeManager")
@@ -55,7 +54,6 @@ function Aetheris:CreateWindow(Settings)
 	SettingsStore.Load()
 	-- Register saved custom themes before anything resolves the saved theme name.
 	CustomThemeManager.LoadAll()
-	Locale.setActive(SettingsStore.Get("Locale"))
 
 	if type(keyConfig) == "table" then
 		local passed = KeyScreen.Run(keyConfig, {

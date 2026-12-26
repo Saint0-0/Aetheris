@@ -12,7 +12,6 @@ local Tween = require("../Utils/Tween")
 local Sound = require("../Utils/Sound")
 local ScrollBar = require("../Utils/ScrollBar")
 local Constants = require("../Constants")
-local Locale = require("../Utils/Locale")
 local Icons = require("../Assets/Icons")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
@@ -311,7 +310,7 @@ function Changelog.new(parent, Settings)
 	header.Position = UDim2.fromOffset(HEADER_TITLE_X, if hasVersion then TITLE_TOP else TITLE_TOP_ALONE)
 	header.Size = UDim2.new(1, -(HEADER_TITLE_X + HEADER_INSET), 0, TITLE_HEIGHT)
 	header.Parent = content
-	Locale.set(header, "Text", self.Title)
+	header.Text = self.Title
 
 	local chip
 	if hasVersion then

@@ -320,7 +320,7 @@ Plugins and UI configs store a JSON config. Installing or updating a plugin only
 1. The raw config is validated: `HubSchema.NormalizePluginSettings(rawConfig)` for plugins, `HubSchema.NormalizeUIConfigConfig(rawConfig)` for UI configs.
 2. Known flat `UI` keys are applied to the current Aetheris window and `SettingsStore`, and flushed to disk.
 3. For plugins only, every subscriber registered with `page:OnApplyPlugin(fn)` receives `(def, settings, page)`. Game integrations use this step for their own keys, such as Exulus smart-farm `Spots` and ConfigManager settings. UI configs skip this step.
-4. ConfigManager keys (`_theme` and dotted keys such as `Interface.UI Scale` or `Compact Mode.RadioButtonGroup`) are encoded and passed to `window.ConfigManager:Apply` so registered settings controls update and run their callbacks. This bridge always runs for UI configs and for plugins that have no `OnApplyPlugin` subscriber; when a game subscriber is registered it receives the same settings and is responsible for applying them (Exulus calls `window.ConfigManager:Apply` itself), avoiding duplicate theme sounds or locale toasts.
+4. ConfigManager keys (`_theme` and dotted keys such as `Interface.UI Scale` or `Compact Mode.RadioButtonGroup`) are encoded and passed to `window.ConfigManager:Apply` so registered settings controls update and run their callbacks. This bridge always runs for UI configs and for plugins that have no `OnApplyPlugin` subscriber; when a game subscriber is registered it receives the same settings and is responsible for applying them (Exulus calls `window.ConfigManager:Apply` itself), avoiding duplicate theme sounds or settings toasts.
 
 `NormalizePluginSettings` accepts the UI block under `UI`, `UISettings` or `Ui` and canonicalizes it to `UI`. Unknown UI keys and invalid values are dropped, numbers are clamped, choices are lowercased and single-character `MinimizeKey` values are uppercased. Any other keys, including `Spots` and ConfigManager dotted keys and `_theme`, are deep-cloned and passed through untouched (cycles, non-finite numbers and tables deeper than 20 are dropped). A `Config.Spots` table is promoted to top-level `Spots` when top-level `Spots` is absent. `ConfigManager` accepts a bare string, number or boolean for a `Dropdown` as a single selected value, and `RadioButtonGroup` matches the exact button name first with a case-insensitive fallback.
 
@@ -331,7 +331,6 @@ Plugins and UI configs store a JSON config. Installing or updating a plugin only
 | `Theme` | theme name or `Default` | `window:SetTheme` |
 | `UIScale` | number 0.8–1.25 | Scales the main window and stores `UIScale` |
 | `Font` | `Constants.FontChoices` value or name | `window:SetFont` |
-| `Locale` | `en`, `es`, `pt` | Switches the active locale and refreshes |
 | `CompactMode` | `auto`, `always`, `never` | Stores `CompactMode` and re-resolves window compaction |
 | `PillPosition` | `right`, `left`, `top`, `bottom` | Moves the window pill |
 | `MinimizeKey` | string up to 32 characters | Sets the minimize hotkey |

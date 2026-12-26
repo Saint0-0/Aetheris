@@ -635,10 +635,6 @@ local function normalizePluginUI(raw)
 	if font then
 		out.Font = font
 	end
-	local locale = normalizeChoice(raw.Locale, { en = true, es = true, pt = true })
-	if locale then
-		out.Locale = locale
-	end
 	local compactMode = normalizeChoice(raw.CompactMode, { auto = true, always = true, never = true })
 	if compactMode then
 		out.CompactMode = compactMode

@@ -9,7 +9,6 @@
 ]]
 
 local ComponentAPI = {}
-local Locale = require("./Locale")
 local UUID = require("./UUID")
 local Interaction = require("./Interaction")
 
@@ -52,13 +51,13 @@ function ComponentAPI.Apply(component, opts)
 		if opts.OnName then
 			opts.OnName(me, newName)
 		elseif label then
-			Locale.set(label, "Text", newName)
+			label.Text = newName
 		end
 	end
 	component.SetName = setName
 
 	if label and not opts.OnName and name ~= nil then
-		Locale.set(label, "Text", name)
+		label.Text = name
 	end
 
 	local setVisible = function(me, visible)

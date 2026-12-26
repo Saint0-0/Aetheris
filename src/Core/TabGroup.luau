@@ -16,7 +16,6 @@ local PageFade = require("../Utils/PageFade")
 local PageAwareness = require("../Utils/PageAwareness")
 local ScrollBar = require("../Utils/ScrollBar")
 local Constants = require("../Constants")
-local Locale = require("../Utils/Locale")
 local UUID = require("../Utils/UUID")
 
 local function titleWrap(resolved)
@@ -24,7 +23,7 @@ local function titleWrap(resolved)
 end
 
 local function setPageTitle(label, tab)
-	Locale.set(label, "Text", tab.Name, titleWrap)
+	label.Text = titleWrap(tab.Name)
 end
 local TabGroup = {}
 TabGroup.__index = TabGroup
@@ -95,7 +94,7 @@ function TabGroup:Tab(Settings)
 	TabName.AnchorPoint = Vector2.new(0.5, 0.5)
 	TabName.Size = UDim2.fromScale(0.636, 0.714)
 	TabName.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	Locale.set(TabName, "Text", name)
+	TabName.Text = name
 	TabName.Position = UDim2.fromScale(0.647, 0.5)
 	TabName.Parent = Button
 	local BackImage = Instance.new("ImageLabel")

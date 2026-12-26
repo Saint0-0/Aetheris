@@ -13,7 +13,6 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentAPI = require("../Utils/ComponentAPI")
-local Locale = require("../Utils/Locale")
 local Tween = require("../Utils/Tween")
 local Odometer = require("../Utils/Odometer")
 local Constants = require("../Constants")
@@ -148,7 +147,7 @@ function LiveStat.new(parent, Settings, theme)
 		end,
 		OnName = function(me, newName)
 			if me._title then
-				Locale.set(me._title, "Text", newName)
+				me._title.Text = newName
 			end
 		end,
 		Methods = {
@@ -239,7 +238,7 @@ function LiveStat:_buildFull()
 	end
 
 	local title = Instance.new("TextLabel")
-	Locale.set(title, "Text", self._name)
+	title.Text = self._name
 	title.Position = UDim2.fromOffset(iconX, 14)
 	title.Size = UDim2.new(1, -iconX - 94, 0, 18)
 	title.BackgroundTransparency = 1
@@ -377,7 +376,7 @@ function LiveStat:_buildCompact()
 	end
 
 	local title = Instance.new("TextLabel")
-	Locale.set(title, "Text", self._name)
+	title.Text = self._name
 	title.AnchorPoint = Vector2.new(0, 0.5)
 	title.Position = UDim2.new(0, textX, 0.5, 0)
 	title.Size = UDim2.new(0.55, -textX - 6, 0, 16)
