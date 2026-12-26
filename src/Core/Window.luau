@@ -2550,8 +2550,13 @@ function Window.new(Settings)
 			end
 		end
 
+		-- Re-highlight every filtered page, then only re-apply if the active page missed the query.
+		SearchFilter.RefreshTheme(t, me.Base)
 		if me.SearchBox and me.SearchBox.Text ~= "" and me.ApplySearch then
-			me:ApplySearch()
+			local page = me:GetActivePage()
+			if page and SearchFilter.GetQuery(page) ~= string.lower(me.SearchBox.Text) then
+				me:ApplySearch()
+			end
 		end
 	end
 

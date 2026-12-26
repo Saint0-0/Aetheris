@@ -63,6 +63,11 @@ local indexByPage = setmetatable({}, { __mode = "k" })
 local dirtyByPage = setmetatable({}, { __mode = "k" })
 local connectedByPage = setmetatable({}, { __mode = "k" })
 local queryByPage = setmetatable({}, { __mode = "k" })
+local accentByPage = setmetatable({}, { __mode = "k" })
+
+local function resolveAccent(theme)
+	return (theme and (theme.AccentColor or theme.PrimaryColor)) or Color3.fromRGB(96, 165, 250)
+end
 
 local function nearestAncestor(instance, attribute)
 	local parent = instance.Parent
@@ -310,7 +315,8 @@ function SearchFilter.Apply(page, query, theme)
 		return
 	end
 	queryByPage[page] = query
-	local accent = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
+	local accent = resolveAccent(theme)
+	accentByPage[page] = accent
 	local hex = colorToHex(accent)
 	local idx = getIndex(page)
 
@@ -365,6 +371,29 @@ function SearchFilter.Apply(page, query, theme)
 	end
 end
 
+function SearchFilter.GetQuery(page)
+	if not page then
+		return nil
+	end
+	return queryByPage[page]
+end
+
+-- Re-highlights filtered pages under a new theme without re-running the visibility pass.
+function SearchFilter.RefreshTheme(theme, scopeRoot)
+	local targets = {}
+	for page in pairs(queryByPage) do
+		if page.Parent and (scopeRoot == nil or page == scopeRoot or page:IsDescendantOf(scopeRoot)) then
+			targets[#targets + 1] = page
+		end
+	end
+	for _, page in ipairs(targets) do
+		local query = queryByPage[page]
+		if query then
+			SearchFilter.Apply(page, query, theme or { AccentColor = accentByPage[page] })
+		end
+	end
+end
+
 function SearchFilter.Clear(page)
 	if not page then
 		return
@@ -373,6 +402,7 @@ function SearchFilter.Clear(page)
 		return
 	end
 	queryByPage[page] = nil
+	accentByPage[page] = nil
 	local idx = getIndex(page)
 	for _, section in ipairs(idx.sections) do
 		showSection(section, true)

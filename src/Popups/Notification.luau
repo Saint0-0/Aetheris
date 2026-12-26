@@ -180,7 +180,7 @@ function Notification.new(container, Settings, theme)
 
 	local stroke = new("UIStroke", {
 		Parent = root,
-		Color = accent,
+		Color = theme.NotificationStrokeColor or accent,
 		Transparency = theme.NotificationStrokeTransparency or 0.65,
 		Thickness = 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
@@ -188,7 +188,7 @@ function Notification.new(container, Settings, theme)
 
 	local shadow = new("UIShadow", {
 		Parent = root,
-		Color = accent,
+		Color = theme.NotificationShadowColor or accent,
 		Transparency = theme.NotificationShadowTransparency or 0.45,
 		BlurRadius = UDim.new(0, 18),
 		Offset = UDim2.fromOffset(0, 6),
@@ -596,11 +596,11 @@ function Notification:ApplyTheme(themeInput)
 	self.Root.BackgroundColor3 = theme.NotificationBackgroundColor or self.Root.BackgroundColor3
 	self.Root.BackgroundTransparency = theme.NotificationBackgroundTransparency or self.Root.BackgroundTransparency
 
-	self._shadow.Color = accent
+	self._shadow.Color = theme.NotificationShadowColor or accent
 	if theme.NotificationShadowTransparency then
 		self._shadow.Transparency = theme.NotificationShadowTransparency
 	end
-	self._stroke.Color = accent
+	self._stroke.Color = theme.NotificationStrokeColor or accent
 	self._stroke.Transparency = theme.NotificationStrokeTransparency or 0.65
 	if self._wash then
 		self._wash:SetColor(washColor)
@@ -651,6 +651,7 @@ function Notification:ApplyTheme(themeInput)
 		button.BackgroundColor3 = baseBg
 		button.TextColor3 = buttonText
 		if entry.flash then
+			Tween.CancelProperty(entry.flash, "BackgroundTransparency")
 			entry.flash.BackgroundColor3 = theme.PrimaryColor or accent
 			entry.flash.BackgroundTransparency = 1
 		end

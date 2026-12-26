@@ -220,6 +220,9 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 			return
 		end
 		wallpaperVisible = visible
+		if not card.Parent then
+			return
+		end
 		if visible then
 			resolveWallpaper()
 		else
@@ -459,6 +462,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 			theme.SecondaryColor or white,
 			theme.TertiaryColor or white,
 			accent,
+			theme.ContrastColor or accent,
 		}
 		for i, dot in ipairs(dots) do
 			dot.BackgroundColor3 = newPalette[i] or accent
@@ -745,7 +749,13 @@ function Themes.Build(window, tab)
 
 	local pageActive = false
 	local function syncCardWallpapers()
-		if not pageActive or not page.Visible or pageHolder.AbsoluteSize.Y <= 0 then
+		if
+			not pageActive
+			or not page.Parent
+			or not pageHolder.Parent
+			or not page.Visible
+			or pageHolder.AbsoluteSize.Y <= 0
+		then
 			return
 		end
 		local top = pageHolder.AbsolutePosition.Y

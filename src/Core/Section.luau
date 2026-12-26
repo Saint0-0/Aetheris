@@ -118,6 +118,10 @@ function Section.new(parent, Settings, theme, window, noSave)
 	if self.Title then
 		ThemeManager.BindColor(self.Title, "TextColor3", "TitleTextColor")
 	end
+	-- Keep the cached theme current so components added later inherit the live palette.
+	ThemeManager.OnThemeApplied(function(newTheme)
+		self._theme = ThemeManager.GetTheme(newTheme)
+	end, frame)
 	return self
 end
 function Section:_wrapCallback(kind, Settings)

@@ -507,19 +507,6 @@ function SettingsTabGroup:ApplyTheme(newTheme)
 	end
 	for _, t in ipairs(self.Tabs) do
 		t._theme = theme
-		local state = (t == self.ActiveTab) and "Active" or "Inactive"
-		if t._bgHandle then
-			t._bgHandle:SetState(state)
-		end
-		if t._bgTransHandle then
-			t._bgTransHandle:SetState(state)
-		end
-		if t._iconColorHandle then
-			t._iconColorHandle:SetState(state)
-		end
-		if t._iconTransHandle then
-			t._iconTransHandle:SetState(state)
-		end
 		WallpaperManager.ApplyThumb(t.BackImage, theme, "Base")
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end

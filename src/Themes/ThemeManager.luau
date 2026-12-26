@@ -500,26 +500,29 @@ end
 local themeAppliedCallbacks = {}
 
 function ThemeManager.OnThemeApplied(fn, ownerInstance)
-	local entry = { fn = fn, owner = ownerInstance }
+	local entry = { fn = fn, owner = ownerInstance, active = true }
 	themeAppliedCallbacks[#themeAppliedCallbacks + 1] = entry
-	if ownerInstance and typeof(ownerInstance) == "Instance" then
-		ownerInstance.Destroying:Connect(function()
-			for i, e in ipairs(themeAppliedCallbacks) do
-				if e == entry then
-					table.remove(themeAppliedCallbacks, i)
-					break
-				end
-			end
-		end)
-	end
-	return function()
+	local function remove()
+		if not entry.active then
+			return
+		end
+		entry.active = false
+		if entry.destroyingConn then
+			entry.destroyingConn:Disconnect()
+			entry.destroyingConn = nil
+		end
 		for i, e in ipairs(themeAppliedCallbacks) do
-			if e == entry or e.fn == fn then
+			if e == entry then
 				table.remove(themeAppliedCallbacks, i)
-				return
+				break
 			end
 		end
 	end
+	entry.remove = remove
+	if ownerInstance and typeof(ownerInstance) == "Instance" then
+		entry.destroyingConn = ownerInstance.Destroying:Connect(remove)
+	end
+	return remove
 end
 
 local COLOR_PROPS = { "BackgroundColor3", "TextColor3", "ImageColor3" }
@@ -722,10 +725,23 @@ function ThemeManager.ApplyTheme(window, themeInput)
 
 	for i = #themeAppliedCallbacks, 1, -1 do
 		local entry = themeAppliedCallbacks[i]
-		if entry.owner and (not entry.owner.Parent or not entry.owner:IsDescendantOf(game)) then
+		if not entry.active then
 			table.remove(themeAppliedCallbacks, i)
-		else
-			pcall(entry.fn, theme)
+		elseif entry.owner and (not entry.owner.Parent or not entry.owner:IsDescendantOf(game)) then
+			entry.remove()
+		end
+	end
+	local callbacks = {}
+	for i = 1, #themeAppliedCallbacks do
+		callbacks[i] = themeAppliedCallbacks[i]
+	end
+	for i = 1, #callbacks do
+		local entry = callbacks[i]
+		if entry.active then
+			local ok, err = pcall(entry.fn, theme)
+			if not ok then
+				warn("[ThemeManager] OnThemeApplied callback failed: " .. tostring(err))
+			end
 		end
 	end
 end
