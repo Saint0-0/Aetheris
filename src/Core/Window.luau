@@ -32,6 +32,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local CustomThemeManager = require("../Themes/CustomThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local SearchFilter = require("./SearchFilter")
+local SearchStore = require("./SearchStore")
 local SettingsTabGroup = require("./Settings/SettingsTabGroup")
 local SettingsSystem = require("./Settings/PageBuilder")
 local SettingsStore = require("./Settings/SettingsStore")
@@ -805,7 +806,7 @@ function Window.new(Settings)
 	end)
 
 	SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-		if self and self.ApplySearch and SearchBox.Parent then
+		if self and self.ApplySearch and not self._searchSyncing and SearchBox.Parent then
 			self:ApplySearch()
 		end
 	end)
@@ -2439,18 +2440,53 @@ function Window.new(Settings)
 		return tab and tab.ContentScroller or nil
 	end
 
+	self._search = SearchStore.new("main")
+	self._searchSyncing = false
+
+	local function applySearchScope(me, scope, text)
+		local group = if scope == "settings" then me.SettingsTabGroup else me.TabGroup
+		if not group then
+			return
+		end
+		for _, tab in ipairs(group.Tabs) do
+			local page = if scope == "settings" then tab.Page else tab.ContentScroller
+			if page then
+				if text == "" then
+					SearchFilter.Clear(page)
+				else
+					SearchFilter.Apply(page, text, me._theme)
+				end
+			end
+		end
+	end
+
 	self.ApplySearch = function(me)
 		local text = me.SearchBox and me.SearchBox.Text or ""
-		if text == "" then
-			SearchFilter.ClearAll()
-			return
-		end
-		local page = me:GetActivePage()
-		if not page then
-			return
-		end
-		SearchFilter.Apply(page, text, me._theme)
+		local scope = me._search:Scope()
+		me._search:Set(text, scope)
+		applySearchScope(me, scope, text)
 	end
+
+	self._syncSearchScope = function(me)
+		local target = if me.SettingsPages and me.SettingsPages.Visible then "settings" else "main"
+		local changed, stored = me._search:Switch(target)
+		if not changed and (not me.SearchBox or me.SearchBox.Text == stored) then
+			return
+		end
+		me._searchSyncing = true
+		if me.SearchBox then
+			me.SearchBox.Text = stored
+		end
+		me._searchSyncing = false
+		applySearchScope(me, target, stored)
+	end
+
+	SettingsPages:GetPropertyChangedSignal("Visible"):Connect(function()
+		if self._destroyed or not self._syncSearchScope then
+			return
+		end
+		self:_syncSearchScope()
+	end)
 
 	ThemeManager.BindColor(MainFrame, "BackgroundColor3", "WindowColor")
 	ThemeManager.BindTransparency(MainFrame, "BackgroundTransparency", "WindowTransparency")

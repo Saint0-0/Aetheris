@@ -7,6 +7,7 @@ local HubStore = require("../src/Hub/HubStore")
 local HubCatalog = require("../src/Hub/HubCatalog")
 local HubRunner = require("../src/Hub/HubRunner")
 local IconProvider = require("../src/Utils/IconProvider")
+local SearchStore = require("../src/Core/SearchStore")
 
 local passed, failed = 0, 0
 local failures = {}
@@ -1614,6 +1615,59 @@ test("icon provider applies images and sprite rects", function()
 	if not ok then
 		error(err, 0)
 	end
+end)
+
+test("search store keeps separate queries per scope", function()
+	local store = SearchStore.new("main")
+	eq(store:Scope(), "main")
+	eq(store:Get(), "")
+	eq(store:Get("settings"), "")
+
+	store:Set("speed")
+	eq(store:Get("main"), "speed")
+	eq(store:Get(), "speed")
+	eq(store:Get("settings"), "")
+
+	local changed, text = store:Switch("settings")
+	eq(changed, true)
+	eq(text, "")
+	eq(store:Scope(), "settings")
+
+	store:Set("theme")
+	eq(store:Get("settings"), "theme")
+	eq(store:Get("main"), "speed")
+
+	changed, text = store:Switch("main")
+	eq(changed, true)
+	eq(text, "speed")
+
+	changed, text = store:Switch("main")
+	eq(changed, false, "switching to the active scope reports no change")
+	eq(text, "speed")
+
+	store:Clear()
+	eq(store:Get("main"), "")
+	eq(store:Get("settings"), "theme", "clearing only touches the active scope")
+
+	store:Set(nil, "settings")
+	eq(store:Get("settings"), "")
+end)
+
+test("search store normalizes unknown scopes to main", function()
+	local store = SearchStore.new("bogus")
+	eq(store:Scope(), "main")
+	store:Set("query", "unknown")
+	eq(store:Get("unknown"), "query")
+	eq(store:Get("main"), "query")
+	eq(store:Get("settings"), "")
+
+	local changed, text = store:Switch("settings")
+	eq(changed, true)
+	eq(text, "")
+	store:Set("settings-query")
+	store:Clear("main")
+	eq(store:Get("main"), "")
+	eq(store:Get("settings"), "settings-query")
 end)
 
 -- Summary -------------------------------------------------------------------

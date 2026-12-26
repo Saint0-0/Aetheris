@@ -31,6 +31,8 @@ local LiveStat = require("../Components/LiveStat")
 local Console = require("../Components/Console")
 local CodeView = require("../Components/CodeView")
 local ThemeManager = require("../Themes/ThemeManager")
+local Tween = require("../Utils/Tween")
+local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 
@@ -38,6 +40,9 @@ local Section = {}
 Section.__index = Section
 
 local CORNER_SECTION = 6
+local CHEVRON_EXPANDED = 0
+local CHEVRON_COLLAPSED = -90
+local SEARCH_EXPANDED_ATTR = UUID.Static("SectionSearchExpanded")
 
 function Section.new(parent, Settings, theme, window, noSave)
 	theme = ThemeManager.GetTheme(theme)
@@ -50,6 +55,13 @@ function Section.new(parent, Settings, theme, window, noSave)
 	self._window = window
 	self._noSave = noSave == true
 	self._sectionName = Settings.Name or ""
+	local hasTitle = Settings.Name ~= nil and Settings.Name ~= ""
+	local collapsible = Settings.Collapsible
+	if collapsible == nil then
+		collapsible = hasTitle
+	end
+	self.Collapsible = collapsible == true
+	self.Collapsed = Settings.Collapsed == true
 	if window then
 		self._notify = function(s)
 			return window:UINotification(s)
@@ -95,7 +107,19 @@ function Section.new(parent, Settings, theme, window, noSave)
 	self.Layout = layout
 	self.Padding = padding
 	self.Parent = parent
-	if Settings.Name and Settings.Name ~= "" then
+	if hasTitle then
+		local header = Instance.new("TextButton")
+		header.Name = UUID.Static("SectionHeader")
+		header.BorderSizePixel = 0
+		header.BackgroundTransparency = 1
+		header.AutoButtonColor = false
+		header.Text = ""
+		header.Size = UDim2.fromScale(1, 0)
+		header.AutomaticSize = Enum.AutomaticSize.Y
+		header.LayoutOrder = -1
+		header.Active = self.Collapsible
+		header.Parent = frame
+
 		local title = Instance.new("TextLabel")
 		title.Name = UUID.Static("SectionTitle")
 		title.BackgroundTransparency = 1
@@ -108,11 +132,50 @@ function Section.new(parent, Settings, theme, window, noSave)
 		title.TextColor3 = theme.TitleTextColor or Color3.fromRGB(255, 255, 255)
 		title.TextTransparency = 0.7
 		title.AutomaticSize = Enum.AutomaticSize.Y
-		title.Size = UDim2.fromScale(1, 0)
-		title.LayoutOrder = -1
-		title.Parent = frame
+		title.Size = UDim2.new(1, if self.Collapsible then -22 else 0, 0, 0)
+		title.Position = UDim2.fromScale(0, 0)
+		title.Parent = header
 		self.Title = title
+		self.Header = header
+
+		if self.Collapsible then
+			local chevron = Instance.new("ImageLabel")
+			chevron.Name = UUID.Static("SectionChevron")
+			chevron.BorderSizePixel = 0
+			chevron.BackgroundTransparency = 1
+			chevron.Image = IconProvider.Get("chevron-down", "chevron-right") or ""
+			chevron.ImageColor3 = theme.TitleTextColor or Color3.fromRGB(255, 255, 255)
+			chevron.ImageTransparency = 0.35
+			chevron.AnchorPoint = Vector2.new(1, 0.5)
+			chevron.Position = UDim2.fromScale(1, 0.5)
+			chevron.Size = UDim2.fromOffset(14, 14)
+			chevron.Rotation = if self.Collapsed then CHEVRON_COLLAPSED else CHEVRON_EXPANDED
+			chevron.Parent = header
+			self.Chevron = chevron
+			ThemeManager.BindColor(chevron, "ImageColor3", "TitleTextColor")
+			header.MouseButton1Click:Connect(function()
+				self:ToggleCollapsed()
+			end)
+		end
 	end
+
+	local body = Instance.new("Frame")
+	body.Name = UUID.Static("SectionBody")
+	body.BorderSizePixel = 0
+	body.BackgroundTransparency = 1
+	body.Size = UDim2.fromScale(1, 0)
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.LayoutOrder = 0
+	body.Parent = frame
+	local bodyLayout = Instance.new("UIListLayout")
+	bodyLayout.Name = UUID.Static("SectionBodyLayout")
+	bodyLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	bodyLayout.Padding = UDim.new(0, 10)
+	bodyLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	bodyLayout.Parent = body
+	self.Body = body
+
 	ThemeManager.BindColor(frame, "BackgroundColor3", "SectionBackgroundColor")
 	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "SectionBackgroundTransparency")
 	if self.Title then
@@ -122,8 +185,67 @@ function Section.new(parent, Settings, theme, window, noSave)
 	ThemeManager.OnThemeApplied(function(newTheme)
 		self._theme = ThemeManager.GetTheme(newTheme)
 	end, frame)
+	frame:GetAttributeChangedSignal(SEARCH_EXPANDED_ATTR):Connect(function()
+		self:_syncBody()
+	end)
+	self:_syncBody(true)
 	return self
 end
+
+function Section:_isSearchExpanded()
+	return self.Frame ~= nil and self.Frame:GetAttribute(SEARCH_EXPANDED_ATTR) == true
+end
+
+function Section:_isEffectivelyCollapsed()
+	return self.Collapsed == true and not self:_isSearchExpanded()
+end
+
+function Section:_syncBody(instant)
+	if not self.Body then
+		return
+	end
+	local collapsed = self:_isEffectivelyCollapsed()
+	self.Body.Visible = not collapsed
+	if self.Chevron then
+		local rotation = if collapsed then CHEVRON_COLLAPSED else CHEVRON_EXPANDED
+		if instant then
+			Tween.CancelProperty(self.Chevron, "Rotation")
+			self.Chevron.Rotation = rotation
+		elseif self.Chevron.Rotation ~= rotation then
+			Tween.Play(self.Chevron, "Fast", { Rotation = rotation })
+		end
+	end
+end
+
+function Section:IsCollapsed()
+	return self:_isEffectivelyCollapsed()
+end
+
+function Section:SetCollapsed(collapsed, instant)
+	self.Collapsed = collapsed == true
+	self:_syncBody(instant == true)
+	return self
+end
+
+function Section:Collapse(instant)
+	return self:SetCollapsed(true, instant)
+end
+
+function Section:Expand(instant)
+	return self:SetCollapsed(false, instant)
+end
+
+-- `Section:Toggle` builds a Toggle row, so the section fold toggles through this name.
+function Section:ToggleCollapsed(instant)
+	if self:_isEffectivelyCollapsed() then
+		return self:Expand(instant)
+	end
+	if self:_isSearchExpanded() then
+		self.Frame:SetAttribute(SEARCH_EXPANDED_ATTR, false)
+	end
+	return self:Collapse(instant)
+end
+
 function Section:_wrapCallback(kind, Settings)
 	local manager = self._noSave and nil or (self._window and self._window.ConfigManager)
 	if not manager then
@@ -164,32 +286,32 @@ end
 function Section:Toggle(Settings, ShowNotification)
 	Settings = self:_wrapCallback("Toggle", Settings)
 	ShowNotification = ShowNotification or self._notify
-	return self:_register("Toggle", Settings, Toggle.new(self.Frame, Settings, ShowNotification, self._theme))
+	return self:_register("Toggle", Settings, Toggle.new(self.Body, Settings, ShowNotification, self._theme))
 end
 function Section:Slider(Settings)
 	Settings = self:_wrapCallback("Slider", Settings)
-	return self:_register("Slider", Settings, Slider.new(self.Frame, Settings, self._theme))
+	return self:_register("Slider", Settings, Slider.new(self.Body, Settings, self._theme))
 end
 function Section:Keybind(Settings)
 	Settings = self:_wrapCallback("Keybind", Settings)
-	return self:_register("Keybind", Settings, Keybind.new(self.Frame, Settings, self._theme))
+	return self:_register("Keybind", Settings, Keybind.new(self.Body, Settings, self._theme))
 end
 function Section:Button(Settings)
-	return Button.new(self.Frame, Settings, self._theme)
+	return Button.new(self.Body, Settings, self._theme)
 end
 function Section:Label(Settings)
-	return Label.new(self.Frame, Settings, self._theme, self._window)
+	return Label.new(self.Body, Settings, self._theme, self._window)
 end
 function Section:Divider(Settings)
-	return Divider.new(self.Frame, Settings, self._theme)
+	return Divider.new(self.Body, Settings, self._theme)
 end
 function Section:TextInput(Settings)
 	Settings = self:_wrapCallback("TextInput", Settings)
-	return self:_register("TextInput", Settings, TextInput.new(self.Frame, Settings, self._theme))
+	return self:_register("TextInput", Settings, TextInput.new(self.Body, Settings, self._theme))
 end
 function Section:RadioButtonGroup(Settings)
 	Settings = Settings or {}
-	local group = RadioButtonGroup.new(self.Frame, self._theme)
+	local group = RadioButtonGroup.new(self.Body, self._theme)
 	if Settings.Name ~= nil then
 		group._name = Settings.Name
 	end
@@ -199,51 +321,51 @@ function Section:RadioButtonGroup(Settings)
 	return self:_register("RadioButtonGroup", Settings, group)
 end
 function Section:Video(Settings)
-	return Video.new(self.Frame, Settings, self._theme)
+	return Video.new(self.Body, Settings, self._theme)
 end
 function Section:Carousel(Settings)
-	return Carousel.new(self.Frame, Settings, self._theme)
+	return Carousel.new(self.Body, Settings, self._theme)
 end
 function Section:Viewport(Settings)
-	return Viewport.new(self.Frame, Settings, self._theme)
+	return Viewport.new(self.Body, Settings, self._theme)
 end
 function Section:Status(Settings)
-	return Status.new(self.Frame, Settings, self._theme)
+	return Status.new(self.Body, Settings, self._theme)
 end
 function Section:DataTable(Settings)
-	return DataTable.new(self.Frame, Settings, self._theme, self._window)
+	return DataTable.new(self.Body, Settings, self._theme, self._window)
 end
 function Section:Graph(Settings)
-	return Graph.new(self.Frame, Settings, self._theme)
+	return Graph.new(self.Body, Settings, self._theme)
 end
 function Section:Dropdown(Settings, ShowPopup)
 	Settings = self:_wrapCallback("Dropdown", Settings)
 	ShowPopup = ShowPopup or self._openDropdown
-	return self:_register("Dropdown", Settings, Dropdown.new(self.Frame, Settings, ShowPopup, self._theme))
+	return self:_register("Dropdown", Settings, Dropdown.new(self.Body, Settings, ShowPopup, self._theme))
 end
 function Section:ProgressBar(Settings)
-	return ProgressBar.new(self.Frame, Settings, self._theme)
+	return ProgressBar.new(self.Body, Settings, self._theme)
 end
 function Section:LiveStat(Settings)
-	return LiveStat.new(self.Frame, Settings, self._theme)
+	return LiveStat.new(self.Body, Settings, self._theme)
 end
 function Section:Console(Settings)
-	return Console.new(self.Frame, Settings, self._theme)
+	return Console.new(self.Body, Settings, self._theme)
 end
 function Section:CodeView(Settings)
-	return CodeView.new(self.Frame, Settings, self._theme)
+	return CodeView.new(self.Body, Settings, self._theme)
 end
 function Section:Stepper(Settings)
 	Settings = self:_wrapCallback("Stepper", Settings)
-	return self:_register("Stepper", Settings, Stepper.new(self.Frame, Settings, self._theme))
+	return self:_register("Stepper", Settings, Stepper.new(self.Body, Settings, self._theme))
 end
 function Section:Paragraph(Settings)
-	return Paragraph.new(self.Frame, Settings, self._theme, self._window)
+	return Paragraph.new(self.Body, Settings, self._theme, self._window)
 end
 function Section:ColorPicker(Settings, ShowPopup)
 	Settings = self:_wrapCallback("ColorPicker", Settings)
 	ShowPopup = ShowPopup or self._openColorPicker
-	return self:_register("ColorPicker", Settings, ColorPicker.new(self.Frame, Settings, ShowPopup, self._theme))
+	return self:_register("ColorPicker", Settings, ColorPicker.new(self.Body, Settings, ShowPopup, self._theme))
 end
 
 return Section

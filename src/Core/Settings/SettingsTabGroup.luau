@@ -14,7 +14,6 @@ local ThemeManager = require("../../Themes/ThemeManager")
 local PageFade = require("../../Utils/PageFade")
 local PageAwareness = require("../../Utils/PageAwareness")
 local ScrollBar = require("../../Utils/ScrollBar")
-local SearchFilter = require("../SearchFilter")
 local Interaction = require("../../Utils/Interaction")
 local Constants = require("../../Constants")
 local UUID = require("../../Utils/UUID")
@@ -431,14 +430,6 @@ function SettingsTabGroup:SetActiveTab(tab)
 
 	local w = self.Window
 	local settingsVisible = w ~= nil and w.SettingsPages ~= nil and w.SettingsPages.Visible and not w._minimized
-	if w and w.SearchBox and w.SearchBox.Text ~= "" then
-		if previous and previous.Page then
-			SearchFilter.Clear(previous.Page)
-		end
-		if tab.Page then
-			SearchFilter.Apply(tab.Page, w.SearchBox.Text, w._theme)
-		end
-	end
 
 	if previous == nil then
 		if settingsVisible then

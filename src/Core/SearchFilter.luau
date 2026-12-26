@@ -336,6 +336,7 @@ function SearchFilter.Apply(page, query, theme)
 		end
 	end
 
+	local sectionExpanded = UUID.Static("SectionSearchExpanded")
 	for _, section in ipairs(idx.sections) do
 		local titleMatch = false
 		for _, label in ipairs(section.titleLabels) do
@@ -346,6 +347,10 @@ function SearchFilter.Apply(page, query, theme)
 			highlight(label, query, hex)
 		end
 		local visible = titleMatch or matchedSections[section] == true
+		-- Collapsed sections temporarily open while a query shows their matches.
+		if section.instance:GetAttribute(sectionExpanded) ~= visible then
+			section.instance:SetAttribute(sectionExpanded, visible)
+		end
 		if visible then
 			showSection(section, true)
 			for _, component in ipairs(section.components) do
@@ -405,6 +410,9 @@ function SearchFilter.Clear(page)
 	accentByPage[page] = nil
 	local idx = getIndex(page)
 	for _, section in ipairs(idx.sections) do
+		if section.instance:GetAttribute(UUID.Static("SectionSearchExpanded")) ~= false then
+			section.instance:SetAttribute(UUID.Static("SectionSearchExpanded"), false)
+		end
 		showSection(section, true)
 		for _, component in ipairs(section.components) do
 			showComponent(component)

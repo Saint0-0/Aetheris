@@ -11,7 +11,6 @@ local Tween = require("../Utils/Tween")
 local Section = require("./Section")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local ThemeManager = require("../Themes/ThemeManager")
-local SearchFilter = require("./SearchFilter")
 local PageFade = require("../Utils/PageFade")
 local PageAwareness = require("../Utils/PageAwareness")
 local ScrollBar = require("../Utils/ScrollBar")
@@ -394,15 +393,9 @@ function TabGroup:SetActiveTab(tab)
 		self.Window:HidePopups()
 	end
 
-	if previous and previous.ContentScroller then
-		SearchFilter.Clear(previous.ContentScroller)
-	end
-	local w = self.Window
-	if w and w.SearchBox and w.SearchBox.Text ~= "" then
-		SearchFilter.Apply(tab.ContentScroller, w.SearchBox.Text, w._theme)
-	end
 	local title = self.Window and self.Window.PageTitle
 
+	local w = self.Window
 	local instant = w ~= nil and w._windowFaded == true
 	if previous then
 		self:_applyTabVisuals(previous, false, instant)

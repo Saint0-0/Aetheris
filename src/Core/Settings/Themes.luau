@@ -17,6 +17,7 @@ local Tween = require("../../Utils/Tween")
 local Interaction = require("../../Utils/Interaction")
 local Constants = require("../../Constants")
 local UUID = require("../../Utils/UUID")
+local IconProvider = require("../../Utils/IconProvider")
 
 local Themes = {}
 
@@ -141,6 +142,13 @@ local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
 end
 
+local function contrastOn(color)
+	if isDark(color) then
+		return Color3.new(1, 1, 1)
+	end
+	return Color3.fromRGB(16, 16, 17)
+end
+
 local function makeCard(parent, name, theme, active, order, onActivate)
 	local white = Color3.new(1, 1, 1)
 	local REST_POS = UDim2.fromScale(0.5, 0.5)
@@ -253,7 +261,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 
 	local scrimFade = Instance.new("UIGradient")
 	scrimFade.Rotation = 90
-	scrimFade.Transparency = ramp({ { 0, 1 }, { 0.45, 1 }, { 1, 0.25 } })
+	scrimFade.Transparency = ramp({ { 0, 1 }, { 0.32, 1 }, { 0.62, 0.45 }, { 1, 0 } })
 	scrimFade.Parent = scrim
 
 	local title = Instance.new("TextLabel")
@@ -261,13 +269,13 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	title.BorderSizePixel = 0
 	title.BackgroundTransparency = 1
 	title.FontFace = Constants.Font(Enum.FontWeight.Bold)
-	title.TextSize = 13
+	title.TextSize = 14
 	title.TextColor3 = textColor
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.AnchorPoint = Vector2.new(0, 0.5)
 	title.Size = UDim2.new(1, -28, 0, 18)
-	title.Position = UDim2.fromOffset(14, 45)
+	title.Position = UDim2.fromOffset(14, 44)
 	title.Text = name
 	title.Parent = visual
 
@@ -282,7 +290,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	desc.TextTruncate = Enum.TextTruncate.AtEnd
 	desc.AnchorPoint = Vector2.new(0, 0.5)
 	desc.Size = UDim2.new(1, -28, 0, 14)
-	desc.Position = UDim2.fromOffset(14, 61)
+	desc.Position = UDim2.fromOffset(14, 62)
 	desc.Text = THEME_DESCRIPTIONS[name] or theme.Description or "A cool theme"
 	desc.Parent = visual
 
@@ -339,6 +347,50 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	liftCorner.CornerRadius = UDim.new(0, CARD_RADIUS)
 	liftCorner.Parent = lift
 
+	local outline = Instance.new("Frame")
+	outline.Name = UUID.Static("CardOutline")
+	outline.BorderSizePixel = 0
+	outline.BackgroundTransparency = 1
+	outline.Size = UDim2.fromScale(1, 1)
+	outline.Parent = visual
+
+	local outlineCorner = Instance.new("UICorner")
+	outlineCorner.CornerRadius = UDim.new(0, CARD_RADIUS)
+	outlineCorner.Parent = outline
+
+	local outlineStroke = Instance.new("UIStroke")
+	outlineStroke.Name = UUID.Static("CardOutlineStroke")
+	outlineStroke.Color = accent
+	outlineStroke.Thickness = 1
+	outlineStroke.Transparency = 1
+	outlineStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	outlineStroke.Parent = outline
+
+	local badge = Instance.new("Frame")
+	badge.Name = UUID.Static("CardActiveBadge")
+	badge.BorderSizePixel = 0
+	badge.BackgroundColor3 = accent
+	badge.BackgroundTransparency = 1
+	badge.Size = UDim2.fromOffset(18, 18)
+	badge.Position = UDim2.fromOffset(10, 10)
+	badge.Parent = visual
+
+	local badgeCorner = Instance.new("UICorner")
+	badgeCorner.CornerRadius = UDim.new(1, 0)
+	badgeCorner.Parent = badge
+
+	local badgeIcon = Instance.new("ImageLabel")
+	badgeIcon.Name = UUID.Static("CardActiveCheck")
+	badgeIcon.BorderSizePixel = 0
+	badgeIcon.BackgroundTransparency = 1
+	badgeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	badgeIcon.Position = UDim2.fromScale(0.5, 0.5)
+	badgeIcon.Size = UDim2.fromOffset(11, 11)
+	badgeIcon.Image = IconProvider.Get("check") or ""
+	badgeIcon.ImageColor3 = contrastOn(accent)
+	badgeIcon.ImageTransparency = 1
+	badgeIcon.Parent = badge
+
 	local hovered = false
 	local primed = false
 
@@ -356,7 +408,7 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 			Tween.Play(shadow, info, { Transparency = 1 })
 			task.delay(0.25, function()
 				if shadow.Parent and shadow.Transparency > 0.99 then
-					local resting = active and 0.45 or (hovered and 0.35 or 1)
+					local resting = active and 0.4 or (hovered and 0.3 or 1)
 					if resting >= 1 then
 						shadow.Enabled = false
 					end
@@ -375,15 +427,37 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 			end
 		end
 
-		apply(title, "TextTransparency", math.max(0, (active and 0.15 or 0.5) - (hovered and 0.15 or 0)))
-		apply(desc, "TextTransparency", math.max(0, (active and 0.35 or 0.55) - (hovered and 0.1 or 0)))
-		apply(image, "ImageTransparency", math.max(0, (active and 0.2 or 0.4) - (hovered and 0.12 or 0)))
-		local dotT = math.max(0, (active and 0.1 or 0.45) - (hovered and 0.1 or 0))
+		local titleT = if active then 0.06 else 0.42
+		local descT = if active then 0.22 else 0.48
+		local imageT = if active then 0.08 else 0.32
+		local dotT = if active then 0.05 else 0.4
+		if hovered then
+			titleT = math.max(0, titleT - 0.12)
+			descT = math.max(0, descT - 0.12)
+			imageT = math.max(0, imageT - 0.1)
+			dotT = math.max(0, dotT - 0.12)
+		end
+		apply(title, "TextTransparency", titleT)
+		apply(desc, "TextTransparency", descT)
+		apply(image, "ImageTransparency", imageT)
 		for _, dot in ipairs(dots) do
 			apply(dot, "BackgroundTransparency", dotT)
 		end
-		apply(lift, "BackgroundTransparency", hovered and 0.95 or 1)
-		applyShadow(active and 0.45 or (hovered and 0.35 or 1), instant, info)
+		apply(lift, "BackgroundTransparency", if hovered then 0.94 else 1)
+		local strokeT = 0.9
+		if active then
+			strokeT = if hovered then 0.05 else 0.15
+		elseif hovered then
+			strokeT = 0.45
+		end
+		apply(outlineStroke, "Transparency", strokeT)
+		local badgeT = 1
+		if active then
+			badgeT = if hovered then 0.05 else 0
+		end
+		apply(badge, "BackgroundTransparency", badgeT)
+		apply(badgeIcon, "ImageTransparency", badgeT)
+		applyShadow(if active then 0.4 elseif hovered then 0.3 else 1, instant, info)
 	end
 
 	local function prime()
@@ -402,6 +476,9 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		lift.BackgroundTransparency = 1
 		shadow.Transparency = 1
 		shadow.Enabled = false
+		outlineStroke.Transparency = 1
+		badge.BackgroundTransparency = 1
+		badgeIcon.ImageTransparency = 1
 	end
 
 	local function reveal()
@@ -467,6 +544,9 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		for i, dot in ipairs(dots) do
 			dot.BackgroundColor3 = newPalette[i] or accent
 		end
+		outlineStroke.Color = accent
+		badge.BackgroundColor3 = accent
+		badgeIcon.ImageColor3 = contrastOn(accent)
 		shadow.Color = accent
 		if not primed then
 			paint(true)
@@ -522,6 +602,9 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		Tween.CancelProperty(title, "TextTransparency")
 		Tween.CancelProperty(desc, "TextTransparency")
 		Tween.CancelProperty(image, "ImageTransparency")
+		Tween.CancelProperty(outlineStroke, "Transparency")
+		Tween.CancelProperty(badge, "BackgroundTransparency")
+		Tween.CancelProperty(badgeIcon, "ImageTransparency")
 		for _, dot in ipairs(dots) do
 			Tween.CancelProperty(dot, "BackgroundTransparency")
 		end
