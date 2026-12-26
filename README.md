@@ -88,7 +88,7 @@ Setup, theming, the component API and examples are in the docs:
 
 **[Aetheris documentation ->](https://saint-3.gitbook.io/aetheris)**
 
-The demo in [`example/Aetheris_Test.client.luau`](example/Aetheris_Test.client.luau) covers every component and includes a DataTable benchmark tab.
+The demo in [`example/Aetheris_Test.client.luau`](example/Aetheris_Test.client.luau) covers every component and includes a benchmark tab with DataTable stress, memory, page switch, fade and static pure-helper runs. Pure modules have Lune tests and benchmark baselines under `tests/`.
 
 ## Credits
 

@@ -11,6 +11,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
 local Aetheris
+local librarySource = "installed model"
+local libraryLoadStarted = os.clock()
 -- Use the installed model when present; WaitForChild would hang forever when it is absent.
 local installed = ReplicatedStorage:FindFirstChild("Aetheris")
 if installed then
@@ -22,9 +24,11 @@ if installed then
 	end
 end
 if not Aetheris then
+	librarySource = "GitHub release download"
 	local request = game:HttpGet("https://github.com/Saint0-0/Aetheris/releases/latest/download/Aetheris.luau")
 	Aetheris = loadstring(request)()
 end
+local libraryLoadSeconds = os.clock() - libraryLoadStarted
 local function ico(name)
 	return Aetheris.IconProvider.Get(name, "crosshair")
 end
@@ -2016,6 +2020,171 @@ local function uiInstanceCount()
 	return #window.Base:GetDescendants()
 end
 
+local STATIC_SHA_MESSAGE = string.rep("aetheris", 128)
+local STATIC_SHA_EXPECTED = "cdc0962aec9d6fb9ead560abcd79267e05fd5d1b78c298408f7e452a9e772ad"
+
+local function runStaticBenchmark()
+	if benchRunning then
+		return
+	end
+	benchRunning = true
+	benchConsole:Clear()
+	benchReport("Static benchmark: library load, catalogue counts, pure helper loops and heap")
+
+	local failures = 0
+	local checks = 0
+	local function check(ok, label)
+		checks += 1
+		if not ok then
+			failures += 1
+			benchReport("! " .. label)
+		end
+	end
+
+	local ok, err = pcall(function()
+		local iconProvider = Aetheris.IconProvider
+		local schema = Aetheris.HubSchema
+		if not iconProvider or not schema then
+			error("this Aetheris build does not expose IconProvider and HubSchema")
+		end
+
+		local iconCount = 0
+		for _ in pairs(Aetheris.Icons or {}) do
+			iconCount += 1
+		end
+		local themeCount = 0
+		for name, def in pairs(Aetheris.ThemeDefinitions or {}) do
+			if name ~= "Base" and type(def) == "table" then
+				themeCount += 1
+			end
+		end
+		local tabCount = if window.TabGroup then #window.TabGroup.Tabs else 0
+
+		benchReport(string.format("Library load        %8.2f ms | source %s", libraryLoadSeconds * 1000, librarySource))
+		benchReport(
+			string.format(
+				"Catalogue           %d local icons | %d themes | %d tabs | %d window instances",
+				iconCount,
+				themeCount,
+				tabCount,
+				uiInstanceCount()
+			)
+		)
+
+		local function timeLoop(iterations, fn)
+			local started = os.clock()
+			for _ = 1, iterations do
+				fn()
+			end
+			return (os.clock() - started) * 1000
+		end
+
+		local function reportLoop(label, iterations, ms)
+			benchReport(
+				string.format("Loop %-14s x%-5d %8.2f ms | %8.2f us/op", label, iterations, ms, ms * 1000 / iterations)
+			)
+		end
+
+		local digest = schema.Sha256(STATIC_SHA_MESSAGE)
+		local iterations = 100
+		local shaMs = timeLoop(iterations, function()
+			schema.Sha256(STATIC_SHA_MESSAGE)
+		end)
+		reportLoop("Sha256 (1 KB)", iterations, shaMs)
+		check(digest == STATIC_SHA_EXPECTED, "Sha256 digest mismatch")
+
+		local settingsInput = {
+			UI = { Theme = "Obsidian", UIScale = 1.1, MinimizeKey = "m", CompactMode = "always" },
+			Spots = { { Name = "Spot A", CFrame = { 1, 2, 3 } } },
+		}
+		local normalized = schema.NormalizePluginSettings(settingsInput)
+		iterations = 500
+		local settingsMs = timeLoop(iterations, function()
+			schema.NormalizePluginSettings(settingsInput)
+		end)
+		reportLoop("NormalizePlugin", iterations, settingsMs)
+		check(normalized.UI.Theme == "Obsidian" and normalized.UI.MinimizeKey == "M", "plugin settings normalize")
+
+		iterations = 2000
+		local compareMs = timeLoop(iterations, function()
+			schema.CompareVersions("1.17.0", "1.16.5")
+		end)
+		reportLoop("CompareVersions", iterations, compareMs)
+		check(schema.CompareVersions("1.17.0", "1.16.5") > 0, "version compare")
+
+		iterations = 1000
+		local slugMs = timeLoop(iterations, function()
+			schema.Slugify("Kajiri UI Config & Spots 1.0.1")
+		end)
+		reportLoop("Slugify", iterations, slugMs)
+		check(schema.Slugify("Kajiri UI Config & Spots 1.0.1") == "kajiri-ui-config-spots-1-0-1", "slug")
+
+		local sampleDef = schema.NormalizeDef({
+			Id = "plugin:static-bench",
+			Name = "Static Bench",
+			Kind = "plugin",
+			Tags = { "farm", "auto" },
+			Version = "1.2.3",
+		})
+		iterations = 2000
+		local queryMs = timeLoop(iterations, function()
+			schema.MatchesQuery(sampleDef, "static farm")
+		end)
+		reportLoop("MatchesQuery", iterations, queryMs)
+		check(schema.MatchesQuery(sampleDef, "static farm") == true, "query match")
+
+		iterations = 2000
+		local nameMs = timeLoop(iterations, function()
+			iconProvider.NormalizeName("  Sliders_Horizontal  ")
+		end)
+		reportLoop("NormalizeName", iterations, nameMs)
+		check(iconProvider.NormalizeName("  Sliders_Horizontal  ") == "sliders-horizontal", "icon name normalize")
+
+		local resolved = iconProvider.Resolve("house")
+		iterations = 1000
+		local resolveMs = timeLoop(iterations, function()
+			iconProvider.Resolve("house")
+		end)
+		reportLoop("Resolve cached", iterations, resolveMs)
+		check(resolved ~= nil and type(resolved.Url) == "string" and resolved.Url ~= "", "icon resolve")
+
+		local heapBefore = gcinfo()
+		local instancesBefore = uiInstanceCount()
+		local checksumCount = 0
+		local lastDigest = ""
+		for _ = 1, 20 do
+			local scratch = {}
+			for index = 1, 100 do
+				scratch[index] = schema.Sha256("scratch-" .. index)
+			end
+			checksumCount += #scratch
+			lastDigest = scratch[100]
+		end
+		local heapAfter = gcinfo()
+		local instanceDelta = uiInstanceCount() - instancesBefore
+		benchReport(
+			string.format(
+				"Heap scratch        +%d KB gcinfo (informational) | instances %+d | %d checksums",
+				heapAfter - heapBefore,
+				instanceDelta,
+				checksumCount
+			)
+		)
+		check(checksumCount == 2000 and #lastDigest == 64, "scratch workload")
+		check(instanceDelta == 0, "scratch workload must not create instances")
+	end)
+
+	if not ok then
+		failures += 1
+		benchReport("Static benchmark FAILED | " .. tostring(err))
+	elseif failures == 0 then
+		benchReport(string.format("Static benchmark PASS | %d checks", checks))
+	else
+		benchReport(string.format("Static benchmark FAILED | %d of %d checks failed", failures, checks))
+	end
+	benchRunning = false
+end
+
 local function runMemoryTest()
 	if benchRunning then
 		return
@@ -2531,6 +2700,16 @@ local function runFadeTest()
 		benchReport("Fade test FAILED | " .. tostring(err))
 	end
 end
+
+benchResults:Paragraph({
+	Title = "Static benchmark",
+	Description = "Reports the library load time recorded at the top of this script, counts local icons, themes, tabs and window instances, then loops the pure helpers (SHA-256, plugin settings, version compare, slug, search match, icon normalise and cached resolve) with exact-value checks and a scratch heap delta. Studio heap and GC numbers are informational and differ from the Lune pure benchmarks in tests/bench.luau.",
+})
+
+benchResults:Button({
+	Name = "Run static benchmark",
+	Callback = runStaticBenchmark,
+})
 
 benchResults:Paragraph({
 	Title = "Memory test",

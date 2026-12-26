@@ -405,10 +405,18 @@ Scrollbars are guarded against the destroyed/locked-parent crash (`The Parent pr
 
 ## Tests
 
-The pure Hub modules have Lune coverage for schema normalization (including UIConfig kinds/config normalization, flat and ConfigManager dotted keys, and game-thumbnail fallback), plugin settings validation, checksums, filtering and sorting (including Bookmarked, Installed, Update available and Verified), storage recovery, bookmark/favorite/used semantics, plugin/UIConfig separation, catalog caching/manifests/timeouts, and runner consent and errors:
+The pure Hub and support modules have Lune coverage for schema normalization (including UIConfig kinds/config normalization, flat and ConfigManager dotted keys, and game-thumbnail fallback), plugin settings validation, checksums, filtering and sorting (including Bookmarked, Installed, Update available and Verified), storage recovery, bookmark/favorite/used semantics, plugin/UIConfig separation, catalog caching/manifests/timeouts, runner consent and errors, `IconProvider` fallback and Fluent data, `SearchStore` scope separation and `PremiumMode` verification and lock sources:
 
 ```powershell
 .\tools\lune.exe run tests\hub_test.luau
 ```
+
+`tests/bench.luau` benchmarks those pure modules (Hub schema helpers, `IconProvider`, `SearchStore` and `PremiumMode`) against recorded baselines and exits non-zero when a result is wrong or a run exceeds its budget:
+
+```powershell
+.\tools\lune.exe run tests\bench.luau
+```
+
+Studio-only behaviour — Instance counts, GC heap, popup layout and fade timings — is not covered by these Lune runs; the Benchmark tab in `example/Aetheris_Test.client.luau` reports those numbers in a live session.
 
 See [API Reference](api-reference.md) for the exported Hub modules and [Window](window.md) for `window:Plugins`.

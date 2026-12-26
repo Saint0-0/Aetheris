@@ -9,32 +9,38 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.16.5"
+UIChangelog.Version = "1.17.0"
 
 UIChangelog.Entries = {
 	{
-		Title = "One shared fade engine",
-		Description = "Pages and windows now fade through a single shared engine. It records the opacity of each target in one pass, moves them together on one timeline and restores the recorded values exactly, covering images, strokes, gradients, text placeholders, viewports and video so nothing trails behind the window or snaps back afterwards. A matching coverage audit fails the test suite and names any opacity the engine missed, and section cards are plain frames again, without the group texture or corner wash, so their text stays crisp at any window size.",
+		Title = "Closing and resizing hold up",
+		Description = "Window teardown now cancels toast timers, running tweens, interaction resets and key-screen polling, and guarded task callbacks do not fire after teardown. Resizing coalesces its layout work once per frame and ignores re-entrant resize events, so dragging an edge no longer stacks events or throws. The bundled Locale helper was removed, so library copy is English only.",
 		Icon = "sparkles",
 		Tint = "blue",
 	},
 	{
-		Title = "Glass popups with responsive sizing",
-		Description = "The confirmation dialog, Changelog, dropdown, colour picker, data table, theme preview, popover and Hub filter popup now share the same glass card design. Centred popups take their size from the window, stay within fixed limits and keep their footer buttons aligned to the right. The DataTable popup is wider, fits its visible rows without empty space below them, shows chevron hints when columns overflow and no longer leaves duplicate rows behind after a rebuild.",
-		Icon = "layout-template",
-		Tint = "purple",
-	},
-	{
-		Title = "Lighter surfaces and the Plugins & Scripts Hub",
-		Description = "Borders and heavy background washes have been removed from component cards across the library, leaving flat, translucent surfaces that repaint cleanly with the active theme. Floating panels, including labels, paragraphs, code views, tooltips, status cards and media containers, now use one soft shadow, and the sidebar search bar shows the same shadow only while it has focus. This release also introduces the Plugins and Scripts Hub, a native catalog page available through window:Plugins that accepts inline, JSON and GitHub sources and keeps a bookmarked, favorite and recent library. Plugins install and update as saved configurations, and updating to a newer catalog version replaces the saved config with the new catalog config while same-version saves keep their edits, apply their settings when Load is pressed, UI configs always apply and support both flat UI settings and ConfigManager keys such as the theme key and dotted control names, and scripts run in memory with per-code-hash consent without being installed or saved. Cards expose at most three circular actions, the title opens item details, and quick filters cover Bookmarked, Favorites, Installed, Update available, Verified, Recently added and Recently updated. Game thumbnails on catalog cards now request a valid widescreen size, so game artwork loads without an invalid thumbnail size error, and the Hub targets games by PlaceId, matching how the library saves configs. UI Settings gains an Auto Refresh Plugins Every 10 Minutes toggle, on by default, so live Plugins pages fetch fresh catalog data every ten minutes until the user turns it off.",
-		Icon = "puzzle",
+		Title = "One icon provider with an offline fallback",
+		Description = "Icons now resolve through Aetheris.IconProvider. It tries Molto's Fluent provider once in the background when the executor allows it, caches every lookup and falls back to the bundled Lucide catalogue and embedded essentials, so shell and popup icons still draw in Studio, offline or without executor functions. Aetheris.Icons remains as the flat local table.",
+		Icon = "boxes",
 		Tint = "teal",
 	},
 	{
-		Title = "Fifty themes and key screen options",
-		Description = "The built-in roster now contains 50 themes. Ten new dark palettes arrive with layered-wave wallpapers, the existing themes have been retuned for a better balance of opaque and translucent surfaces, and Loden and Lichen now pair midnight navy windows with ember-orange and honey-amber component cards using the Cinder and Saffron wallpapers. Saved custom themes are loaded before the window is built so they apply from the first frame. The landscape key and loading card has redesigned left-hand cards and untinted brand artwork, smooth dragging now applies to both the window and the card, and CreateWindow accepts a custom BrandImage and KeySystem.Background artwork.",
-		Icon = "palette",
+		Title = "Collapsible sections, search across tabs and theme cards",
+		Description = "Sections with a title fold from their header with an animated chevron. Pass Collapsible or Collapsed to change the default, and call SetCollapsed, Collapse, Expand, ToggleCollapsed or IsCollapsed from code. The sidebar search now filters every tab in the active scope, the main tabs and settings pages each keep their own query while you swap between them, and a collapsed section opens while a query matches its rows. Theme cards in the Themes page keep the wallpaper preview behind a bottom fade, with a clearer border, active ring and hover lift.",
+		Icon = "search",
+		Tint = "purple",
+	},
+	{
+		Title = "Redesigned toast, slider, theme preview and key screen",
+		Description = "Toasts use a split layout with an accent progress bar, the slider keeps its spinning glow while you drag it, and the theme preview popup is centred and larger with roomier spacing. The key and loading cards have stronger info cards, clearer spacing and a centred splash title with a version pill under it. Every component, card and popup repaints on a live theme switch.",
+		Icon = "layout-template",
 		Tint = "orange",
+	},
+	{
+		Title = "Premium mode and lockable components",
+		Description = "KeySystem.Premium can run an optional Init step during loading and a Check(key) after a key is accepted, with verdicts cached for the session; window:IsPremium() reports the result. Components, tabs and settings pages marked Premium = true follow window:IsPremiumMode() and window:SetPremiumMode(enabled), and every component and tab can also be locked with Lock, Unlock, IsLocked and LockReason. These locks are presentation conveniences, never access control: the client owns the UI and can flip them, so check window:IsPremium() inside callbacks for anything that matters.",
+		Icon = "shield-check",
+		Tint = "yellow",
 	},
 }
 
