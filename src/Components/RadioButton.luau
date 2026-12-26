@@ -234,6 +234,9 @@ function RadioButton.new(parent, group, Settings, theme)
 		backImage.ImageTransparency = isOn and 0 or 1
 	end
 	local function handleClick()
+		if self:IsLocked() then
+			return
+		end
 		if self.Group then
 			self.Group:Select(self)
 		end

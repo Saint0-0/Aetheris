@@ -271,6 +271,21 @@ function Section:_wrapCallback(kind, Settings)
 	return Settings
 end
 
+-- Premium marks register with the owning window so SetPremiumMode can relock
+-- them. Like every client-side lock, this is presentation only.
+function Section:_premium(Settings, component)
+	if
+		type(Settings) == "table"
+		and Settings.Premium == true
+		and component
+		and self._window
+		and self._window._registerPremium
+	then
+		self._window:_registerPremium(component)
+	end
+	return component
+end
+
 function Section:_register(kind, Settings, component)
 	local manager = self._noSave and nil or (self._window and self._window.ConfigManager)
 	if not manager or not component then
@@ -286,86 +301,98 @@ end
 function Section:Toggle(Settings, ShowNotification)
 	Settings = self:_wrapCallback("Toggle", Settings)
 	ShowNotification = ShowNotification or self._notify
-	return self:_register("Toggle", Settings, Toggle.new(self.Body, Settings, ShowNotification, self._theme))
+	return self:_premium(
+		Settings,
+		self:_register("Toggle", Settings, Toggle.new(self.Body, Settings, ShowNotification, self._theme))
+	)
 end
 function Section:Slider(Settings)
 	Settings = self:_wrapCallback("Slider", Settings)
-	return self:_register("Slider", Settings, Slider.new(self.Body, Settings, self._theme))
+	return self:_premium(Settings, self:_register("Slider", Settings, Slider.new(self.Body, Settings, self._theme)))
 end
 function Section:Keybind(Settings)
 	Settings = self:_wrapCallback("Keybind", Settings)
-	return self:_register("Keybind", Settings, Keybind.new(self.Body, Settings, self._theme))
+	return self:_premium(Settings, self:_register("Keybind", Settings, Keybind.new(self.Body, Settings, self._theme)))
 end
 function Section:Button(Settings)
-	return Button.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Button.new(self.Body, Settings, self._theme))
 end
 function Section:Label(Settings)
-	return Label.new(self.Body, Settings, self._theme, self._window)
+	return self:_premium(Settings, Label.new(self.Body, Settings, self._theme, self._window))
 end
 function Section:Divider(Settings)
-	return Divider.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Divider.new(self.Body, Settings, self._theme))
 end
 function Section:TextInput(Settings)
 	Settings = self:_wrapCallback("TextInput", Settings)
-	return self:_register("TextInput", Settings, TextInput.new(self.Body, Settings, self._theme))
+	return self:_premium(
+		Settings,
+		self:_register("TextInput", Settings, TextInput.new(self.Body, Settings, self._theme))
+	)
 end
 function Section:RadioButtonGroup(Settings)
 	Settings = Settings or {}
-	local group = RadioButtonGroup.new(self.Body, self._theme)
+	local group = RadioButtonGroup.new(self.Body, self._theme, self._window)
 	if Settings.Name ~= nil then
 		group._name = Settings.Name
 	end
 	if Settings.Flag ~= nil and tostring(Settings.Flag) ~= "" then
 		group._flag = tostring(Settings.Flag)
 	end
-	return self:_register("RadioButtonGroup", Settings, group)
+	return self:_premium(Settings, self:_register("RadioButtonGroup", Settings, group))
 end
 function Section:Video(Settings)
-	return Video.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Video.new(self.Body, Settings, self._theme))
 end
 function Section:Carousel(Settings)
-	return Carousel.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Carousel.new(self.Body, Settings, self._theme))
 end
 function Section:Viewport(Settings)
-	return Viewport.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Viewport.new(self.Body, Settings, self._theme))
 end
 function Section:Status(Settings)
-	return Status.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Status.new(self.Body, Settings, self._theme))
 end
 function Section:DataTable(Settings)
-	return DataTable.new(self.Body, Settings, self._theme, self._window)
+	return self:_premium(Settings, DataTable.new(self.Body, Settings, self._theme, self._window))
 end
 function Section:Graph(Settings)
-	return Graph.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Graph.new(self.Body, Settings, self._theme))
 end
 function Section:Dropdown(Settings, ShowPopup)
 	Settings = self:_wrapCallback("Dropdown", Settings)
 	ShowPopup = ShowPopup or self._openDropdown
-	return self:_register("Dropdown", Settings, Dropdown.new(self.Body, Settings, ShowPopup, self._theme))
+	return self:_premium(
+		Settings,
+		self:_register("Dropdown", Settings, Dropdown.new(self.Body, Settings, ShowPopup, self._theme))
+	)
 end
 function Section:ProgressBar(Settings)
-	return ProgressBar.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, ProgressBar.new(self.Body, Settings, self._theme))
 end
 function Section:LiveStat(Settings)
-	return LiveStat.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, LiveStat.new(self.Body, Settings, self._theme))
 end
 function Section:Console(Settings)
-	return Console.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, Console.new(self.Body, Settings, self._theme))
 end
 function Section:CodeView(Settings)
-	return CodeView.new(self.Body, Settings, self._theme)
+	return self:_premium(Settings, CodeView.new(self.Body, Settings, self._theme))
 end
 function Section:Stepper(Settings)
 	Settings = self:_wrapCallback("Stepper", Settings)
-	return self:_register("Stepper", Settings, Stepper.new(self.Body, Settings, self._theme))
+	return self:_premium(Settings, self:_register("Stepper", Settings, Stepper.new(self.Body, Settings, self._theme)))
 end
 function Section:Paragraph(Settings)
-	return Paragraph.new(self.Body, Settings, self._theme, self._window)
+	return self:_premium(Settings, Paragraph.new(self.Body, Settings, self._theme, self._window))
 end
 function Section:ColorPicker(Settings, ShowPopup)
 	Settings = self:_wrapCallback("ColorPicker", Settings)
 	ShowPopup = ShowPopup or self._openColorPicker
-	return self:_register("ColorPicker", Settings, ColorPicker.new(self.Body, Settings, ShowPopup, self._theme))
+	return self:_premium(
+		Settings,
+		self:_register("ColorPicker", Settings, ColorPicker.new(self.Body, Settings, ShowPopup, self._theme))
+	)
 end
 
 return Section

@@ -3041,6 +3041,7 @@ function KeyScreen:_submitKey()
 		self._field.TextEditable = true
 
 		if valid then
+			self._premium, self._premiumReason = self._validator:CheckPremium(key)
 			self._record.Valid = (tonumber(self._record.Valid) or 0) + 1
 			self._record.Last = "valid"
 			self._record.LastAt = os.time()
@@ -3082,6 +3083,9 @@ function KeyScreen:_submitKey()
 end
 
 function KeyScreen:_finish(message)
+	if self._premium == true then
+		message = "Premium active"
+	end
 	-- Access is granted, so the card can no longer be dismissed early.
 	if self._closeButton then
 		self._closeButton.Visible = false
@@ -3254,6 +3258,15 @@ function KeyScreen.Run(keyConfig, opts)
 	self._checking = nil
 	self._discordLink = nil
 	self._destroyed = false
+	self._premium = false
+	self._premiumReason = nil
+
+	local function accessResult()
+		return {
+			Premium = self._premium == true,
+			Reason = self._premiumReason,
+		}
+	end
 
 	UUID.SetSecureMode(self._secure)
 	SettingsStore.Load()
@@ -3308,6 +3321,7 @@ function KeyScreen.Run(keyConfig, opts)
 		local valid = self._validator:CheckKey(saved)
 		self._savedValid = valid
 		if valid then
+			self._premium, self._premiumReason = self._validator:CheckPremium(saved)
 			KeyServices.AddSavedKey(record, saved)
 			record.Key = saved
 			KeyServices.SaveRecord(record)
@@ -3383,6 +3397,19 @@ function KeyScreen.Run(keyConfig, opts)
 				end)
 			end,
 		}
+		if self._validator:GetPremium():HasInit() then
+			self._steps[#self._steps + 1] = {
+				Label = "Starting premium services",
+				Icon = "crown",
+				Weight = 2,
+				Run = function(report)
+					local ok, err = self._validator:InitPremium(report)
+					if not ok then
+						warn("[Aetheris] premium init failed: " .. tostring(err))
+					end
+				end,
+			}
+		end
 		self._steps[#self._steps + 1] =
 			{ Label = "Checking saved key", Icon = "key-round", Weight = 3, Run = savedKeyStep }
 	end
@@ -3569,7 +3596,7 @@ function KeyScreen.Run(keyConfig, opts)
 
 	task.wait(INTRO_HOLD)
 	if self._destroyed or not self._card then
-		return waitResult()
+		return waitResult(), accessResult()
 	end
 	self._subtitle.Text = "Loading"
 	self:_phaseOut(self._introBody, self._introFadeTargets)
@@ -3602,12 +3629,12 @@ function KeyScreen.Run(keyConfig, opts)
 
 	if self._savedValid == true then
 		self:_finish("All set")
-		return waitResult()
+		return waitResult(), accessResult()
 	end
 
 	if not self._validator:HasAny() then
 		self:_finish("All set")
-		return waitResult()
+		return waitResult(), accessResult()
 	end
 
 	self:_showKeyPhase()
@@ -3623,7 +3650,7 @@ function KeyScreen.Run(keyConfig, opts)
 	local passed = waitResult()
 	signal:Destroy()
 	self:_destroy()
-	return passed, nil
+	return passed, accessResult()
 end
 
 return KeyScreen

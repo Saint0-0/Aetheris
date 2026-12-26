@@ -49,6 +49,9 @@ function Stepper.new(parent, Settings, theme)
 		ClearTextOnFocus = false,
 	})
 	row.MouseButton1Click:Connect(function()
+		if self:IsLocked() then
+			return
+		end
 		if not readout.Instance:IsFocused() then
 			readout.Instance:CaptureFocus()
 		end
@@ -128,6 +131,9 @@ function Stepper.new(parent, Settings, theme)
 		readout:SetValue(tostring(displayValue), up)
 	end
 	local function stepValue(delta)
+		if self:IsLocked() then
+			return
+		end
 		local newValue = self._currentValue + delta * self.Step
 		self:SetValue(newValue, false)
 	end
@@ -138,6 +144,9 @@ function Stepper.new(parent, Settings, theme)
 		stepValue(-1)
 	end)
 	readout.OnCommit = function(num)
+		if self:IsLocked() then
+			return
+		end
 		self:SetValue(num, false)
 	end
 	updateDisplay(self._currentValue)

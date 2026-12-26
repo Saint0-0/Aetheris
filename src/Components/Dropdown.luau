@@ -144,6 +144,9 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 	refreshValues()
 	local popupInstance = nil
 	local function openPopup()
+		if self:IsLocked() then
+			return
+		end
 		if popupInstance and popupInstance.IsOpen then
 			return
 		end
@@ -162,6 +165,10 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 			MaxItemsChoosable = maxItems,
 			Theme = ActiveTheme.theme or self._theme,
 			OnConfirm = function(selected)
+				if self:IsLocked() then
+					popupInstance = nil
+					return
+				end
 				selectedItems = selected
 				refreshValues()
 				if callback then
@@ -250,6 +257,9 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 	end
 	-- Bind only the interact button to avoid a double fire from row.InputBegan.
 	interact.MouseButton1Click:Connect(function()
+		if self:IsLocked() then
+			return
+		end
 		playClickFeedback()
 		openPopup()
 	end)
@@ -290,6 +300,17 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 		Name = name,
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
+		OnLockChanged = function(_, locked)
+			if locked and popupInstance then
+				local popup = popupInstance
+				popupInstance = nil
+				if popup.IsOpen then
+					pcall(function()
+						popup:Close()
+					end)
+				end
+			end
+		end,
 		Methods = {
 			ApplyTheme = function(_, newTheme)
 				applyTheme(newTheme)

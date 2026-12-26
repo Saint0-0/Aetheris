@@ -11,6 +11,7 @@
 local ComponentAPI = {}
 local UUID = require("./UUID")
 local Interaction = require("./Interaction")
+local Lockable = require("./Lockable")
 
 local function resolve(me, value)
 	if type(value) == "function" then
@@ -98,6 +99,14 @@ function ComponentAPI.Apply(component, opts)
 		for key, fn in pairs(methods) do
 			component[key] = fn
 		end
+	end
+
+	if opts.Lock ~= false then
+		Lockable.Attach(component, {
+			Root = resolvedRoot,
+			Style = opts.LockStyle,
+			OnLockChanged = opts.OnLockChanged,
+		})
 	end
 
 	return component

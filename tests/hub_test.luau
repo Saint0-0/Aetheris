@@ -8,6 +8,7 @@ local HubCatalog = require("../src/Hub/HubCatalog")
 local HubRunner = require("../src/Hub/HubRunner")
 local IconProvider = require("../src/Utils/IconProvider")
 local SearchStore = require("../src/Core/SearchStore")
+local PremiumMode = require("../src/Core/PremiumMode")
 
 local passed, failed = 0, 0
 local failures = {}
@@ -1668,6 +1669,257 @@ test("search store normalizes unknown scopes to main", function()
 	store:Clear("main")
 	eq(store:Get("main"), "")
 	eq(store:Get("settings"), "settings-query")
+end)
+
+test("premium config normalizes key system premium blocks", function()
+	eq(PremiumMode.NormalizeConfig(nil), nil)
+	eq(PremiumMode.NormalizeConfig(42), nil)
+	eq(PremiumMode.NormalizeConfig(""), nil)
+	local linkOnly = PremiumMode.NormalizeConfig("https://example.com/premium")
+	check(linkOnly ~= nil)
+	eq(linkOnly.Link, "https://example.com/premium")
+	eq(linkOnly.Title, "")
+	eq(linkOnly.Description, "")
+	eq(linkOnly.Check, nil)
+	eq(linkOnly.Init, nil)
+	eq(linkOnly.HasCheck, false)
+	eq(linkOnly.HasInit, false)
+
+	local ignored = PremiumMode.NormalizeConfig({
+		Link = 123,
+		Title = {},
+		Description = false,
+		Check = "nope",
+		Init = 5,
+	})
+	check(ignored ~= nil)
+	eq(ignored.Link, "")
+	eq(ignored.Title, "")
+	eq(ignored.Description, "")
+	eq(ignored.HasCheck, false)
+	eq(ignored.HasInit, false)
+
+	local checkFn = function()
+		return true
+	end
+	local initFn = function() end
+	local full = PremiumMode.NormalizeConfig({
+		Link = "https://example.com/key",
+		Title = "Premium",
+		Description = "Unlocks premium tools",
+		Check = checkFn,
+		Init = initFn,
+	})
+	eq(full.Link, "https://example.com/key")
+	eq(full.Title, "Premium")
+	eq(full.Description, "Unlocks premium tools")
+	eq(full.Check, checkFn)
+	eq(full.Init, initFn)
+	eq(full.HasCheck, true)
+	eq(full.HasInit, true)
+end)
+
+test("premium verifier exposes config hooks and runs optional init", function()
+	local bare = PremiumMode.NewVerifier(nil)
+	eq(bare:Config(), nil)
+	eq(bare:HasConfig(), false)
+	eq(bare:HasCheck(), false)
+	eq(bare:HasInit(), false)
+	local progressCalls = {}
+	eq(
+		bare:Init(function(fraction)
+			table.insert(progressCalls, fraction)
+		end),
+		true
+	)
+	eq(#progressCalls, 1)
+	eq(progressCalls[1], 1)
+	local valid, reason = bare:Check("anything")
+	eq(valid, false)
+	eq(reason, nil)
+
+	local initCalls = 0
+	local initError = PremiumMode.NewVerifier({
+		Init = function()
+			initCalls += 1
+			error("backend offline")
+		end,
+	})
+	progressCalls = {}
+	local ok, err = initError:Init(function(fraction)
+		table.insert(progressCalls, fraction)
+	end)
+	eq(ok, false)
+	check(type(err) == "string" and err:find("backend offline", 1, true) ~= nil, "init error should surface")
+	eq(initCalls, 1)
+	eq(#progressCalls, 1)
+	eq(progressCalls[1], 1)
+	eq(initError:HasInit(), true)
+	eq(initError:HasCheck(), false)
+
+	local initOk = PremiumMode.NewVerifier({ Init = function() end })
+	eq(initOk:HasConfig(), true)
+	eq(initOk:Init(), true)
+end)
+
+test("premium verifier caches checks and retries transient failures", function()
+	local calls = 0
+	local failNext = true
+	local verifier = PremiumMode.NewVerifier({
+		Check = function(key)
+			calls += 1
+			if key == "good" then
+				return true
+			elseif key == "bad" then
+				return false, "not on the list"
+			elseif key == "flaky" then
+				if failNext then
+					failNext = false
+					error("backend timeout")
+				end
+				return true
+			elseif key == "truthy" then
+				return "yes"
+			end
+			return false, 404
+		end,
+	})
+	check(verifier:HasConfig())
+	check(verifier:HasCheck())
+	eq(verifier:HasInit(), false)
+
+	local valid, reason = verifier:Check("  good  ")
+	eq(valid, true)
+	eq(reason, nil)
+	eq(calls, 1)
+	valid, reason = verifier:Check("good")
+	eq(valid, true)
+	eq(reason, nil)
+	eq(calls, 1, "a successful check must be cached")
+
+	valid, reason = verifier:Check("bad")
+	eq(valid, false)
+	eq(reason, "not on the list")
+	eq(calls, 2)
+	valid, reason = verifier:Check("bad")
+	eq(valid, false)
+	eq(reason, "not on the list")
+	eq(calls, 2, "a rejection must be cached")
+
+	valid, reason = verifier:Check("unknown")
+	eq(valid, false)
+	eq(reason, "premium access required.", "non-string reasons get the default")
+	eq(calls, 3)
+
+	valid = verifier:Check("truthy")
+	eq(valid, false, "only literal true is accepted")
+	eq(calls, 4)
+
+	valid, reason = verifier:Check("")
+	eq(valid, false)
+	eq(reason, "key is empty.")
+	eq(calls, 4, "empty keys never hit the backend")
+
+	valid, reason = verifier:Check("flaky")
+	eq(valid, false)
+	check(type(reason) == "string" and reason:find("backend timeout", 1, true) ~= nil)
+	eq(calls, 5)
+	valid, reason = verifier:Check("flaky")
+	eq(valid, true, "a thrown check must not be cached")
+	eq(reason, nil)
+	eq(calls, 6)
+
+	valid, reason = verifier:Peek(" good ")
+	eq(valid, true)
+	eq(reason, nil)
+	valid, reason = verifier:Peek("bad")
+	eq(valid, false)
+	eq(reason, "not on the list")
+	valid, reason = verifier:Peek("missing")
+	eq(valid, nil)
+	eq(reason, nil)
+	eq(calls, 6, "Peek must not run the backend")
+
+	eq(verifier:Clear(), verifier)
+	valid, reason = verifier:Peek("good")
+	eq(valid, nil)
+	eq(reason, nil)
+	valid, reason = verifier:Check("good")
+	eq(valid, true)
+	eq(calls, 7, "Clear must drop cached verdicts")
+end)
+
+test("premium lock set keeps independent sources", function()
+	local locks = PremiumMode.NewLocks()
+	eq(locks:IsLocked(), false)
+	eq(locks:Reason(), nil)
+	eq(#locks:Sources(), 0)
+	eq(locks:Unlock("missing"), locks)
+
+	locks:Lock("manual", "Manual hold")
+	eq(locks:IsLocked(), true)
+	eq(locks:HasSource("manual"), true)
+	eq(locks:Reason(), "Manual hold")
+	local sources = locks:Sources()
+	eq(#sources, 1)
+	eq(sources[1], "manual")
+	sources[1] = "changed"
+	eq(locks:Sources()[1], "manual", "Sources must return a copy")
+
+	locks:Lock("premium", "Premium access required")
+	eq(locks:IsLocked(), true)
+	eq(locks:HasSource("manual"), true)
+	eq(locks:HasSource("premium"), true)
+	eq(locks:Reason(), "Manual hold", "a manual reason outranks premium")
+	eq(#locks:Sources(), 2)
+
+	-- Updating an existing source changes its reason without reordering it.
+	locks:Lock("manual", "New manual reason")
+	local ordered = locks:Sources()
+	eq(ordered[1], "manual")
+	eq(ordered[2], "premium")
+	eq(locks:Reason(), "New manual reason")
+
+	locks:Unlock("premium")
+	eq(locks:IsLocked(), true, "unlocking one source must not clear another")
+	eq(locks:HasSource("premium"), false)
+	eq(locks:Reason(), "New manual reason")
+	locks:Unlock("manual")
+	eq(locks:IsLocked(), false)
+	eq(locks:Reason(), nil)
+	eq(#locks:Sources(), 0)
+end)
+
+test("premium lock set picks first source with a reason and defaults manual", function()
+	local locks = PremiumMode.NewLocks()
+	locks:Lock()
+	eq(locks:IsLocked(), true)
+	eq(locks:HasSource(nil), true)
+	eq(locks:Sources()[1], "manual")
+	eq(locks:Reason(), nil)
+
+	locks:Lock("group")
+	locks:Lock("premium", "Premium access required")
+	eq(locks:Reason(), "Premium access required", "sources without reasons fall through")
+	eq(locks:Sources()[1], "manual")
+	eq(locks:Sources()[2], "group")
+	eq(locks:Sources()[3], "premium")
+
+	locks:Unlock("premium")
+	eq(locks:IsLocked(), true)
+	eq(locks:Reason(), nil)
+
+	locks:Lock("group", "Group locked")
+	eq(locks:Reason(), "Group locked")
+	locks:Unlock()
+	eq(locks:HasSource("manual"), false)
+	eq(locks:HasSource("group"), true)
+	eq(locks:Reason(), "Group locked")
+
+	locks:Lock("manual")
+	eq(locks:Reason(), "Group locked", "a reasonless manual lock yields to a reasoned source")
+	locks:Lock("manual", "Manual wins")
+	eq(locks:Reason(), "Manual wins")
 end)
 
 -- Summary -------------------------------------------------------------------

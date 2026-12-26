@@ -200,7 +200,7 @@ function Keybind.new(parent, Settings, theme)
 		end
 		if currentKey and currentKey ~= "" then
 			pressToken = KeybindDispatcher.Register(currentKey, function()
-				if isBinding then
+				if isBinding or self:IsLocked() then
 					return
 				end
 				if Settings.Callback then
@@ -262,11 +262,18 @@ function Keybind.new(parent, Settings, theme)
 	inputBox.MouseEnter:Connect(onHoverEnter)
 	inputBox.MouseLeave:Connect(onHoverLeave)
 	row.MouseButton1Click:Connect(function()
+		if self:IsLocked() then
+			return
+		end
 		if not inputBox:IsFocused() then
 			inputBox:CaptureFocus()
 		end
 	end)
 	inputBox.Focused:Connect(function()
+		if self:IsLocked() then
+			inputBox:ReleaseFocus()
+			return
+		end
 		previousKey = currentKey
 		active = true
 		applyVisual(true)
@@ -274,7 +281,7 @@ function Keybind.new(parent, Settings, theme)
 		inputBox.Text = ""
 		connection = UserInputService.InputBegan:Connect(function(input, _)
 			-- A bind capture consumes its keys even when another handler marks the input processed.
-			if not isBinding then
+			if not isBinding or self:IsLocked() then
 				return
 			end
 			if input.UserInputType == Enum.UserInputType.Keyboard then
@@ -364,6 +371,11 @@ function Keybind.new(parent, Settings, theme)
 		Name = name,
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
+		OnLockChanged = function(_, locked)
+			if locked and inputBox:IsFocused() then
+				inputBox:ReleaseFocus()
+			end
+		end,
 		Methods = {
 			ApplyTheme = function(_, newTheme)
 				applyTheme(newTheme)

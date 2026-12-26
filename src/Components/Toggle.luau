@@ -198,6 +198,9 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 	end)
 
 	local function handleClick()
+		if self:IsLocked() then
+			return
+		end
 		-- A confirm toast hidden by a tab switch never runs its callbacks.
 		if confirmationOpen() then
 			return
@@ -214,6 +217,9 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 				CancelText = confirm.CancelText or "No",
 				OnConfirm = function()
 					pendingNotification = nil
+					if self:IsLocked() then
+						return
+					end
 					applyState(intendedState, true, true)
 				end,
 				OnCancel = function()

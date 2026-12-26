@@ -89,6 +89,17 @@ local window, windowError = Aetheris:CreateWindow({
 			Link = "https://example.com/premium",
 			Title = "Purchase premium",
 			Description = "Longer sessions and priority support",
+			-- Optional preflight during the loading phase; a failure only warns.
+			Init = function()
+				print("[Aetheris Demo] premium backend ready")
+			end,
+			-- Runs only after the key system accepts the key. TEST is the demo key.
+			Check = function(key)
+				if key == "TEST" then
+					return true
+				end
+				return false, "Premium key required"
+			end,
 		},
 	},
 	SettingsPages = {
@@ -180,6 +191,8 @@ local farmTab = window:Tab("Farm", ico("sprout"))
 local followTab = window:Tab("Follow", ico("users"))
 local spotsTab = window:Tab("Spots", ico("map-pin"))
 local extraTab = window:Tab("Extra", ico("box"))
+-- Premium = true follows window:SetPremiumMode(); the toggle below flips it.
+local premiumTab = window:Tab("Premium", ico("crown"), { Premium = true })
 -- Hub items come in three kinds: Plugin, Script and UIConfig. GameIds targets an
 -- item to specific games; the page compares them with its GameId option, which
 -- defaults to the current game's game.PlaceId. For a catalog shared with other
@@ -324,6 +337,52 @@ end
 		},
 	})
 end
+local premiumSection = premiumTab:Section({ Name = "Premium tools", Side = "Left" })
+
+premiumSection:Paragraph({
+	Title = "Premium mode",
+	Description = "This tab and the button below carry Premium = true. The switch is deliberately left unmarked so you can relock or unlock them without changing your key.",
+})
+
+-- Not premium-marked, so it stays clickable after premium mode locks everything else.
+premiumSection:Toggle({
+	Name = "Premium mode",
+	Default = window:IsPremiumMode(),
+	Callback = function(on)
+		window:SetPremiumMode(on)
+		window:Toast({
+			Title = on and "Premium mode on" or "Premium mode off",
+			Description = on and "Premium items are unlocked." or "Premium items are locked.",
+			Duration = 3,
+		})
+	end,
+})
+
+premiumSection:Button({
+	Name = "Premium action",
+	Premium = true,
+	Callback = function()
+		-- Locks only shape the UI; check IsPremium() for anything that matters.
+		if not window:IsPremium() then
+			window:Toast({
+				Title = "Premium required",
+				Description = "This key did not pass the premium check.",
+				Duration = 4,
+			})
+			return
+		end
+		print("[Aetheris Demo] premium action ran")
+	end,
+})
+
+local premiumInfo = premiumTab:Section({ Name = "Access checks", Side = "Right" })
+
+premiumInfo:Paragraph({
+	Title = "Verified access",
+	Description = "window:IsPremium() only reports true when KeySystem.Premium.Check accepted the key. Client locks are a convenience and never access control.",
+	Premium = true,
+})
+
 local benchTab = window:Tab("Benchmark", ico("gauge"))
 
 local heroSection = homeTab:Section({ Name = "Welcome", Side = "Left" })
@@ -2514,7 +2573,7 @@ benchControls:Button({
 })
 
 print(
-	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra, Plugins, Benchmark"
+	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra, Premium, Plugins, Benchmark"
 )
 print("[Aetheris Demo] Active tab:", window.TabGroup.ActiveTab.Name)
 print(

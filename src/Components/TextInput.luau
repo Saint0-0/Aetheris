@@ -258,6 +258,11 @@ function TextInput.new(parent, Settings, theme)
 		focused = false
 		applyVisual(true)
 
+		if self:IsLocked() then
+			field.Text = default
+			return
+		end
+
 		if clearOnFocus and field.Text == "" and default ~= "" then
 			field.Text = default
 			return
@@ -295,6 +300,9 @@ function TextInput.new(parent, Settings, theme)
 	end)
 
 	row.MouseButton1Click:Connect(function()
+		if self:IsLocked() then
+			return
+		end
 		if not field:IsFocused() then
 			field:CaptureFocus()
 		end
@@ -352,6 +360,11 @@ function TextInput.new(parent, Settings, theme)
 		OnName = function(_, newName)
 			label.Text = newName
 			sizeBox(false)
+		end,
+		OnLockChanged = function(_, locked)
+			if locked and field:IsFocused() then
+				field:ReleaseFocus()
+			end
 		end,
 		Methods = {
 			ApplyTheme = function(_, newTheme)

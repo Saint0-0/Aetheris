@@ -15,6 +15,7 @@ local PageFade = require("../../Utils/PageFade")
 local PageAwareness = require("../../Utils/PageAwareness")
 local ScrollBar = require("../../Utils/ScrollBar")
 local Interaction = require("../../Utils/Interaction")
+local Lockable = require("../../Utils/Lockable")
 local Constants = require("../../Constants")
 local UUID = require("../../Utils/UUID")
 
@@ -183,7 +184,6 @@ end
 function SettingsTabGroup:Tab(Settings)
 	Settings = Settings or {}
 	local name = Settings.Name or "Settings"
-	local isFirst = #self.Tabs == 0
 	local theme = self._theme or {}
 
 	local Holder = Instance.new("Frame")
@@ -322,6 +322,9 @@ function SettingsTabGroup:Tab(Settings)
 	)
 
 	Button.MouseButton1Click:Connect(function()
+		if tab:IsLocked() then
+			return
+		end
 		self:SetActiveTab(tab)
 	end)
 
@@ -362,9 +365,17 @@ function SettingsTabGroup:Tab(Settings)
 		Lift.BackgroundTransparency = 1
 	end)
 
+	Lockable.Attach(tab, { Root = Button, Style = "iconTab" })
+	if Settings.Locked == true then
+		tab:Lock(Settings.LockReason)
+	end
+	if Settings.Premium == true and self.Window and self.Window._registerPremium then
+		self.Window:_registerPremium(tab)
+	end
+
 	table.insert(self.Tabs, tab)
 
-	if Settings.Active or isFirst then
+	if (Settings.Active or self.ActiveTab == nil) and not tab:IsLocked() then
 		self:SetActiveTab(tab)
 	end
 
@@ -417,9 +428,12 @@ function SettingsTabGroup:RefreshTitle()
 end
 
 function SettingsTabGroup:SetActiveTab(tab)
+	if tab == nil or (tab.IsLocked and tab:IsLocked()) then
+		return false
+	end
 	local previous = self.ActiveTab
 	if previous == tab then
-		return
+		return true
 	end
 	self.ActiveTab = tab
 	self:RefreshTitle()
@@ -440,14 +454,14 @@ function SettingsTabGroup:SetActiveTab(tab)
 			tab._shown = true
 			self:_applyActiveVisuals(tab)
 			self:_resumeSpin(tab.BackImageGradient, true)
-			return
+			return true
 		end
 		tab.FadeLayer.Visible = true
 		PageFade.Snap(tab.FadeLayer, 0)
 		tab._shown = true
 		self:_applyActiveVisuals(tab)
 		self:_resumeSpin(tab.BackImageGradient, true)
-		return
+		return true
 	end
 
 	if not settingsVisible then
@@ -459,7 +473,7 @@ function SettingsTabGroup:SetActiveTab(tab)
 		PageFade.Snap(tab.FadeLayer, 0)
 		tab._shown = true
 		self:_applyActiveVisuals(tab)
-		return
+		return true
 	end
 
 	self:_applyInactiveVisuals(previous)
@@ -478,13 +492,16 @@ function SettingsTabGroup:SetActiveTab(tab)
 		end
 		PageAwareness.SetActiveIn(previous.Page, false, true)
 	end)
+	return true
 end
 
 function SettingsTabGroup:SetActiveTabByName(name)
 	for _, tab in ipairs(self.Tabs) do
 		if tab.Name == name then
-			self:SetActiveTab(tab)
-			return tab
+			if self:SetActiveTab(tab) then
+				return tab
+			end
+			return nil
 		end
 	end
 	return nil

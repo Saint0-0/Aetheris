@@ -4,6 +4,17 @@ Everything you can add to a section. Each page lists the options, the methods, a
 
 Most components also share four methods: `:SetName(string)`, `:SetVisible(bool)`, `:GetVisible()`, and `:Destroy()`. Only the extras are listed on each page.
 
+## Locking
+
+Every component also has `:Lock(reason)`, `:Unlock()`, `:IsLocked()` and `:LockReason()`. A locked row dims, covers itself with a scrim and ignores pointer input; programmatic setters such as `UpdateValue`, `SetText`, `SetValue` and `SetBind` still work. Pass `Premium = true` in a component's options to tie it to `window:SetPremiumMode()`. A manually locked component stays locked when premium mode turns on or off, and tabs accept `Locked = true` with an optional `LockReason`.
+
+```lua
+local button = section:Button({ Name = "Auto sell", Premium = true, Callback = function() end })
+button:Lock("Not available in this area") -- manual lock, with its own label
+```
+
+Locks are presentation only, never access control. The client can call `:Unlock()` or flip its own state, so check `window:IsPremium()` or your own conditions inside callbacks instead of trusting a lock to protect anything.
+
 | Component | What it does |
 | --- | --- |
 | [Toggle](components/toggle.md) | On/off switch, with an optional confirm dialog. |

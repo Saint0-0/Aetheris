@@ -20,7 +20,7 @@ local combat = window:Tab("Combat", Aetheris.Icons.swords)
 window:Divider() -- thin separator between tabs
 ```
 
-The first tab opens active. Pass `Active = true` to pick a different starting tab.
+The first tab opens active. Pass `Active = true` to pick a different starting tab. A tab takes `Locked = true` with an optional `LockReason` for a permanent lock, or `Premium = true` to follow `window:SetPremiumMode()`. Locked tabs cannot be selected and the window falls back to an unlocked one if the active tab gets locked.
 
 ## Sections
 
@@ -28,6 +28,13 @@ A section is the card inside a tab that holds your components. Tabs have two col
 
 ```lua
 local section = home:Section({ Name = "Combat" })
+```
+
+Sections with a title fold from the header: click it to collapse or expand the rows, and the chevron turns to match. Pass `Collapsible = true` or `false` to override that default, and `Collapsed = true` to start folded. A section can also take `Premium = true` to follow premium mode. Its methods are `:SetCollapsed(bool, instant)`, `:Collapse(instant)`, `:Expand(instant)`, `:ToggleCollapsed(instant)` and `:IsCollapsed()`; a section opened by a search match reports collapsed once the query is cleared.
+
+```lua
+local advanced = home:Section({ Name = "Advanced", Collapsed = true })
+advanced:Expand(true) -- skip the fold animation
 ```
 
 Sections can opt out of config saving with `NoSave = true`, which is what the settings pages do so game configs never capture UI state.
@@ -42,7 +49,7 @@ section:Toggle({ Name = "Auto farm", Callback = function(on) end })
 
 Two shared rules hold everywhere:
 
-- Every component exposes `:SetName()`, `:SetVisible()`, `:GetVisible()` and `:Destroy()`.
+- Every component exposes `:SetName()`, `:SetVisible()`, `:GetVisible()`, `:Destroy()`, `:Lock(reason)`, `:Unlock()`, `:IsLocked()` and `:LockReason()`. `Premium = true` ties an item to premium mode; see [Locking](components.md#locking).
 - Values you set in code and values the player changes both live in memory. Window-level settings (theme, scale, volume) persist between sessions; per-component values do not persist yet.
 
 ## Themes

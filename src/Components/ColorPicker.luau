@@ -108,9 +108,15 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		displayShadow.Transparency = SHADOW_TRANSPARENCY
 	end
 	row.MouseButton1Click:Connect(function()
+		if self:IsLocked() then
+			return
+		end
 		self:TogglePopup()
 	end)
 	display.MouseButton1Click:Connect(function()
+		if self:IsLocked() then
+			return
+		end
 		self:TogglePopup()
 	end)
 	row.MouseEnter:Connect(function()
@@ -173,6 +179,14 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 			label.Text = newName
 			me._popupId = newName .. "ColorPicker"
 		end,
+		OnLockChanged = function(me, locked)
+			if locked then
+				me:ClosePopup()
+				if me._popup and me._popup.Close then
+					me._popup:Close()
+				end
+			end
+		end,
 		Methods = {
 			SetColor = function(me, newColor, noCallback)
 				if typeof(newColor) ~= "Color3" then
@@ -214,6 +228,10 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 						CurrentColor = me._currentColor,
 						CurrentAlpha = me._alpha,
 						OnConfirm = function(newColor, newAlpha)
+							if me:IsLocked() then
+								me:ClosePopup()
+								return
+							end
 							me._currentColor = newColor
 							me._alpha = clamp(tonumber(newAlpha) or ALPHA_MAX, 0, ALPHA_MAX)
 							updateDisplay()

@@ -36,7 +36,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `DragStyle` | string | `"Smooth"` or `"Instant"` (default). Smooth eases the window and the loading/key card behind the pointer instead of snapping. |
 | `MinimizeKey` | string | Key that minimizes the window. A single letter is uppercased, anything else must match `Enum.KeyCode.Name`. Defaults to `"M"`. |
 | `Tags` | array | Up to 3 pills under the title, as plain strings or `{ Name, BackgroundColor, TextColor, AccentColor }`. |
-| `SettingsPages` | array | Extra settings pages, each `{ Name, Icon, Active, Build }`. `Build(window, tab)` fills the page. |
+| `SettingsPages` | array | Extra settings pages, each `{ Name, Icon, Active, Premium, Build }`. `Build(window, tab)` fills the page. `Premium = true` follows premium mode. |
 | `DefaultSettingsPage` | string | Settings page that opens first. |
 | `KeySystem` | table or `true` | Key card shown before the window opens. |
 | `AETHERIS_SECUREMODE` | boolean | Hardened instance naming and parenting, false by default. |
@@ -49,8 +49,8 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 
 | Method | Description |
 | --- | --- |
-| `:Tab(name, icon)` | Create a tab and return it. |
-| `:Plugins(name, icon, opts)` | Create a full-width Plugins & Scripts page and return its controller. See [Plugins & Scripts Hub](hub.md). |
+| `:Tab(name, icon, opts)` | Create a tab and return it. `opts` can set `Active`, `Locked`, `LockReason` and `Premium`. |
+| `:Plugins(name, icon, opts)` | Create a full-width Plugins & Scripts page and return its controller. `opts.Premium` locks it with premium mode. See [Plugins & Scripts Hub](hub.md). |
 | `:Divider()` | A sidebar divider between tabs. |
 | `:SetTitle(text)` | Change the window title. |
 | `:SetFont(asset)` | Swap the font family across the window and persist the choice. |
@@ -63,7 +63,10 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `:ColorPickerPopUp(id, settings)` | Open the colour picker popup stored under `id`, creating it on first use. |
 | `:Popover(settings)` | Open a non-modal anchored menu. See [Popover](popups-and-notifications/popover.md). |
 | `:HidePopups()` | Close the open dialog, both popup types and any popover. |
-| `:NavigateTo(name)` | Open a settings page by name first, then a sidebar tab. Returns `true` on a hit. |
+| `:NavigateTo(name)` | Open a settings page by name first, then a sidebar tab. Returns `true` on a hit. Locked tabs are skipped. |
+| `:IsPremium()` | Whether the accepted key passed `KeySystem.Premium.Check`. |
+| `:IsPremiumMode()` | Whether the client premium locks are open. |
+| `:SetPremiumMode(enabled)` | Lock or unlock every item marked `Premium = true`. |
 | `:CopyToClipboard(text, label)` | Copy `text` and show a confirmation toast. Returns whether the clipboard write worked. |
 | `:OnDestroy(callback)` | Register cleanup that runs when the window closes. Several callbacks can be registered. |
 | `:Close()` | Close the window from code, the same teardown as the title-bar button. |
@@ -78,8 +81,8 @@ The window also carries helpers the library calls itself:
 | `:SetPillPosition(side)` | Move the minimize pill and save the choice. |
 | `:SetCompact(on)` | Collapse or expand the sidebar. |
 | `:ApplyTheme(theme)` | Run a theme pass over the window shell. |
-| `:GetActivePage()` | The page the sidebar search filters: the active settings page, else the active tab content. |
-| `:ApplySearch()` | Apply the current search text to that page. |
+| `:GetActivePage()` | The page on screen: the active settings page while Settings is open, else the active tab content. |
+| `:ApplySearch()` | Re-run the search box text against every tab in the active scope. |
 
 ## Plugins & Scripts Hub
 

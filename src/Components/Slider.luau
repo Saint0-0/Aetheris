@@ -339,6 +339,9 @@ function Slider.new(parent, Settings, theme)
 	end
 
 	local function updateFromMouse()
+		if self:IsLocked() then
+			return
+		end
 		local travel = math.max(holder.AbsoluteSize.X, 0)
 		if travel <= 0 then
 			return
@@ -371,6 +374,9 @@ function Slider.new(parent, Settings, theme)
 	end
 
 	local function beginDrag(_input)
+		if self:IsLocked() then
+			return
+		end
 		isDragging = true
 		setHeld(true)
 		updateFromMouse()
@@ -444,10 +450,16 @@ function Slider.new(parent, Settings, theme)
 	end
 
 	readout.OnCommit = function(value)
+		if self:IsLocked() then
+			return
+		end
 		updateSlider(value, true)
 	end
 
 	resetBtn.MouseButton1Click:Connect(function()
+		if self:IsLocked() then
+			return
+		end
 		updateSlider(default, true)
 		TweenService:Create(
 			resetIcon,
@@ -549,6 +561,11 @@ function Slider.new(parent, Settings, theme)
 		Name = name,
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
+		OnLockChanged = function(_, locked)
+			if locked then
+				endDrag()
+			end
+		end,
 		Methods = {
 			UpdateValue = function(_, newValue)
 				updateSlider(newValue, true)

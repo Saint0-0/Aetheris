@@ -1294,6 +1294,16 @@ function Window.new(Settings)
 
 	self._theme = theme
 
+	local keyResult = Settings._KeySystemResult
+	self._premiumVerified = type(keyResult) == "table" and keyResult.Premium == true
+	self._premiumReason = type(keyResult) == "table"
+			and type(keyResult.Reason) == "string"
+			and keyResult.Reason ~= ""
+			and keyResult.Reason
+		or nil
+	self._premiumMode = self._premiumVerified
+	self._premiumItems = {}
+
 	self.SetWindowWallpaper = function(_me, on)
 		SettingsStore.Set("WindowWallpaperEnabled", on == true)
 		SettingsStore.Flush()
@@ -2000,11 +2010,17 @@ function Window.new(Settings)
 		end
 		local icon = btn:FindFirstChild(UUID.Static("PillIcon"))
 		if icon then
-			icon.Image = tabIconImage(tab)
-			icon.ImageColor3 = isActive and (t.ActiveTabIconColor or Color3.fromRGB(255, 255, 255))
+			local locked = type(tab.IsLocked) == "function" and tab:IsLocked()
+			local iconColor = isActive and (t.ActiveTabIconColor or Color3.fromRGB(255, 255, 255))
 				or (t.InactiveTabIconColor or Color3.fromRGB(200, 200, 200))
-			icon.ImageTransparency = isActive and (t.ActiveTabIconTransparency or 0.08)
+			local iconTransparency = isActive and (t.ActiveTabIconTransparency or 0.08)
 				or (t.InactiveTabIconTransparency or 0.5)
+			if locked then
+				iconTransparency = math.min(1, iconTransparency + 0.35)
+			end
+			icon.Image = tabIconImage(tab)
+			icon.ImageColor3 = iconColor
+			icon.ImageTransparency = iconTransparency
 		end
 	end
 
@@ -2095,6 +2111,9 @@ function Window.new(Settings)
 			Tween.Play(btnScale, "PressOut", { Scale = hovered and 1.18 or 1 })
 		end)
 		btn.MouseButton1Click:Connect(function()
+			if type(tab.IsLocked) == "function" and tab:IsLocked() then
+				return
+			end
 			if self.SettingsPages then
 				self.SettingsPages.Visible = false
 			end
@@ -2408,6 +2427,7 @@ function Window.new(Settings)
 				Name = page.Name or "Settings",
 				Icon = page.Icon,
 				Active = page.Active,
+				Premium = page.Premium == true,
 			})
 			if type(page.Build) == "function" then
 				tab:Scroller()
@@ -2679,6 +2699,72 @@ function Window:SetTitle(text)
 	self.ScriptName.Text = text
 end
 
+function Window:IsPremium()
+	return self._premiumVerified == true
+end
+
+function Window:IsPremiumMode()
+	return self._premiumMode == true
+end
+
+function Window:_premiumLockReason()
+	return self._premiumReason or "Requires premium access"
+end
+
+-- Premium marks are presentation locks. A client-side lock is a convenience,
+-- never access control; only the key verification result gates IsPremium.
+function Window:_registerPremium(item)
+	if type(item) ~= "table" or type(item._SetLockSource) ~= "function" then
+		return item
+	end
+	if item._premiumOwner == self then
+		return item
+	end
+	item._premiumOwner = self
+	self._premiumItems = self._premiumItems or {}
+	table.insert(self._premiumItems, item)
+	item:_SetLockSource("premium", self._premiumMode ~= true, self:_premiumLockReason())
+	return item
+end
+
+function Window:_ensureUnlockedActiveTab()
+	local main = self.TabGroup
+	if main and main.ActiveTab and main.ActiveTab:IsLocked() then
+		for _, tab in ipairs(main.Tabs) do
+			if not tab:IsLocked() then
+				main:SetActiveTab(tab)
+				break
+			end
+		end
+	end
+	local settings = self.SettingsTabGroup
+	if settings and settings.ActiveTab and settings.ActiveTab:IsLocked() then
+		for _, tab in ipairs(settings.Tabs) do
+			if not tab:IsLocked() then
+				settings:SetActiveTab(tab)
+				break
+			end
+		end
+	end
+end
+
+function Window:SetPremiumMode(enabled)
+	self._premiumMode = enabled == true
+	local locked = not self._premiumMode
+	local reason = self:_premiumLockReason()
+	self._premiumItems = self._premiumItems or {}
+	for _, item in ipairs(self._premiumItems) do
+		if type(item) == "table" and type(item._SetLockSource) == "function" then
+			item:_SetLockSource("premium", locked, reason)
+		end
+	end
+	self:_ensureUnlockedActiveTab()
+	if self._refreshPill then
+		self._refreshPill()
+	end
+	return self._premiumMode
+end
+
 function Window:Close()
 	self:Destroy()
 end
@@ -2698,6 +2784,9 @@ function Window:NavigateTo(name)
 		end
 	end
 	if settingsTab then
+		if type(settingsTab.IsLocked) == "function" and settingsTab:IsLocked() then
+			return false
+		end
 		local fromMain = self.SettingsPages ~= nil and not self.SettingsPages.Visible
 		local same = settingsGroup.ActiveTab == settingsTab
 		if fromMain then
@@ -2730,6 +2819,9 @@ function Window:NavigateTo(name)
 		end
 	end
 	if tab then
+		if type(tab.IsLocked) == "function" and tab:IsLocked() then
+			return false
+		end
 		local wasSettings = self.SettingsPages ~= nil and self.SettingsPages.Visible
 		local same = tabGroup.ActiveTab == tab
 		if wasSettings then
@@ -2879,8 +2971,11 @@ function Window:Destroy()
 	self.Base:Destroy()
 end
 
-function Window:Tab(name, icon)
-	local tab = self.TabGroup:Tab({ Name = name, Icon = icon })
+function Window:Tab(name, icon, opts)
+	local options = table.clone(type(opts) == "table" and opts or {})
+	options.Name = name
+	options.Icon = icon
+	local tab = self.TabGroup:Tab(options)
 	if self._refreshPill then
 		self._refreshPill()
 	end
@@ -2895,6 +2990,7 @@ function Window:Plugins(name, icon, opts)
 		Name = tabName,
 		Icon = icon,
 		FullWidth = true,
+		Premium = options.Premium == true,
 	})
 	if self._refreshPill then
 		self._refreshPill()

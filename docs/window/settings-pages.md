@@ -12,7 +12,7 @@ The settings window opens from the gear in the title bar. It always ships with t
 
 ## Adding a page
 
-Pass a `SettingsPages` array when you create the window. Each entry takes a `Name`, an `Icon` and a `Build` function.
+Pass a `SettingsPages` array when you create the window. Each entry takes a `Name`, an `Icon` and a `Build` function. Mark an entry with `Premium = true` to lock its sidebar button until premium mode is open (see [Window](../window.md#premium-mode)); the lock is presentation only.
 
 ```lua
 local window = Aetheris:CreateWindow({

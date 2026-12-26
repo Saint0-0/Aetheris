@@ -14,6 +14,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local PageFade = require("../Utils/PageFade")
 local PageAwareness = require("../Utils/PageAwareness")
 local ScrollBar = require("../Utils/ScrollBar")
+local Lockable = require("../Utils/Lockable")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 
@@ -62,7 +63,6 @@ end
 function TabGroup:Tab(Settings)
 	Settings = Settings or {}
 	local name = Settings.Name or "Tab"
-	local isFirst = #self.Tabs == 0
 	local theme = self._theme or {}
 	if not next(theme) then
 		theme = ThemeManager.GetTheme(nil)
@@ -264,7 +264,17 @@ function TabGroup:Tab(Settings)
 		{ state = "Inactive", duration = 0.2 }
 	)
 	ThemeManager.BindColor(SelectionStatus, "BackgroundColor3", "SecondaryColor")
+	Lockable.Attach(tab, { Root = Button, Style = "tab" })
+	if Settings.Locked == true then
+		tab:Lock(Settings.LockReason)
+	end
+	if Settings.Premium == true and self.Window and self.Window._registerPremium then
+		self.Window:_registerPremium(tab)
+	end
 	Button.MouseButton1Click:Connect(function()
+		if tab:IsLocked() then
+			return
+		end
 		local wasSettings = self.Window.SettingsPages.Visible
 		self.Window.SettingsPages.Visible = false
 		self.Window.TabContent.Visible = true
@@ -277,7 +287,7 @@ function TabGroup:Tab(Settings)
 	if self._compact then
 		self:_applyTabCompact(tab, true)
 	end
-	if Settings.Active or isFirst then
+	if (Settings.Active or self.ActiveTab == nil) and not tab:IsLocked() then
 		self:SetActiveTab(tab)
 	end
 	return tab
@@ -379,13 +389,16 @@ function TabGroup:_applyTabVisuals(t, active, instant)
 end
 
 function TabGroup:SetActiveTab(tab)
+	if tab == nil or (tab.IsLocked and tab:IsLocked()) then
+		return false
+	end
 	local previous = self.ActiveTab
 	if previous == tab then
 		local title = self.Window and self.Window.PageTitle
 		if title then
 			setPageTitle(title, tab)
 		end
-		return
+		return true
 	end
 	self.ActiveTab = tab
 
@@ -418,7 +431,7 @@ function TabGroup:SetActiveTab(tab)
 			setPageTitle(title, tab)
 		end
 		PageAwareness.QueueRefresh(true)
-		return
+		return true
 	end
 
 	if previous == nil then
@@ -432,7 +445,7 @@ function TabGroup:SetActiveTab(tab)
 			Tween.Play(title, "Fast", { TextTransparency = 0.4 })
 		end
 		PageAwareness.QueueRefresh(true)
-		return
+		return true
 	end
 
 	PageAwareness.SetActiveIn(tab.ContentScroller, true, true)
@@ -451,13 +464,16 @@ function TabGroup:SetActiveTab(tab)
 		end
 		PageAwareness.SetActiveIn(previous.ContentScroller, false, true)
 	end)
+	return true
 end
 
 function TabGroup:SetActiveTabByName(name)
 	for _, tab in ipairs(self.Tabs) do
 		if tab.Name == name then
-			self:SetActiveTab(tab)
-			return tab
+			if self:SetActiveTab(tab) then
+				return tab
+			end
+			return nil
 		end
 	end
 	return nil

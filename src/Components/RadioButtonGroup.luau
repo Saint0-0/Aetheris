@@ -12,7 +12,7 @@ local ComponentAPI = require("../Utils/ComponentAPI")
 local RadioButton = require("./RadioButton")
 local RadioButtonGroup = {}
 RadioButtonGroup.__index = RadioButtonGroup
-function RadioButtonGroup.new(parent, theme)
+function RadioButtonGroup.new(parent, theme, window)
 	theme = ThemeManager.GetTheme(theme)
 	local self = setmetatable({}, RadioButtonGroup)
 	self.Parent = parent
@@ -20,9 +20,17 @@ function RadioButtonGroup.new(parent, theme)
 	self.Selected = nil
 	self._hasSelection = false
 	self._theme = theme
+	self._window = window
 	ComponentAPI.Apply(self, {
 		Children = function(me)
 			return me.Buttons
+		end,
+		OnLockChanged = function(me, locked, reason)
+			for _, button in ipairs(me.Buttons) do
+				if type(button._SetLockSource) == "function" then
+					button:_SetLockSource("group", locked, reason)
+				end
+			end
 		end,
 	})
 	return self
@@ -31,6 +39,12 @@ function RadioButtonGroup:RadioButton(Settings)
 	Settings = Settings or {}
 	local button = RadioButton.new(self.Parent, self, Settings, self._theme)
 	table.insert(self.Buttons, button)
+	if self:IsLocked() then
+		button:_SetLockSource("group", true, self:LockReason())
+	end
+	if Settings.Premium == true and self._window and self._window._registerPremium then
+		self._window:_registerPremium(button)
+	end
 	if Settings.Default or (not self._hasSelection and #self.Buttons == 1) then
 		self:Select(button)
 	end

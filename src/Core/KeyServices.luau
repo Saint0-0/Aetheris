@@ -12,6 +12,7 @@
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local SettingsStore = require("./Settings/SettingsStore")
+local PremiumMode = require("./PremiumMode")
 
 local KeyServices = {}
 
@@ -671,6 +672,7 @@ function KeyServices.Create(config)
 	end
 
 	local staticKey = config.Key
+	local premium = PremiumMode.NewVerifier(config.Premium)
 	local validator = { Services = services, Config = config }
 
 	local function checkStatic(key)
@@ -744,6 +746,30 @@ function KeyServices.Create(config)
 			lastReason = (ok and reason) or tostring(valid)
 		end
 		return false, lastReason or "key is invalid."
+	end
+
+	function validator:GetPremium()
+		return premium
+	end
+
+	function validator:HasPremium()
+		return premium:HasConfig()
+	end
+
+	function validator:HasPremiumCheck()
+		return premium:HasCheck()
+	end
+
+	function validator:InitPremium(progress)
+		return premium:Init(progress)
+	end
+
+	function validator:CheckPremium(key)
+		return premium:Check(key)
+	end
+
+	function validator:ClearPremiumCache()
+		return premium:Clear()
 	end
 
 	function validator:GetKeyLink()

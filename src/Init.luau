@@ -57,7 +57,7 @@ function Aetheris:CreateWindow(Settings)
 	CustomThemeManager.LoadAll()
 
 	if type(keyConfig) == "table" then
-		local passed = KeyScreen.Run(keyConfig, {
+		local passed, result = KeyScreen.Run(keyConfig, {
 			Theme = options.Theme,
 			Title = options.Title,
 			Version = options.Version,
@@ -68,6 +68,7 @@ function Aetheris:CreateWindow(Settings)
 		if not passed then
 			return nil, "key system closed before a key was accepted."
 		end
+		options._KeySystemResult = result
 	elseif keyConfig ~= false and options.LoadingScreen ~= false then
 		-- Without a key system the branded loader still runs to warm the assets.
 		KeyScreen.Run({}, {

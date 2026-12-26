@@ -26,7 +26,7 @@ If the card is closed without a valid key, `CreateWindow` returns `nil` and your
 | `Discord` | string or table | Invite the Discord card copies. A table can add `Id` for live member counts and `Image` for a logo shown in the card's tile. |
 | `SaveKey` | boolean | Remember an accepted key and skip the prompt next launch. |
 | `Background` | string or number | Artwork that fades from the left edge across the card, cropped to the full height and drawn untinted (white) so its colours stay as uploaded. Must be an Image asset id (not a Decal id). Without it the left half keeps the brand mark from `CreateWindow`'s `BrandImage`. |
-| `Premium` | string or table | Purchase card under the key column. A string is the link; a table can add `Title` and `Description`. |
+| `Premium` | string or table | Purchase card under the key column, plus optional premium verification. A string is the link; a table can add `Title`, `Description`, `Check` and `Init`. See [Premium access](#premium-access). |
 
 `Background`, `Discord.Image` and `Premium` accept a numeric asset id or a full `rbxassetid://` string. Artwork fields need an Image asset id, not a Decal id.
 
@@ -49,7 +49,7 @@ Each `API` entry has a `Type`:
 | `"Platoboost"` | `ServiceId`, `Secret` | `UseNonce = false` opts out of nonce checking. |
 | `"Panda"` | `ServiceId` | |
 | `"Custom"` | `Validate`, `GetLink` | `Validate(key)` returns `valid, reason`; `GetLink()` returns the key URL. |
-| `"Stub"` | — | Never validates; useful while wiring things up. |
+| `"Stub"` | `Keys`, `Link` | Accepts any key listed in `Keys`; with `Keys` omitted it accepts any non-empty key. Useful while wiring things up. |
 
 ```lua
 KeySystem = {
@@ -63,6 +63,40 @@ KeySystem = {
 ```
 
 A key is accepted if any source says it's valid — the static `Key` or any service.
+
+## Premium access
+
+The `Premium` table draws the purchase card and, when it has a `Check` function, decides which accepted keys count as premium.
+
+```lua
+KeySystem = {
+	API = {
+		{ Type = "Stub", Keys = { "TEST", "PREMIUM" } },
+	},
+	Premium = {
+		Link = "https://example.com/premium",
+		Title = "Purchase premium",
+		Description = "Unlocks the extra tools",
+		Init = function()
+			-- prepare your premium backend once
+		end,
+		Check = function(key)
+			if key == "PREMIUM" then
+				return true
+			end
+			return false, "Premium key required"
+		end,
+	},
+}
+```
+
+`Check(key)` runs only after the key system accepts the key, and receives the trimmed key. Return `true` for a premium key, or `false` plus a reason string used as the lock label. Verdicts are cached for the session, rejections included; a check that throws is not cached, so a flaky backend gets another try next time. A passing check changes the card's finish message to `"Premium active"` and makes `window:IsPremium()` return `true`.
+
+`Init()` is optional and runs during the loading phase as a "Starting premium services" step. If it throws, Aetheris logs a warning and keeps loading instead of rejecting the key. Non-function `Check` and `Init` values are ignored.
+
+`window:IsPremiumMode()` starts as `window:IsPremium()`. `window:SetPremiumMode(enabled)` relocks or unlocks everything marked `Premium = true`. See [Window](window.md#premium-mode) and [Components](components.md#locking) for those marks.
+
+Premium marks and `:Lock()` are presentation conveniences, not access control: the client owns the UI and can flip its own locks. Gate real behaviour with `window:IsPremium()` inside your own callbacks, and never keep paid secrets or logic behind a client lock alone.
 
 ## Saved keys
 

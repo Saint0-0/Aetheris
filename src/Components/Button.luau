@@ -121,6 +121,9 @@ function Button.new(parent, Settings, theme)
 		})
 	end)
 	local function performClick()
+		if self:IsLocked() then
+			return
+		end
 		bounceToken += 1
 		local token = bounceToken
 		Tween.Play(surfaceScale, "PressIn", {
