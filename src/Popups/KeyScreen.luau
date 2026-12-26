@@ -2602,7 +2602,7 @@ local function drawCheck(self)
 		Size = UDim2.fromOffset(13, 5),
 	})
 	task.delay(0.14, function()
-		if bars[2].Parent then
+		if not self._destroyed and bars[2].Parent then
 			Tween.Play(bars[2], TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 				Size = UDim2.fromOffset(24, 5),
 			})
@@ -2628,7 +2628,7 @@ function KeyScreen:_phaseOut(body, targets, duration)
 	fadeTo(targets, 1, duration)
 	local snapshot = body
 	task.delay(duration + 0.04, function()
-		if snapshot.Parent then
+		if not self._destroyed and snapshot.Parent then
 			snapshot.Visible = false
 		end
 	end)
@@ -2693,7 +2693,7 @@ function KeyScreen:_revealLeftStack()
 		card.GroupTransparency = 1
 		card.Position = UDim2.fromOffset(CONTENT_PAD + 14, restY + 16)
 		task.delay(0.07 * (index - 1), function()
-			if not card.Parent then
+			if self._destroyed or not card.Parent then
 				return
 			end
 			Tween.Play(card, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
@@ -2881,9 +2881,17 @@ function KeyScreen:_clearSavedKeys()
 		self._clearToken = (self._clearToken or 0) + 1
 		local token = self._clearToken
 		task.delay(2.5, function()
-			if self._clearSaved and self._clearToken == token and self._clearSavedConfirm then
+			if self._destroyed then
+				return
+			end
+			if
+				self._clearSaved
+				and self._clearSaved.Parent
+				and self._clearToken == token
+				and self._clearSavedConfirm
+			then
 				self._clearSavedConfirm = nil
-				self._clearSaved.Text = Locale.resolve("Clear")
+				self._clearSaved.Text = "Clear"
 			end
 		end)
 		return
@@ -2913,7 +2921,7 @@ function KeyScreen:_refreshDiscord(manual)
 	end
 	task.spawn(function()
 		local stats = KeyServices.FetchDiscordStats(self._discordGuildId, self._discordLink)
-		if version ~= self._discordVersion then
+		if self._destroyed or version ~= self._discordVersion then
 			return
 		end
 		self._discordBusy = nil
@@ -2950,16 +2958,19 @@ function KeyScreen:_refreshDiscord(manual)
 end
 
 function KeyScreen:_startDiscordPolling()
-	if self._discordPolling or not (self._discordGuildId or self._discordLink) then
+	if self._destroyed or self._discordPolling or not (self._discordGuildId or self._discordLink) then
 		return
 	end
 	self._discordPolling = true
-	task.spawn(function()
-		while self._dcCard and self._keyBody and self._keyBody.Visible do
+	self._discordThread = task.spawn(function()
+		while not self._destroyed and self._dcCard and self._keyBody and self._keyBody.Visible do
 			self:_refreshDiscord()
 			task.wait(60)
 		end
-		self._discordPolling = nil
+		if not self._destroyed then
+			self._discordPolling = nil
+		end
+		self._discordThread = nil
 	end)
 end
 
@@ -3001,7 +3012,7 @@ function KeyScreen:_submitKey()
 	task.spawn(function()
 		local valid, reason = self._validator:CheckKey(key)
 		self._checking = nil
-		if not self._card then
+		if self._destroyed or not self._card then
 			return
 		end
 		self._continue.Text = Locale.resolve("Continue")
@@ -3056,12 +3067,15 @@ function KeyScreen:_finish(message)
 	end
 	self:_showSuccess(message)
 	task.delay(SUCCESS_HOLD, function()
-		if not self._gui then
+		if self._destroyed or not self._gui then
 			return
 		end
 		Sound.Play("KeySystemClose")
 		self:_fadeCard(1, FADE_OUT)
 		task.delay(FADE_OUT + 0.05, function()
+			if self._destroyed then
+				return
+			end
 			self:_destroy()
 			if self._resolve then
 				self._resolve(true)
@@ -3079,6 +3093,9 @@ function KeyScreen:_dismiss()
 	Sound.Play("KeySystemClose")
 	self:_fadeCard(1, FADE_OUT)
 	task.delay(FADE_OUT + 0.05, function()
+		if self._destroyed then
+			return
+		end
 		self:_destroy()
 		if self._resolve then
 			self._resolve(false)
@@ -3087,6 +3104,18 @@ function KeyScreen:_dismiss()
 end
 
 function KeyScreen:_destroy()
+	if self._destroyed then
+		return
+	end
+	self._destroyed = true
+	self._discordVersion = (self._discordVersion or 0) + 1
+	self._discordBusy = nil
+	self._discordPolling = nil
+	local discordThread = self._discordThread
+	self._discordThread = nil
+	if discordThread and type(task.cancel) == "function" then
+		pcall(task.cancel, discordThread)
+	end
 	if self._introSpin then
 		Tween.StopSpin(self._introComet)
 		self._introSpin = nil
@@ -3105,8 +3134,6 @@ function KeyScreen:_destroy()
 		Tween.StopSpin(self._dcRefreshIcon)
 		self._dcSpin = nil
 	end
-	self._discordVersion = (self._discordVersion or 0) + 1
-	self._discordBusy = nil
 	if self._dragConn then
 		self._dragConn:Disconnect()
 		self._dragConn = nil
@@ -3205,6 +3232,7 @@ function KeyScreen.Run(keyConfig, opts)
 	self._record = if self._loadingOnly then {} else (KeyServices.LoadRecord() or {})
 	self._checking = nil
 	self._discordLink = nil
+	self._destroyed = false
 
 	UUID.SetSecureMode(self._secure)
 	SettingsStore.Load()
@@ -3496,12 +3524,25 @@ function KeyScreen.Run(keyConfig, opts)
 	self._themeUnbind = ThemeManager.OnThemeApplied(applyTheme, self._card)
 
 	local signal = Instance.new("BindableEvent")
+	self._result = nil
 	self._resolve = function(passed)
+		if self._result == nil then
+			self._result = passed
+		end
 		signal:Fire(passed)
 	end
+	local function waitResult()
+		if self._result ~= nil then
+			return self._result
+		end
+		return signal.Event:Wait()
+	end
 	self._gui.Destroying:Connect(function()
-		if self._card then
-			self._resolve(false)
+		if self._result == nil then
+			self:_resolve(false)
+		end
+		if not self._destroyed then
+			self:_destroy()
 		end
 	end)
 
@@ -3509,8 +3550,8 @@ function KeyScreen.Run(keyConfig, opts)
 	self:_fadeCard(0, FADE_IN)
 
 	task.wait(INTRO_HOLD)
-	if not self._card then
-		return signal.Event:Wait()
+	if self._destroyed or not self._card then
+		return waitResult()
 	end
 	self._subtitle.Text = Locale.resolve("Loading")
 	self:_phaseOut(self._introBody, self._introFadeTargets)
@@ -3543,12 +3584,12 @@ function KeyScreen.Run(keyConfig, opts)
 
 	if self._savedValid == true then
 		self:_finish("All set")
-		return signal.Event:Wait()
+		return waitResult()
 	end
 
 	if not self._validator:HasAny() then
 		self:_finish("All set")
-		return signal.Event:Wait()
+		return waitResult()
 	end
 
 	self:_showKeyPhase()
@@ -3561,7 +3602,7 @@ function KeyScreen.Run(keyConfig, opts)
 		}, self._theme):Show()
 	end
 
-	local passed = signal.Event:Wait()
+	local passed = waitResult()
 	signal:Destroy()
 	self:_destroy()
 	return passed, nil

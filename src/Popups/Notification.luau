@@ -445,10 +445,13 @@ function Notification.new(container, Settings, theme)
 			end)
 
 			btn.MouseButton1Click:Connect(function()
+				if self._closing or self._destroyed then
+					return
+				end
 				Tween.CancelAll(btnFlash)
 				Tween.Play(btnFlash, "Click", { BackgroundTransparency = 0.15 })
 				task.delay(0.12, function()
-					if not btnFlash.Parent then
+					if self._destroyed or not btnFlash.Parent then
 						return
 					end
 					Tween.Play(btnFlash, "Release", { BackgroundTransparency = 1 })
@@ -457,6 +460,9 @@ function Notification.new(container, Settings, theme)
 					action.Callback(self)
 				end
 				task.delay(0.15, function()
+					if self._destroyed or self._closing then
+						return
+					end
 					self:Close()
 				end)
 			end)
@@ -526,6 +532,7 @@ function Notification.new(container, Settings, theme)
 
 	self._shown = false
 	self._closing = false
+	self._destroyed = false
 
 	self._type = ntype
 	self._accent = accent
@@ -559,7 +566,7 @@ function Notification.new(container, Settings, theme)
 end
 
 function Notification:ApplyTheme(themeInput)
-	if not self.Root then
+	if not self.Root or self._destroyed then
 		return
 	end
 	local theme = ThemeManager.GetTheme(themeInput)
@@ -659,8 +666,11 @@ end
 function Notification:_runTimer()
 	task.spawn(function()
 		local left = self.Duration
-		while left > 0 and not self._closing do
+		while left > 0 and not self._closing and not self._destroyed do
 			local dt = task.wait()
+			if self._destroyed or self._closing then
+				break
+			end
 			if not self._hovered then
 				left = left - dt
 			end
@@ -668,7 +678,7 @@ function Notification:_runTimer()
 				self._fill.Size = UDim2.fromScale(math.clamp(left / self.Duration, 0, 1), 1)
 			end
 		end
-		if not self._closing then
+		if not self._closing and not self._destroyed and self.Root and self.Root.Parent then
 			self:Close()
 		end
 	end)
@@ -713,7 +723,7 @@ function Notification:Show()
 	tweenAll(self._shellFade, nil, OPEN_SHELL_TIME)
 
 	task.delay(BODY_DELAY, function()
-		if not self._content or self._closing then
+		if self._destroyed or not self._content or self._closing then
 			return
 		end
 		self._bodyShown = true
@@ -726,7 +736,7 @@ function Notification:Show()
 	end)
 
 	task.delay(OPEN_GROW, function()
-		if self._closing or not self.Root then
+		if self._destroyed or self._closing or not self.Root then
 			return
 		end
 		self._openTweening = false
@@ -772,11 +782,30 @@ function Notification:Close()
 	)
 	tweenAll(self._shellFade, 1, CLOSE_SHELL_TIME)
 	task.delay(CLOSE_DESTROY_DELAY, function()
-		if self.Root then
-			self.Root:Destroy()
-			self.Root = nil
+		if self._destroyed then
+			return
+		end
+		local closingRoot = self.Root
+		self.Root = nil
+		if closingRoot then
+			closingRoot:Destroy()
 		end
 	end)
+end
+
+function Notification:Destroy()
+	if self._destroyed then
+		return
+	end
+	self._destroyed = true
+	self._closing = true
+	local root = self.Root
+	self.Root = nil
+	if root then
+		Tween.CancelAll(root)
+		Tween.CancelAllUnder(root)
+		root:Destroy()
+	end
 end
 
 return Notification

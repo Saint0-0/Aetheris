@@ -173,7 +173,9 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 				popupInstance = nil
 			end,
 		})
-		popupInstance:Open()
+		if popupInstance and not popupInstance.IsOpen then
+			popupInstance:Open()
+		end
 	end
 	local isHovered = false
 	local bounceToken = 0

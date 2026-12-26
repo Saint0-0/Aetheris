@@ -166,6 +166,8 @@ function Window.new(Settings)
 	local dragStepConnection
 	local resizeInputConnection
 	local resizeStepConnection
+	local resizeEndedConnection
+	local resizeActive = false
 	local minimizeKeyConnection
 	local inputEndedConnection
 	local clockStopped = false
@@ -225,6 +227,10 @@ function Window.new(Settings)
 		end
 
 		local function flushDrag(dt)
+			if self and self._destroyed then
+				stopDragStep()
+				return
+			end
 			if dragStyle == "Smooth" then
 				local target = dragTarget
 				if not target then
@@ -946,7 +952,7 @@ function Window.new(Settings)
 			Tween.Play(DisplayName, "Fast", { TextTransparency = 1 })
 			Tween.Play(Username, "Fast", { TextTransparency = 1 })
 			task.delay(0.2, function()
-				if not DisplayName.Parent then
+				if self._destroyed or not DisplayName.Parent then
 					return
 				end
 				DisplayName.Text = showMask and maskOf() or originalDisplayName
@@ -1335,12 +1341,15 @@ function Window.new(Settings)
 		local pendingResize
 
 		local function flushResize()
-			if not pendingResize then
+			if not pendingResize or self._destroyed then
 				return
 			end
 			local size = pendingResize
 			pendingResize = nil
-			MainFrame.Size = UDim2.fromOffset(size.X, size.Y)
+			local nextSize = UDim2.fromOffset(size.X, size.Y)
+			if MainFrame.Size ~= nextSize then
+				MainFrame.Size = nextSize
+			end
 		end
 		local function stopResizeSteps()
 			if resizeStepConnection then
@@ -1360,6 +1369,9 @@ function Window.new(Settings)
 			Tween.Play(ResizeButton, "Fast", { ImageTransparency = target })
 		end
 		ResizeButton.MouseEnter:Connect(function()
+			if resizing then
+				return
+			end
 			resizeHovered = true
 			updateResizeVisual()
 		end)
@@ -1369,11 +1381,15 @@ function Window.new(Settings)
 		end)
 
 		ResizeButton.InputBegan:Connect(function(input)
+			if resizing then
+				return
+			end
 			if
 				input.UserInputType == Enum.UserInputType.MouseButton1
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				resizing = true
+				resizeActive = true
 				updateResizeVisual()
 				resizeStart = input.Position
 				-- AbsoluteSize is post-UIScale, so dividing it back out stops a scaled window growing on every resize.
@@ -1383,20 +1399,24 @@ function Window.new(Settings)
 				end
 				resizeStartSize = MainFrame.AbsoluteSize / resizeScale
 
-				if inputEndedConnection then
-					inputEndedConnection:Disconnect()
+				if resizeEndedConnection then
+					resizeEndedConnection:Disconnect()
 				end
-				inputEndedConnection = UserInputService.InputEnded:Connect(function(endInput)
+				resizeEndedConnection = UserInputService.InputEnded:Connect(function(endInput)
 					if
 						endInput.UserInputType == Enum.UserInputType.MouseButton1
 						or endInput.UserInputType == Enum.UserInputType.Touch
 					then
 						resizing = false
+						resizeActive = false
 						updateResizeVisual()
 						stopResizeSteps()
-						if inputEndedConnection then
-							inputEndedConnection:Disconnect()
-							inputEndedConnection = nil
+						if resizeEndedConnection then
+							resizeEndedConnection:Disconnect()
+							resizeEndedConnection = nil
+						end
+						if self._ResolveCompact and not self._destroyed then
+							self._ResolveCompact()
 						end
 					end
 				end)
@@ -1406,6 +1426,7 @@ function Window.new(Settings)
 		resizeInputConnection = UserInputService.InputChanged:Connect(function(input)
 			if
 				resizing
+				and not self._destroyed
 				and (
 					input.UserInputType == Enum.UserInputType.MouseMovement
 					or input.UserInputType == Enum.UserInputType.Touch
@@ -1415,7 +1436,11 @@ function Window.new(Settings)
 				local minSize = MainFrameSizeConstraint.MinSize
 				local newWidth = math.max(minSize.X, resizeStartSize.X + delta.X / resizeScale)
 				local newHeight = math.max(minSize.Y, resizeStartSize.Y + delta.Y / resizeScale)
-				pendingResize = Vector2.new(newWidth, newHeight)
+				local nextSize = Vector2.new(newWidth, newHeight)
+				if pendingResize and pendingResize:FuzzyEq(nextSize, 0.25) then
+					return
+				end
+				pendingResize = nextSize
 				if not resizeStepConnection then
 					resizeStepConnection = RunService.RenderStepped:Connect(flushResize)
 				end
@@ -1754,7 +1779,11 @@ function Window.new(Settings)
 			applyCompact(want)
 		end
 
-		local function resolveAndApply()
+		local resolveScheduled = false
+		local function resolveNow()
+			if self._destroyed then
+				return
+			end
 			local mode = SettingsStore.Get("CompactMode") or "auto"
 			if mode == "always" then
 				if not compact then
@@ -1780,7 +1809,21 @@ function Window.new(Settings)
 				end
 			end
 		end
-		self._ResolveCompact = resolveAndApply
+		-- Repeated AbsoluteSize signals during a drag-resize coalesce into one check per frame.
+		local function resolveAndApply()
+			if self._destroyed or resolveScheduled or resizeActive then
+				return
+			end
+			resolveScheduled = true
+			task.defer(function()
+				resolveScheduled = false
+				if self._destroyed or resizeActive then
+					return
+				end
+				resolveNow()
+			end)
+		end
+		self._ResolveCompact = resolveNow
 
 		TabList.ChildAdded:Connect(function(child)
 			if not compact then
@@ -2182,6 +2225,9 @@ function Window.new(Settings)
 		PageFade.FadeDecorations(pill, true, false)
 		Tween.Play(pillScale, "Fast", { Scale = 0.85 })
 		task.delay(0.3, function()
+			if self._destroyed or not pill.Parent then
+				return
+			end
 			pill.Visible = false
 			pillScale.Scale = 1
 			pillHovered = false
@@ -2265,6 +2311,11 @@ function Window.new(Settings)
 			resizeStepConnection:Disconnect()
 			resizeStepConnection = nil
 		end
+		if resizeEndedConnection then
+			resizeEndedConnection:Disconnect()
+			resizeEndedConnection = nil
+		end
+		resizeActive = false
 		if minimizeKeyConnection then
 			minimizeKeyConnection:Disconnect()
 			minimizeKeyConnection = nil
@@ -2306,7 +2357,15 @@ function Window.new(Settings)
 			end
 			self._colorPickerPopups = nil
 		end
-		self._toasts = nil
+		if self._toasts then
+			for i = #self._toasts, 1, -1 do
+				local toast = self._toasts[i]
+				if toast and toast.Destroy then
+					toast:Destroy()
+				end
+			end
+			self._toasts = nil
+		end
 	end
 
 	local function doClose()
@@ -2551,13 +2610,13 @@ function Window.new(Settings)
 				end
 			end
 			task.delay(1, function()
-				if win._uiChangelog == uiChangelog then
+				if not win._destroyed and win._uiChangelog == uiChangelog then
 					uiChangelog:Show()
 				end
 			end)
 		elseif scriptDue then
 			task.delay(1, function()
-				if win._changelog == scriptChangelog then
+				if not win._destroyed and win._changelog == scriptChangelog then
 					scriptChangelog:Show()
 				end
 			end)
@@ -2838,6 +2897,9 @@ end
 local Notification = require("../Popups/Notification")
 
 local function spawnNotification(self, ntype, Settings)
+	if self._destroyed then
+		return nil
+	end
 	if type(Settings) ~= "table" then
 		Settings = {}
 	end
@@ -2849,6 +2911,9 @@ local function spawnNotification(self, ntype, Settings)
 	for i = #self._toasts, 1, -1 do
 		local t = self._toasts[i]
 		if not (t and t.Root) then
+			if t and t.Destroy then
+				t:Destroy()
+			end
 			table.remove(self._toasts, i)
 		end
 	end

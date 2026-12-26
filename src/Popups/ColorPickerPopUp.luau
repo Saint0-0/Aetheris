@@ -1287,6 +1287,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	end
 
 	self.Destroy = function(me)
+		me:_cancelGlide()
 		if me._widthConn then
 			me._widthConn:Disconnect()
 			me._widthConn = nil

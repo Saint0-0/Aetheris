@@ -339,7 +339,9 @@ function TextInput.new(parent, Settings, theme)
 	sizeBox(false)
 	applyVisual(false)
 	task.defer(function()
-		sizeBox(false)
+		if row.Parent then
+			sizeBox(false)
+		end
 	end)
 
 	ComponentAPI.Apply(self, {

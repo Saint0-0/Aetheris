@@ -154,6 +154,7 @@ function UINotification.new(parent, Settings)
 	self._resolved = false
 	self._activeTheme = theme
 	self._closeToken = 0
+	self._destroyed = false
 
 	local popup = Instance.new("CanvasGroup")
 	popup.Name = UUID.Generate("NotificationPopup")
@@ -392,7 +393,7 @@ function UINotification.new(parent, Settings)
 	self._title = title
 	self._customTitleColor = Settings.TitleColor ~= nil
 	self._Confirm = function(_self)
-		if self._resolved then
+		if self._resolved or self._destroyed then
 			return
 		end
 		self._resolved = true
@@ -402,7 +403,7 @@ function UINotification.new(parent, Settings)
 		end)
 	end
 	self._Cancel = function(_self)
-		if self._resolved then
+		if self._resolved or self._destroyed then
 			return
 		end
 		self._resolved = true
@@ -489,7 +490,7 @@ function UINotification:Dismiss()
 	self:_Cancel()
 end
 function UINotification:Open()
-	if self.IsOpen then
+	if self.IsOpen or self._destroyed or not self.Popup then
 		return
 	end
 	self.IsOpen = true
@@ -517,7 +518,7 @@ function UINotification:Open()
 	})
 end
 function UINotification:Close()
-	if not self.IsOpen then
+	if not self.IsOpen or self._destroyed then
 		return
 	end
 	self.IsOpen = false
@@ -533,9 +534,10 @@ function UINotification:Close()
 	Tween.Play(self.CancelShadow, "Fast", { Transparency = 1 })
 	self:_disconnectOutsideClick()
 	task.delay(0.35, function()
-		if token == self._closeToken and not self.IsOpen then
-			self.Popup.Visible = false
+		if self._destroyed or token ~= self._closeToken or self.IsOpen or not self.Popup then
+			return
 		end
+		self.Popup.Visible = false
 	end)
 end
 function UINotification:SetContent(Settings)
@@ -571,16 +573,30 @@ function UINotification:SetDescription(desc)
 	self.NotifText.Text = desc
 end
 function UINotification:Destroy()
+	if self._destroyed then
+		return
+	end
+	self._destroyed = true
+	self._closeToken += 1
+	self._resolved = true
 	self:_disconnectOutsideClick()
-	if self.Popup then
-		self.Popup:Destroy()
+	local popup = self.Popup
+	self.Popup = nil
+	if popup then
+		Tween.CancelAllUnder(popup)
+		popup:Destroy()
 	end
 end
 function UINotification:Hide()
+	if self._destroyed then
+		return
+	end
 	self._closeToken += 1
-	self.Popup.Visible = false
 	self.IsOpen = false
 	self:_disconnectOutsideClick()
+	if self.Popup then
+		self.Popup.Visible = false
+	end
 end
 
 function UINotification:ApplyTheme(themeInput)
