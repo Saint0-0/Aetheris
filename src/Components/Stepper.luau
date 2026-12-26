@@ -8,7 +8,7 @@
 ]]
 
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentRow = require("./ComponentRow")
@@ -76,7 +76,7 @@ function Stepper.new(parent, Settings, theme)
 		btn.Name = UUID.Generate("StepButton")
 		btn.BorderSizePixel = 0
 		btn.AutoButtonColor = false
-		btn.Image = Icons[icon]
+		IconProvider.Apply(btn, icon)
 		btn.ImageColor3 = theme.AccentColor
 		btn.ImageTransparency = 0.15
 		btn:SetAttribute(UUID.Static("ThemeLive_ImageTransparency"), 0.15)

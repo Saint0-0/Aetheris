@@ -11,7 +11,7 @@ local UUID = require("../Utils/UUID")
 local ThemeManager = require("../Themes/ThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local Aurora = require("../Utils/Aurora")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local Sound = require("../Utils/Sound")
 local Constants = require("../Constants")
 
@@ -137,11 +137,11 @@ local DEFAULT_TITLE = {
 }
 
 local DEFAULT_ICON = {
-	Alert = Icons["triangle-alert"] or "rbxassetid://125920361880643",
-	Error = Icons["shield-alert"] or "rbxassetid://114995877719925",
-	Variable = Icons["bell"] or "rbxassetid://97392696311902",
+	Alert = IconProvider.Get("triangle-alert") or "rbxassetid://125920361880643",
+	Error = IconProvider.Get("shield-alert") or "rbxassetid://114995877719925",
+	Variable = IconProvider.Get("bell") or "rbxassetid://97392696311902",
 }
-local CLOSE_ICON = Icons["minimize-2"] or "rbxassetid://116269596042539"
+local CLOSE_ICON = IconProvider.Get("minimize-2") or "rbxassetid://116269596042539"
 
 function Notification.new(container, Settings, theme)
 	theme = ThemeManager.GetTheme(theme)

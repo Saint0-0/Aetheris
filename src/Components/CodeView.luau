@@ -15,7 +15,7 @@ local Constants = require("../Constants")
 local SyntaxHighlight = require("../Utils/SyntaxHighlight")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local UUID = require("../Utils/UUID")
 local ScrollBar = require("../Utils/ScrollBar")
 
@@ -123,7 +123,7 @@ function CodeView.new(parent, Settings, theme)
 		Tween.CancelAll(self._copyFlash)
 		self._copyIcon.ImageTransparency = iconRestTransparency
 		self._copyFlash.BackgroundTransparency = 1
-		self._copyIcon.Image = Icons["clipboard"] or self._copyIcon.Image
+		IconProvider.Apply(self._copyIcon, "clipboard")
 		self._copyVersion += 1
 	end
 
@@ -213,7 +213,7 @@ function CodeView:_build()
 	copyIcon.Name = UUID.Static("CopyIcon")
 	copyIcon.BackgroundTransparency = 1
 	copyIcon.BorderSizePixel = 0
-	copyIcon.Image = Icons["clipboard"] or ""
+	copyIcon.Image = IconProvider.Get("clipboard") or ""
 	copyIcon.ImageColor3 = theme.AccentColor or Color3.fromRGB(120, 140, 255)
 	copyIcon.ImageTransparency = iconRestTransparency
 	copyIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -269,12 +269,12 @@ function CodeView:_build()
 			-- A version counter stops rapid clicks from leaving the check icon stuck.
 			self._copyVersion += 1
 			local version = self._copyVersion
-			copyIcon.Image = Icons["clipboard-check"] or copyIcon.Image
+			IconProvider.Apply(copyIcon, "clipboard-check")
 			task.delay(0.5, function()
 				if self._destroyed or version ~= self._copyVersion then
 					return
 				end
-				copyIcon.Image = Icons["clipboard"] or copyIcon.Image
+				IconProvider.Apply(copyIcon, "clipboard")
 			end)
 			-- Copy still runs without an OnCopy handler.
 			local content = self:GetContent()

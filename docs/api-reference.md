@@ -13,7 +13,8 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | Member | Type | Description |
 | --- | --- | --- |
 | `Aetheris:CreateWindow(Settings)` | function | Build a window, the entry point for everything else. Returns nil plus a reason when a key system is closed before a key is accepted. |
-| `Aetheris.Icons` | table | Lucide icon set, name to `rbxassetid://`. |
+| `Aetheris.Icons` | table | Flat local Lucide icon table, name to `rbxassetid://`. Kept for compatibility; names resolve through `IconProvider`. |
+| `Aetheris.IconProvider` | table | Icon resolution: `Resolve`, `Get`, `Apply`, `LocalIcons`, `NormalizeName`, `ParseFluent` and `InstallFluentData`. See [Icons](utilities/icons.md). |
 | `Aetheris.Window` | table | The Window module itself, for advanced use such as reading `Window.DragStyle`. |
 | `Aetheris.ThemeManager` | table | Theme lookup and bindings: `GetTheme`, `ApplyTheme`, `Bind`, `BindColor`, `BindTransparency`, `Unbind`. `GetDebugStats` reports the binding array length, live count, dropped count and compaction threshold for benchmarks. |
 | `Aetheris.ThemeDefinitions` | table | The named theme tables, one entry per theme. |

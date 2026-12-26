@@ -7,7 +7,7 @@
 	Copyright (c) 2026 Saint0-0
 ]]
 
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
 local Tween = require("../Utils/Tween")
 local ThemeManager = require("../Themes/ThemeManager")
@@ -101,7 +101,7 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 	dropdownImage.BackgroundTransparency = 1
 	dropdownImage.ImageTransparency = CHEVRON_REST
 	dropdownImage.AnchorPoint = Vector2.new(1, 0.5)
-	dropdownImage.Image = Icons["chevron-down"]
+	IconProvider.Apply(dropdownImage, "chevron-down")
 	dropdownImage.ImageColor3 = (theme and theme.AccentColor)
 	dropdownImage.Size = UDim2.fromOffset(14, 14)
 	dropdownImage.Position = UDim2.new(1, -20, 0.5, 0)

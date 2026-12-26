@@ -25,10 +25,8 @@ if not Aetheris then
 	local request = game:HttpGet("https://github.com/Saint0-0/Aetheris/releases/latest/download/Aetheris.luau")
 	Aetheris = loadstring(request)()
 end
-local Icons = Aetheris.Icons
-
 local function ico(name)
-	return Icons[name] or Icons.crosshair
+	return Aetheris.IconProvider.Get(name, "crosshair")
 end
 
 local localPlayer = Players.LocalPlayer

@@ -9,7 +9,7 @@
 ]]
 
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
@@ -83,7 +83,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	chevron.ImageTransparency = 0.5
 	chevron.ImageColor3 = (theme and theme.AccentColor)
 	chevron.AnchorPoint = Vector2.new(1, 0.5)
-	chevron.Image = Icons["chevron-down"]
+	IconProvider.Apply(chevron, "chevron-down")
 	chevron.Size = UDim2.fromOffset(20, 20)
 	chevron.Position = UDim2.new(1, -40, 0.5, 0)
 	chevron.Parent = headerBar

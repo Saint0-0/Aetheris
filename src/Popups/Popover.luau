@@ -10,7 +10,7 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
@@ -346,7 +346,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 		headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
 		headGlyph.Position = UDim2.fromScale(0.5, 0.5)
 		headGlyph.Size = UDim2.fromOffset(14, 14)
-		headGlyph.Image = Icons["ellipsis"] or Icons["menu"] or ""
+		headGlyph.Image = IconProvider.Get("ellipsis", "menu") or ""
 		headGlyph.Parent = headTile
 		stampHeaderTile(headTile, headGlyph, theme)
 
@@ -412,7 +412,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 		local tile
 		local icon
 		local textX = ITEM_TEXT_X_PLAIN
-		if item.Icon ~= nil and Icons[item.Icon] ~= nil then
+		if item.Icon ~= nil and IconProvider.Resolve(item.Icon) ~= nil then
 			textX = ITEM_TEXT_X
 			tile = Instance.new("Frame")
 			tile.Name = UUID.Static("IconTile")
@@ -432,7 +432,7 @@ function Popover.new(parent, Settings, cleanupCallback)
 			icon.AnchorPoint = Vector2.new(0.5, 0.5)
 			icon.Position = UDim2.fromScale(0.5, 0.5)
 			icon.Size = UDim2.fromOffset(ITEM_ICON_SIZE, ITEM_ICON_SIZE)
-			icon.Image = Icons[item.Icon]
+			IconProvider.Apply(icon, item.Icon)
 			icon.ImageColor3 = accent
 			icon.ImageTransparency = if disabled then ROW_ICON_DISABLED else ROW_ICON_REST
 			icon.Parent = tile

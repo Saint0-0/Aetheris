@@ -51,7 +51,7 @@ section:Button({
 
 ## A few things worth knowing
 
-- Icons are a table of asset ids: `Aetheris.Icons.home`, `Aetheris.Icons.sliders-horizontal`, and so on. Pass a raw `rbxassetid://` string if you want your own.
+- Icons resolve by name through `Aetheris.IconProvider` (`Get`, `Resolve`, `Apply`), with the local Lucide table `Aetheris.Icons` as fallback (`Aetheris.Icons.house`, `Aetheris.Icons["sliders-horizontal"]`). Pass a raw `rbxassetid://` string if you want your own.
 - Sections take `Side = "Left"` (default) or `Side = "Right"` to fill two columns.
 - `window:SetTheme("Dahlia")` repaints everything live, mid-session.
 - `window:Toast({ Title = "Ready" })` shows a small self-dismissing message.

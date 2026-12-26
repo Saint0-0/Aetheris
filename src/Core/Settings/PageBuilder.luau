@@ -12,7 +12,7 @@ local ThemeCreator = require("./ThemeCreator")
 local UISettings = require("./UISettings")
 local Configs = require("./Configs")
 local Info = require("./Info")
-local Icons = require("../../Assets/Icons")
+local IconProvider = require("../../Utils/IconProvider")
 
 local SettingsInit = {}
 
@@ -28,7 +28,7 @@ function SettingsInit.BuildDefaultPages(window)
 
 	local themeCreatorTab = group:Tab({
 		Name = "Theme Creator",
-		Icon = Icons["paintbrush"] or "rbxassetid://125572663700289",
+		Icon = IconProvider.Get("paintbrush") or "rbxassetid://125572663700289",
 	})
 	ThemeCreator.Build(window, themeCreatorTab)
 
@@ -40,13 +40,13 @@ function SettingsInit.BuildDefaultPages(window)
 
 	local configsTab = group:Tab({
 		Name = "Configs",
-		Icon = Icons["save"],
+		Icon = IconProvider.Get("save"),
 	})
 	Configs.Build(window, configsTab)
 
 	local infoTab = group:Tab({
 		Name = "Info",
-		Icon = Icons["info"],
+		Icon = IconProvider.Get("info"),
 	})
 	Info.Build(window, infoTab)
 end

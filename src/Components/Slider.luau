@@ -14,7 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
@@ -230,7 +230,7 @@ function Slider.new(parent, Settings, theme)
 	resetBtn.AutoButtonColor = false
 	resetBtn.BackgroundTransparency = 1
 	resetBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	resetBtn.Image = Icons["rotate-ccw"] or "rbxassetid://110116685948665"
+	resetBtn.Image = IconProvider.Get("rotate-ccw") or "rbxassetid://110116685948665"
 	resetBtn.ImageColor3 = theme.AccentColor
 	resetBtn.Size = UDim2.fromOffset(13, 13)
 	resetBtn.BorderColor3 = Color3.fromRGB(0, 0, 0)

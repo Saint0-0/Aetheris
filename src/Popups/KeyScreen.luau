@@ -29,7 +29,7 @@ local KeyServices = require("../Core/KeyServices")
 local SettingsStore = require("../Core/Settings/SettingsStore")
 local Notification = require("./Notification")
 local Constants = require("../Constants")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 
 local KeyScreen = {}
 KeyScreen.__index = KeyScreen
@@ -77,26 +77,26 @@ local LIFT = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Ou
 
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local CLOSE_ICON = Icons["x"] or Icons["circle-x"] or "rbxassetid://76821953846248"
+local CLOSE_ICON = IconProvider.Get("x", "circle-x") or "rbxassetid://76821953846248"
 
 local PRELOAD_IMAGES = {
-	Icons["sparkles"],
-	Icons["key"],
-	Icons["link"],
-	Icons["info"],
-	Icons["circle-x"],
-	Icons["bell"],
-	Icons["triangle-alert"],
-	Icons["shield-alert"],
-	Icons["minimize-2"],
-	Icons["check"],
-	Icons["x"],
-	Icons["image"],
-	Icons["wallpaper"],
-	Icons["volume-2"],
-	Icons["shield-check"],
-	Icons["key-round"],
-	Icons["circle"],
+	IconProvider.Get("sparkles"),
+	IconProvider.Get("key"),
+	IconProvider.Get("link"),
+	IconProvider.Get("info"),
+	IconProvider.Get("circle-x"),
+	IconProvider.Get("bell"),
+	IconProvider.Get("triangle-alert"),
+	IconProvider.Get("shield-alert"),
+	IconProvider.Get("minimize-2"),
+	IconProvider.Get("check"),
+	IconProvider.Get("x"),
+	IconProvider.Get("image"),
+	IconProvider.Get("wallpaper"),
+	IconProvider.Get("volume-2"),
+	IconProvider.Get("shield-check"),
+	IconProvider.Get("key-round"),
+	IconProvider.Get("circle"),
 }
 
 local SUCCESS_COLOR = Color3.fromRGB(74, 200, 120)
@@ -1119,7 +1119,7 @@ local function buildLoading(self)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(18, 18),
 		BackgroundTransparency = 1,
-		Image = Icons["sparkles"] or "rbxassetid://138635884129147",
+		Image = IconProvider.Get("sparkles") or "rbxassetid://138635884129147",
 		ImageColor3 = accentText(accent, isDark(base)),
 		ZIndex = 3,
 		Parent = statusTile,
@@ -1285,7 +1285,7 @@ local function buildLoading(self)
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(11, 11),
 			BackgroundTransparency = 1,
-			Image = Icons[step.Icon] or Icons["circle"],
+			Image = IconProvider.Get(step.Icon, "circle"),
 			ImageColor3 = themeSecondary(theme),
 			ImageTransparency = 0.35,
 			Parent = tile,
@@ -1325,7 +1325,7 @@ local function buildLoading(self)
 			Glyph = glyph,
 			Label = label,
 			Status = status,
-			Icon = Icons[step.Icon] or Icons["circle"],
+			Icon = IconProvider.Get(step.Icon, "circle"),
 			State = "pending",
 		}
 	end
@@ -1386,14 +1386,14 @@ local function paintStepRow(self, row, state)
 
 	if state == "done" then
 		row.Tile.BackgroundColor3 = tileFill(SUCCESS_COLOR, base)
-		row.Glyph.Image = Icons["check"] or row.Icon
+		IconProvider.Apply(row.Glyph, "check", row.Icon)
 		row.Glyph.ImageColor3 = accentText(SUCCESS_COLOR, onDark)
 		row.Label.TextColor3 = secondary
 		row.Status.Text = "Done"
 		row.Status.TextColor3 = accentText(SUCCESS_COLOR, onDark)
 	elseif state == "failed" then
 		row.Tile.BackgroundColor3 = tileFill(ERROR_COLOR, base)
-		row.Glyph.Image = Icons["x"] or row.Icon
+		IconProvider.Apply(row.Glyph, "x", row.Icon)
 		row.Glyph.ImageColor3 = accentText(ERROR_COLOR, onDark)
 		row.Label.TextColor3 = primary
 		row.Status.Text = "Failed"
@@ -1586,7 +1586,7 @@ local function buildKeyPhase(self)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(19, 19),
 		BackgroundTransparency = 1,
-		Image = Icons["terminal"] or Icons["code"],
+		Image = IconProvider.Get("terminal", "code"),
 		ImageColor3 = accentText(accent, onDark),
 		ZIndex = 3,
 		Parent = execTile,
@@ -1724,7 +1724,7 @@ local function buildKeyPhase(self)
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = UDim2.fromOffset(26, 26),
 				BackgroundTransparency = 1,
-				Image = Icons["message-circle"] or Icons["users"],
+				Image = IconProvider.Get("message-circle", "users"),
 				ImageColor3 = accentText(DISCORD_TINT, isDark(base)),
 				ZIndex = 3,
 				Parent = dcTile,
@@ -1789,7 +1789,7 @@ local function buildKeyPhase(self)
 			Position = UDim2.new(1, -14, 0.5, 0),
 			Size = UDim2.fromOffset(12, 12),
 			BackgroundTransparency = 1,
-			Image = Icons["arrow-up-right"] or Icons["chevron-right"],
+			Image = IconProvider.Get("arrow-up-right", "chevron-right"),
 			ImageColor3 = accentText(DISCORD_TINT, onDark),
 			ImageTransparency = 0.45,
 			ZIndex = 3,
@@ -1823,7 +1823,7 @@ local function buildKeyPhase(self)
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(13, 13),
 			BackgroundTransparency = 1,
-			Image = Icons["refresh-cw"] or Icons["rotate-cw"],
+			Image = IconProvider.Get("refresh-cw", "rotate-cw"),
 			ImageColor3 = accent,
 			ImageTransparency = 0.2,
 			ZIndex = 6,
@@ -1882,7 +1882,7 @@ local function buildKeyPhase(self)
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(17, 17),
 			BackgroundTransparency = 1,
-			Image = Icons["crown"] or Icons["gem"],
+			Image = IconProvider.Get("crown", "gem"),
 			ImageColor3 = accentText(PREMIUM_TINT, onDark),
 			ZIndex = 3,
 			Parent = premiumTile,
@@ -1936,7 +1936,7 @@ local function buildKeyPhase(self)
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(12, 12),
 			BackgroundTransparency = 1,
-			Image = Icons["arrow-up-right"] or Icons["chevron-right"],
+			Image = IconProvider.Get("arrow-up-right", "chevron-right"),
 			ImageColor3 = accentText(PREMIUM_TINT, onDark),
 			ImageTransparency = 0.3,
 			ZIndex = 3,
@@ -2036,7 +2036,7 @@ local function buildKeyPhase(self)
 		Position = UDim2.new(0, -25, 0.5, 0),
 		Size = UDim2.fromOffset(15, 15),
 		BackgroundTransparency = 1,
-		Image = Icons["key"] or Icons["link"],
+		Image = IconProvider.Get("key", "link"),
 		ImageColor3 = accent,
 		ZIndex = 3,
 		Parent = field,
@@ -2089,7 +2089,7 @@ local function buildKeyPhase(self)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(14, 14),
 		BackgroundTransparency = 1,
-		Image = Icons["clipboard-paste"] or Icons["clipboard"],
+		Image = IconProvider.Get("clipboard-paste", "clipboard"),
 		ImageColor3 = accent,
 		ImageTransparency = 0.15,
 		ZIndex = 4,
@@ -2189,7 +2189,7 @@ local function buildKeyPhase(self)
 		Position = UDim2.new(0, 14, 0.5, 0),
 		Size = UDim2.fromOffset(14, 14),
 		BackgroundTransparency = 1,
-		Image = Icons["link"] or Icons["external-link"],
+		Image = IconProvider.Get("link", "external-link"),
 		ImageColor3 = accent,
 		ZIndex = 3,
 		Parent = getKey,
@@ -2236,7 +2236,7 @@ local function buildKeyPhase(self)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(15, 15),
 		BackgroundTransparency = 1,
-		Image = Icons["history"] or Icons["clock"],
+		Image = IconProvider.Get("history", "clock"),
 		ImageColor3 = accentText(accent, isDark(base)),
 		ZIndex = 3,
 		Parent = historyTile,
@@ -2304,7 +2304,7 @@ local function buildKeyPhase(self)
 		Position = UDim2.fromOffset(CONTENT_PAD, 309),
 		Size = UDim2.fromOffset(12, 12),
 		BackgroundTransparency = 1,
-		Image = Icons["shield-check"] or Icons["shield"],
+		Image = IconProvider.Get("shield-check", "shield"),
 		ImageColor3 = accent,
 		ImageTransparency = 0.25,
 		ZIndex = 3,
@@ -2823,7 +2823,7 @@ function KeyScreen:_rebuildSavedKeys()
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(9, 9),
 			BackgroundTransparency = 1,
-			Image = Icons["x"] or Icons["circle-x"],
+			Image = IconProvider.Get("x", "circle-x"),
 			ImageColor3 = secondary,
 			ImageTransparency = 0.3,
 			ZIndex = 4,
@@ -3170,7 +3170,7 @@ function KeyScreen:_setCurrentStep(index)
 	local accent = themeAccent(theme)
 	self._statusTitle.Text = step.Label
 	self._statusSub.Text = string.format("Step %d of %d", index, #self._steps)
-	self._statusGlyph.Image = Icons[step.Icon] or Icons["sparkles"]
+	IconProvider.Apply(self._statusGlyph, step.Icon, "sparkles")
 	self._statusTile.BackgroundColor3 = tileFill(accent, base)
 	self._statusGlyph.ImageColor3 = accentText(accent, isDark(base))
 	self._statusTitle.TextTransparency = 0.7

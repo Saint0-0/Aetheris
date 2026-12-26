@@ -6,6 +6,7 @@ local HubSchema = require("../src/Hub/HubSchema")
 local HubStore = require("../src/Hub/HubStore")
 local HubCatalog = require("../src/Hub/HubCatalog")
 local HubRunner = require("../src/Hub/HubRunner")
+local IconProvider = require("../src/Utils/IconProvider")
 
 local passed, failed = 0, 0
 local failures = {}
@@ -1469,6 +1470,150 @@ test("runner callbacks and destroy", function()
 	check(runner:GetState(def.Id) == nil, "states should clear on destroy")
 	local after = runner:Run(def)
 	check(after == nil)
+end)
+
+local function fakeFluent()
+	return {
+		Icons = { "house", "fluent-only", "bad-rect" },
+		Rects = {
+			{ 2, { 24, 24 }, { 0, 0 } },
+			{ 1, { 32, 32 }, { 64, 32 } },
+			{ 1, { 0, 24 }, { 0, 0 } },
+		},
+		Sheets = { "rbxassetid://1001", "rbxassetid://1002" },
+		Aliases = {
+			["alias-one"] = "alias-two",
+			["alias-two"] = "fluent-only",
+			["loop-a"] = "loop-b",
+			["loop-b"] = "loop-a",
+		},
+	}
+end
+
+test("icon provider normalizes names and resolves local icons", function()
+	eq(IconProvider.NormalizeName("  File_Code  "), "file-code")
+	eq(IconProvider.NormalizeName("chevron   down"), "chevron-down")
+	eq(IconProvider.NormalizeName(""), nil)
+	eq(IconProvider.NormalizeName("   "), nil)
+	eq(IconProvider.NormalizeName(nil), nil)
+
+	local catalog = IconProvider.LocalIcons()
+	check(type(catalog) == "table")
+	local house = catalog.house
+	check(
+		type(house) == "string" and house:match("^rbxassetid://%d+") ~= nil,
+		"local catalogue must keep Aetheris.Icons compatible"
+	)
+
+	local descriptor = IconProvider.Resolve(" House ")
+	check(descriptor ~= nil)
+	eq(descriptor.Provider, "lucide")
+	eq(descriptor.IconName, "house")
+	eq(IconProvider.Get("house"), descriptor.Url)
+	check(IconProvider.Get("   ") == nil)
+	check(IconProvider.Get("definitely-not-a-real-icon-xyz") == nil)
+	eq(IconProvider.Get("definitely-not-a-real-icon-xyz", "house"), descriptor.Url)
+
+	local uri = IconProvider.Resolve("rbxassetid://123456")
+	check(uri ~= nil)
+	eq(uri.Provider, "uri")
+	eq(uri.Url, "rbxassetid://123456")
+	eq(IconProvider.Get("https://example.com/icon.png"), "https://example.com/icon.png")
+
+	-- Cache this miss before Fluent is installed; InstallFluentData must clear it.
+	eq(IconProvider.Get("fluent-only", "house"), descriptor.Url)
+end)
+
+test("icon provider installs fluent data with aliases and sprites", function()
+	check(IconProvider.InstallFluentData(fakeFluent()))
+	local fluentOnly = IconProvider.Resolve("fluent-only")
+	check(fluentOnly ~= nil, "cached miss must clear when Fluent is installed")
+	eq(fluentOnly.Provider, "fluent")
+	eq(fluentOnly.Url, "rbxassetid://1001")
+	eq(fluentOnly.ImageRectSize[1], 32)
+	eq(fluentOnly.ImageRectSize[2], 32)
+	eq(fluentOnly.ImageRectOffset[1], 64)
+	eq(fluentOnly.ImageRectOffset[2], 32)
+
+	local aliased = IconProvider.Resolve("alias-one")
+	check(aliased ~= nil, "alias chain should resolve")
+	eq(aliased.Url, "rbxassetid://1001")
+	eq(aliased.IconName, "alias-one")
+
+	local house = IconProvider.Resolve("house")
+	check(house ~= nil)
+	eq(house.Provider, "fluent", "Fluent should take precedence over local Lucide")
+	eq(house.Url, "rbxassetid://1002")
+
+	local searchUrl = IconProvider.LocalIcons().search
+	local fallback = IconProvider.Resolve("search")
+	check(fallback ~= nil)
+	eq(fallback.Provider, "lucide", "a Fluent miss should fall through to local Lucide")
+	eq(fallback.Url, searchUrl)
+	eq(IconProvider.Get("loop-a"), nil, "alias loops must not resolve")
+	eq(IconProvider.Get("bad-rect"), nil, "malformed sprite rects must be rejected")
+	eq(IconProvider.Get("bad-rect", "search"), searchUrl)
+
+	check(not IconProvider.InstallFluentData({}), "empty provider data must be rejected")
+	check(not IconProvider.InstallFluentData(nil), "nil provider data must be rejected")
+	check(
+		not IconProvider.InstallFluentData({ Icons = {}, Rects = {}, Sheets = {} }),
+		"provider without icons must be rejected"
+	)
+	check(
+		not IconProvider.InstallFluentData({ Icons = { "x" }, Rects = "bad", Sheets = {} }),
+		"provider with malformed rects must be rejected"
+	)
+	local kept = IconProvider.Resolve("fluent-only")
+	check(kept ~= nil, "a rejected install must keep the previous provider")
+	eq(kept.Provider, "fluent")
+	eq(kept.Url, "rbxassetid://1001")
+end)
+
+test("icon provider applies images and sprite rects", function()
+	local originalVector2 = Vector2
+	local stub = {
+		new = function(x, y)
+			return { X = x, Y = y }
+		end,
+		zero = { X = 0, Y = 0 },
+	}
+	-- selene: allow(incorrect_standard_library_use)
+	Vector2 = stub
+	local ok, err = pcall(function()
+		local fake = { Image = "old", ImageRectOffset = { X = 9, Y = 9 }, ImageRectSize = { X = 9, Y = 9 } }
+		local descriptor = IconProvider.Apply(fake, "missing-name")
+		eq(descriptor, nil)
+		eq(fake.Image, "old", "an unresolved icon must leave the image alone")
+
+		descriptor = IconProvider.Apply(fake, "fluent-only")
+		check(descriptor ~= nil)
+		eq(fake.Image, "rbxassetid://1001")
+		eq(fake.ImageRectOffset.X, 64)
+		eq(fake.ImageRectOffset.Y, 32)
+		eq(fake.ImageRectSize.X, 32)
+		eq(fake.ImageRectSize.Y, 32)
+
+		descriptor = IconProvider.Apply(fake, "missing-name", "fluent-only")
+		check(descriptor ~= nil, "variadic fallback names must resolve")
+		eq(fake.Image, "rbxassetid://1001")
+
+		fake.Image = "old"
+		descriptor = IconProvider.Apply(fake, "search")
+		check(descriptor ~= nil)
+		eq(descriptor.Provider, "lucide")
+		eq(fake.Image, IconProvider.LocalIcons().search)
+		check(fake.ImageRectOffset == stub.zero, "Lucide fallback must reset sprite offset")
+		check(fake.ImageRectSize == stub.zero, "Lucide fallback must reset sprite size")
+
+		fake.Image = "old"
+		eq(IconProvider.Apply(nil, "house"), nil)
+		eq(fake.Image, "old")
+	end)
+	Vector2 = originalVector2
+	if not ok then
+		error(err, 0)
+	end
 end)
 
 -- Summary -------------------------------------------------------------------

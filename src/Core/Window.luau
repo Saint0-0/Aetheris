@@ -19,7 +19,7 @@ local Interaction = require("../Utils/Interaction")
 local Sound = require("../Utils/Sound")
 local Aurora = require("../Utils/Aurora")
 local Security = require("../Utils/Security")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local TabGroup = require("./TabGroup")
 local UINotification = require("../Popups/UINotification")
 local Changelog = require("../Popups/Changelog")
@@ -487,13 +487,21 @@ function Window.new(Settings)
 		return btn
 	end
 
-	local MinimizeButton =
-		makeControlButton("MinimizeButton", Icons["minimize"] or "rbxassetid://121304296213645", 1, WindowControls)
-	local MaximizeButton =
-		makeControlButton("MaximizeButton", Icons["maximize"] or "rbxassetid://76045941763188", 2, WindowControls)
+	local MinimizeButton = makeControlButton(
+		"MinimizeButton",
+		IconProvider.Get("minimize") or "rbxassetid://121304296213645",
+		1,
+		WindowControls
+	)
+	local MaximizeButton = makeControlButton(
+		"MaximizeButton",
+		IconProvider.Get("maximize") or "rbxassetid://76045941763188",
+		2,
+		WindowControls
+	)
 	local CloseButton =
-		makeControlButton("CloseButton", Icons["x"] or "rbxassetid://110786993356448", 3, WindowControls)
-	local SettingsButton = makeControlButton("SettingsButton", Icons["settings"], 0, WindowControls)
+		makeControlButton("CloseButton", IconProvider.Get("x") or "rbxassetid://110786993356448", 3, WindowControls)
+	local SettingsButton = makeControlButton("SettingsButton", IconProvider.Get("settings"), 0, WindowControls)
 
 	local PageTitle = Instance.new("TextLabel")
 	PageTitle.Name = UUID.Static("PageTitle")
@@ -758,7 +766,7 @@ function Window.new(Settings)
 	SearchIcon.BackgroundTransparency = 1
 	SearchIcon.ImageTransparency = 0.5
 	SearchIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	SearchIcon.Image = Icons.search
+	IconProvider.Apply(SearchIcon, "search")
 	SearchIcon.ImageColor3 = theme.SecondaryColor
 	SearchIcon.Size = UDim2.fromOffset(12, 12)
 	SearchIcon.BorderColor3 = Color3.fromRGB(0, 0, 0)

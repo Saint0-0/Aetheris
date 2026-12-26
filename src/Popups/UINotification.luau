@@ -10,7 +10,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local Sound = require("../Utils/Sound")
 local Constants = require("../Constants")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
@@ -256,7 +256,7 @@ function UINotification.new(parent, Settings)
 	headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
 	headGlyph.Position = UDim2.fromScale(0.5, 0.5)
 	headGlyph.Size = UDim2.fromOffset(18, 18)
-	headGlyph.Image = Icons.bell or Icons.info
+	IconProvider.Apply(headGlyph, "bell", "info")
 	headGlyph.ZIndex = 15
 	headGlyph.Parent = headTile
 	stampHeaderTile(headTile, headGlyph, theme)

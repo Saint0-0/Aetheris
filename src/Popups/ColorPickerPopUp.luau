@@ -10,7 +10,7 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
@@ -371,7 +371,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
 	headGlyph.Position = UDim2.fromScale(0.5, 0.5)
 	headGlyph.Size = UDim2.fromOffset(14, 14)
-	headGlyph.Image = Icons["palette"] or Icons.droplet
+	IconProvider.Apply(headGlyph, "palette", "droplet")
 	headGlyph.Parent = headTile
 	stampHeaderTile(headTile, headGlyph, theme)
 
@@ -740,7 +740,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	arrow.Name = UUID.Static("WellArrow")
 	arrow.BorderSizePixel = 0
 	arrow.BackgroundTransparency = 1
-	arrow.Image = Icons["arrow-right"] or "rbxassetid://113692007244654"
+	arrow.Image = IconProvider.Get("arrow-right") or "rbxassetid://113692007244654"
 	arrow.ImageColor3 = text
 	arrow.ImageTransparency = captionTransparency(theme)
 	arrow.Size = UDim2.fromOffset(ARROW_SIZE, ARROW_SIZE)

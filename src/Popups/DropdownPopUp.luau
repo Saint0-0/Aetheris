@@ -8,7 +8,7 @@
 ]]
 
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local ScrollBar = require("../Utils/ScrollBar")
 local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
@@ -41,7 +41,7 @@ local FALLBACK_NEUTRAL = Color3.fromRGB(46, 46, 46)
 local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
 local FALLBACK_ACCENT = Color3.fromRGB(96, 165, 250)
 local FALLBACK_PRIMARY = Color3.fromRGB(13, 44, 177)
-local SEARCH_CLEAR_ICON = Icons["undo"] or Icons["undo-2"] or Icons["x"] or ""
+local SEARCH_CLEAR_ICON = IconProvider.Get("undo", "undo-2", "x") or ""
 
 local SIDE_PAD = 12
 local HEADER_TILE = 30
@@ -342,7 +342,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
 	headGlyph.Position = UDim2.fromScale(0.5, 0.5)
 	headGlyph.Size = UDim2.fromOffset(14, 14)
-	headGlyph.Image = Icons["list-filter"] or Icons.search
+	IconProvider.Apply(headGlyph, "list-filter", "search")
 	headGlyph.Parent = headTile
 	stampHeaderTile(headTile, headGlyph, theme)
 
@@ -403,7 +403,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	searchIcon.ImageTransparency = SEARCH_ICON_REST
 	searchIcon.AnchorPoint = Vector2.new(0, 0.5)
 	searchIcon.Position = UDim2.new(0, SEARCH_ICON_X, 0.5, 0)
-	searchIcon.Image = Icons.search
+	IconProvider.Apply(searchIcon, "search")
 	searchIcon.ImageColor3 = themeMuted(theme)
 	searchIcon.Size = UDim2.fromOffset(14, 14)
 	searchIcon.Parent = searchArea
@@ -474,8 +474,9 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		return button, glyph, buttonShadow
 	end
 
-	local selectAllBtn, selectAllIcon, selectAllShadow = newRoundButton("SelectAll", SELECT_ALL_X, Icons["list-check"])
-	local clearBtn, clearIcon, clearShadow = newRoundButton("ClearSelection", CLEAR_X, Icons["eraser"])
+	local selectAllBtn, selectAllIcon, selectAllShadow =
+		newRoundButton("SelectAll", SELECT_ALL_X, IconProvider.Get("list-check"))
+	local clearBtn, clearIcon, clearShadow = newRoundButton("ClearSelection", CLEAR_X, IconProvider.Get("eraser"))
 	if maxItems ~= math.huge then
 		selectAllBtn.BackgroundTransparency = ICON_BTN_BG_DIM
 		selectAllIcon.ImageTransparency = ICON_BTN_ICON_DIM
@@ -1129,7 +1130,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 		local rowAccent = themeAccent(liveTheme)
 		for _, itemData in ipairs(self.Items) do
 			local name = itemData.name or "Item"
-			local icon = itemData.icon or Icons["circle"] or "rbxassetid://130359823580534"
+			local icon = itemData.icon or IconProvider.Get("circle") or "rbxassetid://130359823580534"
 			local value = itemData.value or name
 			local button = Instance.new("TextButton")
 			button.Name = UUID.Generate("DropdownSearch")
@@ -1202,7 +1203,7 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 			itemCheck.AnchorPoint = Vector2.new(0.5, 0.5)
 			itemCheck.Position = UDim2.new(1, -ROW_CHECK_INSET, 0.5, 0)
 			itemCheck.Size = UDim2.fromOffset(ROW_CHECK_SIZE, ROW_CHECK_SIZE)
-			itemCheck.Image = Icons["check"] or Icons["check-line"] or ""
+			itemCheck.Image = IconProvider.Get("check", "check-line") or ""
 			itemCheck.ImageColor3 = rowAccent
 			itemCheck.ImageTransparency = ROW_CHECK_HIDDEN
 			itemCheck.Parent = button

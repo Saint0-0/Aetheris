@@ -17,7 +17,7 @@ local HubSchema = require("./HubSchema")
 local HubStore = require("./HubStore")
 local HubCatalog = require("./HubCatalog")
 local HubRunner = require("./HubRunner")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
 local ThemeManager = require("../Themes/ThemeManager")
 local ThemeDefinitions = require("../Themes/ThemeDefinitions")
@@ -258,21 +258,18 @@ local function iconNameFor(def)
 		kind = "uiconfig"
 	end
 	if type(def.Icon) == "string" and def.Icon ~= "" then
-		if def.Icon:match("^rbxassetid://") or def.Icon:match("^http") then
-			return def.Icon
-		end
-		local normalized = string.lower(def.Icon):gsub("%s+", "-")
-		if Icons[normalized] then
-			return Icons[normalized]
+		local icon = IconProvider.Resolve(def.Icon)
+		if icon ~= nil then
+			return icon.Url
 		end
 	end
 	if kind == "script" then
-		return Icons["file-code"] or Icons.code or Icons.terminal
+		return IconProvider.Get("file-code", "code", "terminal")
 	end
 	if kind == "uiconfig" then
-		return Icons["file-sliders"] or Icons.palette or Icons["sliders-horizontal"] or Icons.settings
+		return IconProvider.Get("file-sliders", "palette", "sliders-horizontal", "settings")
 	end
-	return Icons.puzzle or Icons.package or Icons.blocks
+	return IconProvider.Get("puzzle", "package", "blocks")
 end
 
 local function kindLabel(kind)
@@ -1156,7 +1153,7 @@ function HubUI:_buildShell()
 	local searchIcon = create("ImageLabel", search, {
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
-		Image = Icons.search,
+		Image = IconProvider.Get("search"),
 		ImageColor3 = palette.muted,
 		ImageTransparency = 0.25,
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -1183,7 +1180,7 @@ function HubUI:_buildShell()
 	})
 	box:SetAttribute(UUID.Static("HubSearchBox"), true)
 	local clearButton = self:_makeButton(search, {
-		Icon = Icons["undo"] or Icons["undo-2"] or Icons.x,
+		Icon = IconProvider.Get("undo", "undo-2", "x"),
 		Width = 26,
 		Height = 26,
 		Variant = "icon",
@@ -1250,7 +1247,7 @@ function HubUI:_buildShell()
 	self._refreshButton = refreshButton
 
 	local filterButton, filterLabel = self:_makeButton(toolbar, {
-		Icon = Icons["list-filter"] or Icons["sliders-horizontal"] or Icons.search,
+		Icon = IconProvider.Get("list-filter", "sliders-horizontal", "search"),
 		Text = "Filters",
 		Width = 84,
 		Height = 28,
@@ -1433,7 +1430,7 @@ function HubUI:_buildShell()
 	local emptyIcon = create("ImageLabel", empty, {
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
-		Image = Icons["package-open"] or Icons.package or Icons.search,
+		Image = IconProvider.Get("package-open", "package", "search"),
 		ImageColor3 = palette.muted,
 		ImageTransparency = 0.35,
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -1601,7 +1598,7 @@ function HubUI:_buildFilterPopup()
 		Name = UUID.Static("HeaderGlyph"),
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
-		Image = Icons["list-filter"] or Icons["sliders-horizontal"] or Icons.search,
+		Image = IconProvider.Get("list-filter", "sliders-horizontal", "search"),
 		ImageColor3 = accentInk(accent, popupBg),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -1666,7 +1663,7 @@ function HubUI:_buildFilterPopup()
 		Name = UUID.Static("CloseIcon"),
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
-		Image = Icons.x or Icons["circle-x"],
+		Image = IconProvider.Get("x", "circle-x"),
 		ImageColor3 = popupText,
 		ImageTransparency = 0.3,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -3164,7 +3161,7 @@ function HubUI:_renderCard(def, order)
 
 	-- Copy and verified controls sit over the top-right of the image, sharing center y = padding + 12.
 	local copyButton = self:_makeCircleButton(content, {
-		Icon = Icons.link or Icons.copy,
+		Icon = IconProvider.Get("link", "copy"),
 		Size = 24,
 		IconSize = 12,
 		Background = palette.window,
@@ -3185,7 +3182,7 @@ function HubUI:_renderCard(def, order)
 			Name = UUID.Static("CardVerified"),
 			BorderSizePixel = 0,
 			BackgroundTransparency = 1,
-			Image = Icons["badge-check"],
+			Image = IconProvider.Get("badge-check"),
 			ImageColor3 = verifiedColor,
 			ImageTransparency = 0.02,
 			AnchorPoint = Vector2.new(1, 0.5),
@@ -3273,7 +3270,7 @@ function HubUI:_renderCard(def, order)
 		create("ImageLabel", authorRow, {
 			BorderSizePixel = 0,
 			BackgroundTransparency = 1,
-			Image = Icons["badge-check"],
+			Image = IconProvider.Get("badge-check"),
 			ImageColor3 = verifiedColor,
 			ImageTransparency = 0.02,
 			Size = UDim2.fromOffset(11, 11),
@@ -3456,21 +3453,21 @@ function HubUI:_renderCard(def, order)
 		})
 		return button
 	end
-	local applyIcon = Icons["file-sliders"] or Icons.palette or Icons["sliders-horizontal"] or Icons.settings
+	local applyIcon = IconProvider.Get("file-sliders", "palette", "sliders-horizontal", "settings")
 
 	if def.Kind == HubSchema.KIND_PLUGIN then
 		if pluginRecord == nil then
-			makePrimary("Install", Icons.download, not defCompatible, function()
+			makePrimary("Install", IconProvider.Get("download"), not defCompatible, function()
 				self:_installPlugin(def)
 			end)
 		else
 			local newer = HubSchema.CompareVersions(def.Version, pluginRecord.Version or "0.0.0") > 0
 			if newer then
-				makePrimary("Update", Icons["refresh-cw"] or Icons.download, not defCompatible, function()
+				makePrimary("Update", IconProvider.Get("refresh-cw", "download"), not defCompatible, function()
 					self:_installPlugin(def)
 				end)
 			else
-				makePrimary("Load", Icons["cloud-upload"] or Icons["folder-open"] or Icons.play, false, function()
+				makePrimary("Load", IconProvider.Get("cloud-upload", "folder-open", "play"), false, function()
 					self:_applySavedPluginConfig(def)
 				end)
 			end
@@ -3489,11 +3486,11 @@ function HubUI:_renderCard(def, order)
 		end
 	else
 		if running then
-			makePrimary("Stop", Icons["circle-stop"] or Icons.square, false, function()
+			makePrimary("Stop", IconProvider.Get("circle-stop", "square"), false, function()
 				self:_stopScript(def)
 			end)
 		else
-			makePrimary("Run", Icons.play, not defCompatible, function()
+			makePrimary("Run", IconProvider.Get("play"), not defCompatible, function()
 				self:_requestRunScript(def)
 			end)
 		end
@@ -3508,7 +3505,7 @@ function HubUI:_renderCard(def, order)
 	end
 
 	addCircle("favorite", {
-		Icon = Icons.heart,
+		Icon = IconProvider.Get("heart"),
 		Tint = favorite and Color3.fromRGB(244, 114, 182) or palette.muted,
 		IconTransparency = favorite and 0.02 or 0.25,
 		OnClick = function()
@@ -3517,7 +3514,7 @@ function HubUI:_renderCard(def, order)
 	})
 
 	addCircle("bookmark", {
-		Icon = saved and (Icons["bookmark-check"] or Icons.bookmark) or Icons.bookmark,
+		Icon = saved and IconProvider.Get("bookmark-check", "bookmark") or IconProvider.Get("bookmark"),
 		Tint = saved and accent or palette.muted,
 		IconTransparency = saved and 0.02 or 0.25,
 		OnClick = function()
@@ -3527,7 +3524,7 @@ function HubUI:_renderCard(def, order)
 
 	if installedRecord ~= nil then
 		addCircle("trash", {
-			Icon = Icons.trash or Icons["trash-2"],
+			Icon = IconProvider.Get("trash", "trash-2"),
 			Tint = accentInk(palette.error, palette.card),
 			IconTransparency = 0.05,
 			HoverBackground = palette.card:Lerp(palette.error, palette.dark and 0.3 or 0.2),
@@ -3537,7 +3534,7 @@ function HubUI:_renderCard(def, order)
 		})
 	else
 		addCircle("info", {
-			Icon = Icons.info or Icons["badge-info"] or Icons.search,
+			Icon = IconProvider.Get("info", "badge-info", "search"),
 			Tint = palette.muted,
 			IconTransparency = 0.15,
 			OnClick = function()
@@ -3644,22 +3641,22 @@ function HubUI:_renderGrid()
 		local emptyTitle = "Nothing here yet"
 		local emptyDesc = "No catalog items match the current filters."
 		local showButton = false
-		local icon = Icons.search
+		local icon = IconProvider.Get("search")
 		local sources = self.Catalog:GetSources() or {}
 		if #(self._defs or {}) == 0 and #sources == 0 then
 			emptyTitle = "No catalog items yet"
 			emptyDesc =
 				"Register a plugin, script or UI config with page:Plugin() / page:Script() / page:UIConfig(), or add a source with page:AddSource()."
-			icon = Icons["package-open"] or Icons.package or Icons.search
+			icon = IconProvider.Get("package-open", "package", "search")
 		elseif loading and #(self._defs or {}) == 0 then
 			emptyTitle = "Loading catalog..."
 			emptyDesc = "Fetching catalog sources..."
-			icon = Icons["loader-circle"] or Icons.search
+			icon = IconProvider.Get("loader-circle", "search")
 		elseif hasFilters then
 			emptyTitle = "No matches"
 			emptyDesc = "No items match the current search and filters."
 			showButton = true
-			icon = Icons.search
+			icon = IconProvider.Get("search")
 		else
 			local firstError = nil
 			for _, info in ipairs(self.Catalog:GetSourceStates() or {}) do
@@ -3671,11 +3668,11 @@ function HubUI:_renderGrid()
 			if firstError then
 				emptyTitle = "Catalog unavailable"
 				emptyDesc = "All catalog sources failed: " .. trimTo(firstError, 120)
-				icon = Icons["circle-alert"] or Icons["triangle-alert"] or Icons.search
+				icon = IconProvider.Get("circle-alert", "triangle-alert", "search")
 			else
 				emptyTitle = "Catalog is empty"
 				emptyDesc = "No catalog or registered items are available."
-				icon = Icons["package-open"] or Icons.package or Icons.search
+				icon = IconProvider.Get("package-open", "package", "search")
 			end
 		end
 		if self._emptyTitle then

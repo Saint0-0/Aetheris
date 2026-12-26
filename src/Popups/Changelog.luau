@@ -12,7 +12,7 @@ local Tween = require("../Utils/Tween")
 local Sound = require("../Utils/Sound")
 local ScrollBar = require("../Utils/ScrollBar")
 local Constants = require("../Constants")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
 local UserInputService = game:GetService("UserInputService")
@@ -74,9 +74,9 @@ local FALLBACK_TEXT = Color3.fromRGB(255, 255, 255)
 local FALLBACK_SECONDARY = Color3.fromRGB(200, 200, 200)
 local FALLBACK_ACCENT = Color3.fromRGB(96, 165, 250)
 
-local CLOSE_ICON = Icons["x"] or Icons["circle-x"] or "rbxassetid://76821953846248"
-local DEFAULT_ICON = Icons["sparkles"] or CLOSE_ICON
-local HEADER_ICON = Icons["settings"] or Icons["settings-2"] or Icons["cog"] or DEFAULT_ICON
+local CLOSE_ICON = IconProvider.Get("x", "circle-x") or "rbxassetid://76821953846248"
+local DEFAULT_ICON = IconProvider.Get("sparkles") or CLOSE_ICON
+local HEADER_ICON = IconProvider.Get("settings", "settings-2", "cog") or DEFAULT_ICON
 
 -- Cards cycle these tints by index; entry.Tint selects one by name.
 local TINTS = {
@@ -399,10 +399,7 @@ function Changelog.new(parent, Settings)
 			local title = type(entry.Title) == "string" and entry.Title or ""
 			local description = type(entry.Description) == "string" and entry.Description or ""
 			local tint = resolveTint(entry.Tint, i)
-			local iconId = DEFAULT_ICON
-			if type(entry.Icon) == "string" and Icons[entry.Icon] then
-				iconId = Icons[entry.Icon]
-			end
+			local iconId = IconProvider.Get(entry.Icon) or DEFAULT_ICON
 
 			local card = Instance.new("Frame")
 			card.Name = UUID.Generate("ChangeCard")

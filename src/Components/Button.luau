@@ -11,7 +11,7 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local UUID = require("../Utils/UUID")
@@ -24,7 +24,7 @@ function Button.new(parent, Settings, theme)
 	self._theme = theme
 	local name = Settings.Name or "Button"
 	local callback = Settings.Callback or function() end
-	local FINGERPRINT_IMAGE = Icons["fingerprint-pattern"]
+	local FINGERPRINT_IMAGE = IconProvider.Get("fingerprint-pattern")
 	local row, label = ComponentRow.new(parent, {
 		Name = name,
 		RowName = name .. " [Button]",

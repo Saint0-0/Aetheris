@@ -14,7 +14,7 @@ local Tween = require("../Utils/Tween")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 local Sound = require("../Utils/Sound")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local DataTablePopUp = require("../Popups/DataTablePopUp")
 
 local DataTable = {}
@@ -237,7 +237,7 @@ function DataTable.new(parent, Settings, theme, window)
 	glyph.AnchorPoint = Vector2.new(0.5, 0.5)
 	glyph.Position = UDim2.fromScale(0.5, 0.5)
 	glyph.Size = UDim2.fromOffset(17, 17)
-	glyph.Image = Icons["table"] or Icons["table-2"]
+	IconProvider.Apply(glyph, "table", "table-2")
 	glyph.ImageColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
 	glyph.Parent = tile
 
@@ -280,7 +280,7 @@ function DataTable.new(parent, Settings, theme, window)
 	chevron.AnchorPoint = Vector2.new(1, 0.5)
 	chevron.Position = UDim2.new(1, -14, 0.5, 0)
 	chevron.Size = UDim2.fromOffset(14, 14)
-	chevron.Image = Icons["chevron-right"]
+	IconProvider.Apply(chevron, "chevron-right")
 	chevron.ImageTransparency = 0.35
 	chevron.ImageColor3 = (theme and theme.AccentColor) or Color3.fromRGB(96, 165, 250)
 	chevron.Parent = root

@@ -9,7 +9,7 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 local PopupSurface = require("../Utils/PopupSurface")
@@ -34,8 +34,8 @@ local SCROLL_GUTTER = ScrollBar.THICKNESS + 4
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local HOVER_INFO = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local CLOSE_ICON = Icons["x"] or Icons["circle-x"] or "rbxassetid://110786993356448"
-local CLEAR_ICON = Icons["undo"] or Icons["undo-2"] or CLOSE_ICON
+local CLOSE_ICON = IconProvider.Get("x", "circle-x") or "rbxassetid://110786993356448"
+local CLEAR_ICON = IconProvider.Get("undo", "undo-2") or CLOSE_ICON
 
 local POPUP_WIDTH = 520
 local POPUP_WIDTH_BONUS = 90
@@ -561,7 +561,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	headGlyph.AnchorPoint = Vector2.new(0.5, 0.5)
 	headGlyph.Position = UDim2.fromScale(0.5, 0.5)
 	headGlyph.Size = UDim2.fromOffset(14, 14)
-	headGlyph.Image = Icons["table"] or Icons["table-2"]
+	IconProvider.Apply(headGlyph, "table", "table-2")
 	headGlyph.Parent = headTile
 	stampHeaderTile(headTile, headGlyph, theme)
 	self._headTile = headTile
@@ -628,7 +628,7 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	searchIcon.AnchorPoint = Vector2.new(0, 0.5)
 	searchIcon.Position = UDim2.new(0, SEARCH_ICON_X, 0.5, 0)
 	searchIcon.Size = UDim2.fromOffset(14, 14)
-	searchIcon.Image = Icons["search"]
+	IconProvider.Apply(searchIcon, "search")
 	searchIcon.ImageColor3 = themeSecondary(theme)
 	searchIcon.ImageTransparency = SEARCH_ICON_REST
 	searchIcon.Parent = searchBox
@@ -840,13 +840,13 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	end
 	local scrollHintLeft, scrollHintLeftIcon = makeScrollHint(
 		"ScrollHintLeft",
-		Icons["chevron-left"],
+		IconProvider.Get("chevron-left"),
 		Vector2.new(0, 0.5),
 		UDim2.new(0, SCROLL_HINT_INSET, 0.5, 0)
 	)
 	local scrollHintRight, scrollHintRightIcon = makeScrollHint(
 		"ScrollHintRight",
-		Icons["chevron-right"],
+		IconProvider.Get("chevron-right"),
 		Vector2.new(1, 0.5),
 		UDim2.new(1, -SCROLL_HINT_INSET, 0.5, 0)
 	)
@@ -1630,7 +1630,7 @@ function DataTablePopUp:_rebuildColumnBar()
 		arrow.AnchorPoint = Vector2.new(1, 0.5)
 		arrow.Position = UDim2.new(1, -2, 0.5, 0)
 		arrow.Size = UDim2.fromOffset(10, 10)
-		arrow.Image = Icons["arrow-up"]
+		IconProvider.Apply(arrow, "arrow-up")
 		arrow.ImageColor3 = accent
 		arrow.Visible = false
 		arrow.Parent = button
@@ -1657,7 +1657,7 @@ function DataTablePopUp:_updateSortIndicators()
 		local active = key == self._sortBy
 		view.Arrow.Visible = active
 		if active then
-			view.Arrow.Image = if self._sortDescending then Icons["arrow-down"] else Icons["arrow-up"]
+			IconProvider.Apply(view.Arrow, if self._sortDescending then "arrow-down" else "arrow-up")
 		end
 	end
 end

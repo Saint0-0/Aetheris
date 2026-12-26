@@ -11,7 +11,7 @@ local Window = require("./Core/Window")
 local KeyScreen = require("./Popups/KeyScreen")
 local SettingsStore = require("./Core/Settings/SettingsStore")
 local CustomThemeManager = require("./Themes/CustomThemeManager")
-local Icons = require("./Assets/Icons")
+local IconProvider = require("./Utils/IconProvider")
 local Aurora = require("./Utils/Aurora")
 local ThemeManager = require("./Themes/ThemeManager")
 local ThemeDefinitions = require("./Themes/ThemeDefinitions")
@@ -25,7 +25,8 @@ local HubRunner = require("./Hub/HubRunner")
 
 local Aetheris = {}
 
-Aetheris.Icons = Icons
+Aetheris.Icons = IconProvider.LocalIcons()
+Aetheris.IconProvider = IconProvider
 Aetheris.Window = Window
 Aetheris.ThemeManager = ThemeManager
 Aetheris.ThemeDefinitions = ThemeDefinitions

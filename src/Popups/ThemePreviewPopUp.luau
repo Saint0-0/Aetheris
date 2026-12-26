@@ -13,7 +13,7 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
-local Icons = require("../Assets/Icons")
+local IconProvider = require("../Utils/IconProvider")
 local UUID = require("../Utils/UUID")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local Constants = require("../Constants")
@@ -46,7 +46,7 @@ local FALLBACK_SHADOW = Color3.fromRGB(0, 0, 0)
 
 local ICON_IN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ICON_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local CLOSE_ICON = Icons["circle-x"] or "rbxassetid://76821953846248"
+local CLOSE_ICON = IconProvider.Get("circle-x") or "rbxassetid://76821953846248"
 local SCRIPT_LOGO = Constants.BrandImage
 
 local function clamp(value, min, max)
@@ -260,18 +260,23 @@ function ThemePreviewPopUp.new(parent, window)
 	addCorner(searchBox, 6)
 	el.searchBox = searchBox
 
-	local searchIcon =
-		makeIcon(searchBox, "MiniSearchIcon", Icons["search"], UDim2.fromOffset(7, 5), UDim2.fromOffset(10, 10))
+	local searchIcon = makeIcon(
+		searchBox,
+		"MiniSearchIcon",
+		IconProvider.Get("search"),
+		UDim2.fromOffset(7, 5),
+		UDim2.fromOffset(10, 10)
+	)
 	el.searchIcon = searchIcon
 
 	makeBar(searchBox, "MiniSearchBar", UDim2.fromOffset(24, 7), UDim2.fromOffset(54, 5), "muted", 3)
 
 	local navDefs = {
-		{ icon = Icons["house"], active = true },
-		{ icon = Icons["sliders-horizontal"], active = false },
-		{ icon = Icons["text-cursor"], active = false },
-		{ icon = Icons["bell"], active = false },
-		{ icon = Icons["play"], active = false },
+		{ icon = IconProvider.Get("house"), active = true },
+		{ icon = IconProvider.Get("sliders-horizontal"), active = false },
+		{ icon = IconProvider.Get("text-cursor"), active = false },
+		{ icon = IconProvider.Get("bell"), active = false },
+		{ icon = IconProvider.Get("play"), active = false },
 	}
 	local navRows = {}
 	for i, def in ipairs(navDefs) do
@@ -298,8 +303,13 @@ function ThemePreviewPopUp.new(parent, window)
 	addCorner(avatar, 6)
 	el.avatar = avatar
 
-	local avatarIcon =
-		makeIcon(avatar, "MiniAvatarIcon", Icons["user"], UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(11, 11))
+	local avatarIcon = makeIcon(
+		avatar,
+		"MiniAvatarIcon",
+		IconProvider.Get("user"),
+		UDim2.fromScale(0.5, 0.5),
+		UDim2.fromOffset(11, 11)
+	)
 	avatarIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	el.avatarIcon = avatarIcon
 
@@ -339,7 +349,7 @@ function ThemePreviewPopUp.new(parent, window)
 	makeBar(content, "MiniPageUnderline", UDim2.fromOffset(16, 28), UDim2.fromOffset(22, 2), "accent", 1)
 
 	local controls = {}
-	local controlIcons = { Icons["settings"], Icons["minus"], Icons["square"] }
+	local controlIcons = { IconProvider.Get("settings"), IconProvider.Get("minus"), IconProvider.Get("square") }
 	for i, image in ipairs(controlIcons) do
 		local btn =
 			makeFrame(content, "MiniControl" .. i, UDim2.fromOffset(324 + (i - 1) * 16, 15), UDim2.fromOffset(12, 12))
@@ -417,7 +427,7 @@ function ThemePreviewPopUp.new(parent, window)
 		local icon = makeIcon(
 			row,
 			"MiniActionIcon" .. i,
-			Icons["mouse-pointer"],
+			IconProvider.Get("mouse-pointer"),
 			UDim2.new(1, -18, 0.5, 0),
 			UDim2.fromOffset(10, 10)
 		)
