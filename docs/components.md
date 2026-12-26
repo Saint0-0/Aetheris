@@ -18,7 +18,7 @@ Locks are presentation only, never access control. The client can call `:Unlock(
 | Component | What it does |
 | --- | --- |
 | [Toggle](components/toggle.md) | On/off switch, with an optional confirm dialog. |
-| [Slider](components/slider.md) | Draggable value bar. |
+| [Slider](components/slider.md) | Label, value readout and draggable pill track with a spinning gradient. |
 | [Stepper](components/stepper.md) | Number with plus and minus buttons. |
 | [Keybind](components/keybind.md) | Captures a keyboard key. |
 | [Text Input](components/text-input.md) | Single-line text field. |

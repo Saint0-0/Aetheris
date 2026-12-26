@@ -40,6 +40,22 @@ function ValueReadout.new(parent, opts)
 	local textSize = opts.TextSize or 12
 	local weight = opts.Weight or Enum.FontWeight.Medium
 	local cornerRadius = opts.CornerRadius or 4
+	local bare = opts.Bare == true
+	local alignment = opts.Alignment or Enum.HorizontalAlignment.Center
+	local textAlignment = Enum.TextXAlignment.Center
+	if alignment == Enum.HorizontalAlignment.Left then
+		textAlignment = Enum.TextXAlignment.Left
+	elseif alignment == Enum.HorizontalAlignment.Right then
+		textAlignment = Enum.TextXAlignment.Right
+	end
+
+	local function restTransparency(t)
+		if bare then
+			return 1
+		end
+		return restFieldTransparency(t)
+	end
+	self._bare = bare
 
 	local box = Instance.new("TextBox")
 	box.Name = UUID.Generate("ValueReadout")
@@ -49,11 +65,11 @@ function ValueReadout.new(parent, opts)
 	box.LayoutOrder = opts.LayoutOrder or 0
 	box.BorderSizePixel = 0
 	box.BackgroundColor3 = theme.InputBackgroundColor or Color3.fromRGB(30, 30, 34)
-	box.BackgroundTransparency = restFieldTransparency(theme)
+	box.BackgroundTransparency = restTransparency(theme)
 	box.TextColor3 = theme.SecondaryTextColor or Color3.fromRGB(200, 200, 200)
 	box.TextTransparency = 1
 	box.TextSize = textSize
-	box.TextXAlignment = Enum.TextXAlignment.Center
+	box.TextXAlignment = textAlignment
 	box.TextYAlignment = Enum.TextYAlignment.Center
 	box.TextTruncate = Enum.TextTruncate.AtEnd
 	box.ClearTextOnFocus = (opts.ClearTextOnFocus == nil) and true or opts.ClearTextOnFocus
@@ -61,7 +77,7 @@ function ValueReadout.new(parent, opts)
 	box.PlaceholderColor3 = Color3.fromRGB(100, 100, 100)
 	box.FontFace = Constants.Font(weight)
 	box:SetAttribute(UUID.Static("IsInputBackground"), true)
-	box:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restFieldTransparency(theme))
+	box:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restTransparency(theme))
 	box:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), 1)
 	box.Parent = parent
 	self.Instance = box
@@ -82,7 +98,7 @@ function ValueReadout.new(parent, opts)
 	local odo = Odometer.new(reel, {
 		textSize = textSize,
 		height = opts.OdometerHeight or (textSize + 4),
-		alignment = Enum.HorizontalAlignment.Center,
+		alignment = alignment,
 		weight = weight,
 		duration = 0.28,
 		colorKey = "SecondaryTextColor",
@@ -103,17 +119,18 @@ function ValueReadout.new(parent, opts)
 	self._text = ""
 
 	local function sync(animate)
-		local rest = restFieldTransparency(theme)
+		local rest = restTransparency(theme)
+		local fieldRest = restFieldTransparency(theme)
 		local baseFill = (theme and theme.InputBackgroundColor) or box.BackgroundColor3
 		local targetFill = baseFill
 		local targetFillTransparency = rest
 		local targetGlow = 1
 		if focused then
 			targetFill = baseFill:Lerp(accentColor(theme), FOCUSED_FILL_TINT)
-			targetFillTransparency = math.max(0, rest - FOCUS_FILL_STEP)
+			targetFillTransparency = math.max(0, fieldRest - FOCUS_FILL_STEP)
 			targetGlow = FOCUSED_GLOW_TRANSPARENCY
-		elseif hovered then
-			targetFillTransparency = math.max(0, rest - HOVER_FILL_STEP)
+		elseif hovered and not bare then
+			targetFillTransparency = math.max(0, fieldRest - HOVER_FILL_STEP)
 		end
 		local textAlpha = focused and ((theme and theme.SecondaryTextTransparency) or 0.4) or 1
 
@@ -208,7 +225,7 @@ function ValueReadout.new(parent, opts)
 		box.TextColor3 = theme.SecondaryTextColor or box.TextColor3
 		glow.Color = accentColor(theme)
 		glow:SetAttribute(UUID.Static("ThemeLive_Transparency"), 1)
-		box:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restFieldTransparency(theme))
+		box:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), restTransparency(theme))
 		box:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), 1)
 		sync(false)
 	end, box)

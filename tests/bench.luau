@@ -10,6 +10,7 @@ local process = require("@lune/process")
 local HubSchema = require("../src/Hub/HubSchema")
 local IconProvider = require("../src/Utils/IconProvider")
 local SearchStore = require("../src/Core/SearchStore")
+local SearchResults = require("../src/Core/SearchResults")
 local PremiumMode = require("../src/Core/PremiumMode")
 
 local benchmarks = {}
@@ -303,6 +304,29 @@ benchmark({
 	end,
 	Expected = function(result)
 		return result == "main:farm:"
+	end,
+})
+
+benchmark({
+	Name = "SearchResults aggregate/status",
+	Iterations = 5000,
+	Baseline = 80.7,
+	Run = function(count)
+		local pages = {
+			{ Name = "Home", Matches = { { Section = "A", Label = "Button" } } },
+			{ Name = "Controls", Matches = { { Section = "B", Label = "Slider" } } },
+			{ Name = "Inputs", Matches = {} },
+		}
+		local summary
+		for _ = 1, count do
+			local others = SearchResults.Others(pages, "Home")
+			local painted = SearchResults.BuildHighlight("Toggle Sprint", "sprint", "#60A5FA")
+			summary = SearchResults.Status("Sprint", 1, others) .. (painted and ":" or "")
+		end
+		return summary
+	end,
+	Expected = function(result)
+		return result == 'Search "Sprint" - showing results from multiple pages (2 results):'
 	end,
 })
 

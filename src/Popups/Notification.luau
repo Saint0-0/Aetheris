@@ -10,7 +10,6 @@ local Tween = require("../Utils/Tween")
 local UUID = require("../Utils/UUID")
 local ThemeManager = require("../Themes/ThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
-local Aurora = require("../Utils/Aurora")
 local IconProvider = require("../Utils/IconProvider")
 local Sound = require("../Utils/Sound")
 local Constants = require("../Constants")
@@ -33,7 +32,13 @@ local TEXT_X = CARD_PAD_X + TILE_SIZE + TILE_GAP
 local DISMISS_SIZE = 26
 local DISMISS_GUTTER = 36
 local ACTION_HEIGHT = 26
-local CARD_CORNER = 18
+local ACTION_BG_REST = 0.15
+local ACTION_HOVER_STEP = 0.12
+local ACTION_SURFACE_BLEED = 24
+local CARD_CORNER = 20
+local SHADOW_BLUR = 40
+local SHADOW_OFFSET_Y = 12
+local SHADOW_REST = 0.28
 
 local OPEN_W = 140
 local OPEN_H = 32
@@ -99,6 +104,32 @@ end
 local function darkTint(color)
 	local h, s = color:ToHSV()
 	return Color3.fromHSV(h, math.min(s, 0.75), 0.24)
+end
+
+local function isDark(color)
+	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
+end
+
+-- Vertical glass sheen: white multiply at the top, a slightly deeper bottom.
+local function stampGlassGradient(gradient, base)
+	local bottom = if isDark(base) then 0.82 else 0.94
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, Color3.new(bottom, bottom, bottom)),
+	})
+end
+
+local function actionRestTransparency(theme)
+	return (theme and theme.NotificationActionButtonTransparency) or ACTION_BG_REST
+end
+
+local function actionHoverTransparency(theme)
+	return math.clamp(actionRestTransparency(theme) - ACTION_HOVER_STEP, 0, 1)
+end
+
+local function shadowRestTransparency(theme)
+	return (theme and theme.NotificationShadowTransparency) or SHADOW_REST
 end
 
 function Notification:_syncHeight()
@@ -183,30 +214,44 @@ function Notification.new(container, Settings, theme)
 	local rootCorner = new("UICorner", { Parent = root, CornerRadius = UDim.new(0, CARD_CORNER) })
 	self._corners = { rootCorner }
 
-	local stroke = new("UIStroke", {
-		Parent = root,
-		Color = theme.NotificationStrokeColor or accent,
-		Transparency = theme.NotificationStrokeTransparency or 0.65,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	})
+	local shellGradient = new("UIGradient", { Parent = root })
+	stampGlassGradient(shellGradient, root.BackgroundColor3)
+	self._shellGradient = shellGradient
 
 	local shadow = new("UIShadow", {
 		Parent = root,
-		Color = theme.NotificationShadowColor or accent,
-		Transparency = theme.NotificationShadowTransparency or 0.45,
-		BlurRadius = UDim.new(0, 22),
-		Offset = UDim2.fromOffset(0, 8),
+		Color = theme.NotificationShadowColor or theme.PopupShadowColor or Color3.new(0, 0, 0),
+		Transparency = shadowRestTransparency(theme),
+		BlurRadius = UDim.new(0, SHADOW_BLUR),
+		Offset = UDim2.fromOffset(0, SHADOW_OFFSET_Y),
 	})
 	shadow:SetAttribute(UUID.Static("PageFadeBase"), shadow.Transparency)
 	self._shadow = shadow
 
-	local wash = Aurora.Wash(root, {
-		Color = washColor,
-		ColorKey = (Settings.GradientColor == nil) and WASH_KEY[ntype] or nil,
-		CornerRadius = UDim.new(1, 1),
-		Intensity = 0.1,
+	local auraCorner = new("UICorner", { Parent = nil, CornerRadius = UDim.new(0, CARD_CORNER) })
+	table.insert(self._corners, auraCorner)
+	local aura = new("Frame", {
+		Name = UUID.Static("Aura"),
+		BorderSizePixel = 0,
+		BackgroundColor3 = washColor,
+		BackgroundTransparency = 0,
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, 0),
+		ZIndex = 1,
+		Parent = root,
 	})
+	auraCorner.Parent = aura
+	new("UIGradient", {
+		Parent = aura,
+		Rotation = 35,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.78),
+			NumberSequenceKeypoint.new(0.25, 0.94),
+			NumberSequenceKeypoint.new(0.55, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	self._aura = aura
 
 	if Settings.ShowBackground then
 		local backgroundImage = Settings.BackgroundImage
@@ -292,12 +337,13 @@ function Notification.new(container, Settings, theme)
 		Parent = row,
 	})
 	new("UICorner", { Parent = tile, CornerRadius = UDim.new(0, TILE_CORNER) })
-	new("UIStroke", {
+	new("UIGradient", {
 		Parent = tile,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = Color3.new(1, 1, 1),
-		Transparency = 0.88,
-		Thickness = 1,
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.new(0.82, 0.82, 0.82)),
+		}),
 	})
 
 	local glyphIcon = Settings.Icon
@@ -392,91 +438,113 @@ function Notification.new(container, Settings, theme)
 		local baseBg = theme.NotificationActionButtonColor or Color3.fromRGB(81, 81, 81)
 		for i = 1, math.min(#actions, MAX_ACTIONS) do
 			local action = actions[i]
+			local actionText = action.Text or "Click"
+			-- Invisible parent text sizes the pill; the visible label and surface sit in the padded content area.
 			local btn = new("TextButton", {
 				Name = UUID.Generate("ToastAction"),
 				BorderSizePixel = 0,
 				AutoButtonColor = false,
+				BackgroundTransparency = 1,
 				TextSize = 12,
 				TextColor3 = theme.NotificationActionButtonTextColor or Color3.fromRGB(255, 255, 255),
-				BackgroundColor3 = baseBg,
+				TextTransparency = 1,
 				FontFace = Constants.Font(Enum.FontWeight.Medium),
 				Size = UDim2.fromOffset(0, ACTION_HEIGHT),
 				AutomaticSize = Enum.AutomaticSize.X,
-				Text = action.Text or "Click",
+				Text = actionText,
 				LayoutOrder = i,
 				ZIndex = 4,
 				Parent = holder,
 			})
-			btn:SetAttribute(UUID.Static("ToastBaseBackground"), baseBg)
-			new("UICorner", { Parent = btn, CornerRadius = UDim.new(1, 0) })
 			local btnPad = new("UIPadding", { Parent = btn })
 			btnPad.PaddingLeft = UDim.new(0, 12)
 			btnPad.PaddingRight = UDim.new(0, 12)
-			local btnStroke = new("UIStroke", {
-				Parent = btn,
-				Color = theme.PrimaryColor or accent,
-				Transparency = 0.72,
-				Thickness = 1,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			})
 
-			local btnScale = new("UIScale", { Parent = btn, Scale = 1 })
-
-			local btnShadow = new("UIShadow", {
-				Color = accent,
-				Transparency = 1,
-				BlurRadius = UDim.new(0, 12),
-				Offset = UDim2.fromOffset(0, 3),
+			local surface = new("Frame", {
+				Name = UUID.Static("ToastActionSurface"),
+				BorderSizePixel = 0,
+				BackgroundColor3 = baseBg,
+				BackgroundTransparency = actionRestTransparency(theme),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, ACTION_SURFACE_BLEED, 1, 0),
+				ZIndex = 4,
 				Parent = btn,
 			})
+			new("UICorner", { Parent = surface, CornerRadius = UDim.new(1, 0) })
+			local surfaceScale = new("UIScale", { Parent = surface, Scale = 1 })
 
-			local btnFlash = new("Frame", {
+			local flash = new("Frame", {
 				Name = UUID.Static("ToastActionFlash"),
 				BorderSizePixel = 0,
 				BackgroundColor3 = theme.PrimaryColor or accent,
 				BackgroundTransparency = 1,
 				Size = UDim2.fromScale(1, 1),
+				ZIndex = 5,
+				Parent = surface,
+			})
+			new("UICorner", { Parent = flash, CornerRadius = UDim.new(1, 0) })
+
+			local label = new("TextLabel", {
+				Name = UUID.Static("ToastActionLabel"),
+				BorderSizePixel = 0,
+				BackgroundTransparency = 1,
+				TextSize = 12,
+				TextColor3 = theme.NotificationActionButtonTextColor or Color3.fromRGB(255, 255, 255),
+				FontFace = Constants.Font(Enum.FontWeight.Medium),
+				Text = actionText,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, ACTION_SURFACE_BLEED, 1, 0),
+				ZIndex = 5,
 				Parent = btn,
 			})
-			new("UICorner", { Parent = btnFlash, CornerRadius = UDim.new(1, 0) })
 
-			local isHovered = false
+			local entry = {
+				button = btn,
+				surface = surface,
+				scale = surfaceScale,
+				flash = flash,
+				label = label,
+				hovered = false,
+				bounceToken = 0,
+			}
 			btn.MouseEnter:Connect(function()
-				isHovered = true
-				btn:SetAttribute(UUID.Static("ToastHovered"), true)
+				entry.hovered = true
 				local live = self._theme or theme
-				local tint = live.PrimaryColor or live.AccentColor or accent
-				local base = btn:GetAttribute(UUID.Static("ToastBaseBackground")) or baseBg
-				Tween.Play(btn, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { BackgroundColor3 = base:Lerp(tint, 0.2) })
-				Tween.Play(btnShadow, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Transparency = 0.4 })
-				Tween.Play(btnScale, "HoverIn", { Scale = 1.02 })
+				Tween.CancelProperty(surface, "BackgroundTransparency")
+				Tween.Play(surface, "Smooth", {
+					BackgroundTransparency = actionHoverTransparency(live),
+				})
 			end)
 			btn.MouseLeave:Connect(function()
-				isHovered = false
-				btn:SetAttribute(UUID.Static("ToastHovered"), false)
-				local base = btn:GetAttribute(UUID.Static("ToastBaseBackground")) or baseBg
-				Tween.Play(btn, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { BackgroundColor3 = base })
-				Tween.Play(btnShadow, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Transparency = 1 })
-				Tween.Play(btnScale, "HoverOut", { Scale = 1 })
+				entry.hovered = false
+				local live = self._theme or theme
+				Tween.CancelProperty(surface, "BackgroundTransparency")
+				Tween.Play(surface, "Smooth", {
+					BackgroundTransparency = actionRestTransparency(live),
+				})
 			end)
-			btn.MouseButton1Down:Connect(function()
-				Tween.Play(btnScale, "Fast", { Scale = 0.97 })
-			end)
-			btn.MouseButton1Up:Connect(function()
-				Tween.Play(btnScale, "HoverIn", { Scale = isHovered and 1.02 or 1 })
-			end)
-
 			btn.MouseButton1Click:Connect(function()
 				if self._closing or self._destroyed then
 					return
 				end
-				Tween.CancelAll(btnFlash)
-				Tween.Play(btnFlash, "Click", { BackgroundTransparency = 0.15 })
-				task.delay(0.12, function()
-					if self._destroyed or not btnFlash.Parent then
+				entry.bounceToken += 1
+				local token = entry.bounceToken
+				Tween.Play(surfaceScale, "PressIn", { Scale = 0.96 })
+				task.delay(0.08, function()
+					if entry.bounceToken ~= token or not surface.Parent then
 						return
 					end
-					Tween.Play(btnFlash, "Release", { BackgroundTransparency = 1 })
+					Tween.Play(surfaceScale, "PressOut", { Scale = 1 })
+				end)
+				Tween.CancelProperty(flash, "BackgroundTransparency")
+				Tween.Play(flash, "Click", { BackgroundTransparency = 0.15 })
+				task.delay(0.12, function()
+					if not flash.Parent then
+						return
+					end
+					Tween.Play(flash, "Release", { BackgroundTransparency = 1 })
 				end)
 				if action.Callback then
 					action.Callback(self)
@@ -489,7 +557,7 @@ function Notification.new(container, Settings, theme)
 				end)
 			end)
 
-			table.insert(self._actions, { button = btn, shadow = btnShadow, flash = btnFlash, stroke = btnStroke })
+			table.insert(self._actions, entry)
 		end
 	end
 
@@ -581,8 +649,6 @@ function Notification.new(container, Settings, theme)
 	self._accent = accent
 	self._iconOverride = Settings.IconColor
 	self._washOverride = Settings.GradientColor
-	self._wash = wash
-	self._stroke = stroke
 	self._header = header
 	self._icon = glyph
 	self._tile = tile
@@ -639,17 +705,25 @@ function Notification:ApplyTheme(themeInput)
 	local iconColor = self._iconOverride or accent
 	local washColor = self._washOverride or theme[WASH_KEY[self._type]] or accent
 
-	self.Root.BackgroundColor3 = theme.NotificationBackgroundColor or self.Root.BackgroundColor3
+	local rootColor = theme.NotificationBackgroundColor or self.Root.BackgroundColor3
+	self.Root.BackgroundColor3 = rootColor
 	self.Root.BackgroundTransparency = theme.NotificationBackgroundTransparency or self.Root.BackgroundTransparency
-
-	self._shadow.Color = theme.NotificationShadowColor or accent
-	if theme.NotificationShadowTransparency then
-		self._shadow.Transparency = theme.NotificationShadowTransparency
+	if self._shellGradient then
+		stampGlassGradient(self._shellGradient, rootColor)
 	end
-	self._stroke.Color = theme.NotificationStrokeColor or accent
-	self._stroke.Transparency = theme.NotificationStrokeTransparency or 0.65
-	if self._wash then
-		self._wash:SetColor(washColor)
+
+	self._shadow.Color = theme.NotificationShadowColor or theme.PopupShadowColor or Color3.new(0, 0, 0)
+	local shadowRest = shadowRestTransparency(theme)
+	for _, t in ipairs(self._shellFade) do
+		if t[1] == self._shadow then
+			t[3] = shadowRest
+		end
+	end
+	if not self._openTweening and not self._closing then
+		self._shadow.Transparency = shadowRest
+	end
+	if self._aura then
+		self._aura.BackgroundColor3 = washColor
 	end
 
 	if self._background then
@@ -694,22 +768,17 @@ function Notification:ApplyTheme(themeInput)
 
 	local baseBg = theme.NotificationActionButtonColor or Color3.fromRGB(81, 81, 81)
 	local buttonText = theme.NotificationActionButtonTextColor or Color3.fromRGB(255, 255, 255)
-	local buttonStroke = theme.PrimaryColor or accent
+	local buttonFlash = theme.PrimaryColor or accent
+	local restTransparency = actionRestTransparency(theme)
+	local hoverTransparency = actionHoverTransparency(theme)
 	for _, entry in ipairs(self._actions) do
-		local button = entry.button
-		button:SetAttribute(UUID.Static("ToastBaseBackground"), baseBg)
-		Tween.CancelProperty(button, "BackgroundColor3")
-		button.BackgroundColor3 = baseBg
-		button.TextColor3 = buttonText
-		if entry.flash then
-			Tween.CancelProperty(entry.flash, "BackgroundTransparency")
-			entry.flash.BackgroundColor3 = theme.PrimaryColor or accent
-			entry.flash.BackgroundTransparency = 1
-		end
-		if entry.stroke then
-			entry.stroke.Color = buttonStroke
-		end
-		entry.shadow.Color = accent
+		entry.surface.BackgroundColor3 = baseBg
+		Tween.CancelProperty(entry.surface, "BackgroundTransparency")
+		entry.surface.BackgroundTransparency = entry.hovered and hoverTransparency or restTransparency
+		entry.label.TextColor3 = buttonText
+		Tween.CancelProperty(entry.flash, "BackgroundTransparency")
+		entry.flash.BackgroundColor3 = buttonFlash
+		entry.flash.BackgroundTransparency = 1
 	end
 
 	if self._dismiss then

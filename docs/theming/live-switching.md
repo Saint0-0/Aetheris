@@ -7,8 +7,9 @@ What happens on a switch:
 * Colours crossfade over about 0.6 seconds instead of snapping.
 * In-flight tweens under the window are cancelled first, so a tween started by the old theme can't finish late and overwrite the new colours.
 * Spinning gradients pause during the switch and restart after it.
-* Toast notifications already on screen recolour in place, including their accent rim and glow.
-* Page decorations (strokes, dividers) restore to their resting transparency once the switch lands.
+* Toast notifications already on screen recolour in place, including their glass shell, corner wash gradient, glyph tile, timer bar and action buttons.
+* Search highlight colours and the **Also found on other pages** boards repaint with the new accent.
+* Page decorations (dividers and intentional strokes) restore to their resting transparency once the switch lands.
 * The new theme is saved, so the next launch starts on it.
 
 Components hold their on/off state across a switch — a toggle that was on stays on and keeps its "on" colour under the new theme.

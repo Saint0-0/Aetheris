@@ -36,6 +36,8 @@ local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 
+local TweenService = game:GetService("TweenService")
+
 local Section = {}
 Section.__index = Section
 
@@ -43,6 +45,47 @@ local CORNER_SECTION = 6
 local CHEVRON_EXPANDED = 0
 local CHEVRON_COLLAPSED = -90
 local SEARCH_EXPANDED_ATTR = UUID.Static("SectionSearchExpanded")
+local FOLD_INFO = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+local function contentHeight(frame)
+	if not frame then
+		return 0
+	end
+	local offset = frame.Size.Y.Offset
+	if offset > 0 then
+		return offset
+	end
+	local absolute = frame.AbsoluteSize.Y
+	if absolute > 0 then
+		return absolute
+	end
+	return 0
+end
+
+-- Fallback for a body that has never been laid out while visible.
+local function stackedHeight(container, padding)
+	if not container then
+		return 0
+	end
+	local total = 0
+	local count = 0
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("GuiObject") and child.Visible then
+			local height = child.Size.Y.Offset
+			if height <= 0 then
+				height = child.AbsoluteSize.Y
+			end
+			if height > 0 then
+				total += height
+				count += 1
+			end
+		end
+	end
+	if count > 1 then
+		total += (padding or 0) * (count - 1)
+	end
+	return total
+end
 
 function Section.new(parent, Settings, theme, window, noSave)
 	theme = ThemeManager.GetTheme(theme)
@@ -175,6 +218,7 @@ function Section.new(parent, Settings, theme, window, noSave)
 	bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	bodyLayout.Parent = body
 	self.Body = body
+	self.BodyLayout = bodyLayout
 
 	ThemeManager.BindColor(frame, "BackgroundColor3", "SectionBackgroundColor")
 	ThemeManager.BindTransparency(frame, "BackgroundTransparency", "SectionBackgroundTransparency")
@@ -186,9 +230,16 @@ function Section.new(parent, Settings, theme, window, noSave)
 		self._theme = ThemeManager.GetTheme(newTheme)
 	end, frame)
 	frame:GetAttributeChangedSignal(SEARCH_EXPANDED_ATTR):Connect(function()
-		self:_syncBody()
+		if self._destroyed then
+			return
+		end
+		self:_snapState(self:_isEffectivelyCollapsed())
 	end)
-	self:_syncBody(true)
+	frame.Destroying:Connect(function()
+		self._destroyed = true
+		self:_abandonFold()
+	end)
+	self:_snapState(self:_isEffectivelyCollapsed())
 	return self
 end
 
@@ -200,21 +251,197 @@ function Section:_isEffectivelyCollapsed()
 	return self.Collapsed == true and not self:_isSearchExpanded()
 end
 
-function Section:_syncBody(instant)
+function Section:_canAnimate()
+	if self._destroyed then
+		return false
+	end
+	local window = self._window
+	if window and (window._destroyed or window._minimized) then
+		return false
+	end
+	local frame = self.Frame
+	if not frame or not frame.Parent or not frame.Visible then
+		return false
+	end
+	if frame.AbsoluteSize.Y <= 0 then
+		return false
+	end
+	return true
+end
+
+function Section:_cancelFold()
+	local fold = self._fold
+	if not fold then
+		return
+	end
+	if fold.connection then
+		fold.connection:Disconnect()
+		fold.connection = nil
+	end
+	if fold.tween then
+		fold.tween:Cancel()
+		fold.tween = nil
+	end
+	if fold.arrow then
+		fold.arrow:Cancel()
+		fold.arrow = nil
+	end
+end
+
+-- Temporarily wrap the header and body in one clipped slot so the card can
+-- shrink to the header and grow back without the rows jumping layout.
+function Section:_beginFold()
+	local frame = self.Frame
+	local body = self.Body
+	if not frame or not body or self._destroyed then
+		return nil
+	end
+	local header = self.Header
+	-- Expansion needs the real rows visible to measure them.
+	body.Visible = true
+	local rows = {}
+	local closed = 0
+	if header then
+		table.insert(rows, header)
+		closed = contentHeight(header)
+	end
+	table.insert(rows, body)
+	local bodyHeight = contentHeight(body)
+	if bodyHeight <= 0 then
+		local fallbackPadding = self.BodyLayout and self.BodyLayout.Padding.Offset or 0
+		bodyHeight = stackedHeight(body, fallbackPadding)
+	end
+	local gap = if header and self.Layout then self.Layout.Padding.Offset else 0
+	local height = closed + gap + bodyHeight
+
+	local clip = Instance.new("Frame")
+	clip.Name = UUID.Static("SectionFold")
+	clip.BorderSizePixel = 0
+	clip.BackgroundTransparency = 1
+	clip.ClipsDescendants = true
+	clip.LayoutOrder = -1
+	clip.Size = UDim2.new(1, 0, 0, closed)
+	clip.Parent = frame
+
+	local clipLayout = Instance.new("UIListLayout")
+	clipLayout.Name = UUID.Static("SectionFoldLayout")
+	clipLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	clipLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	clipLayout.Padding = if self.Layout then self.Layout.Padding else UDim.new(0, 10)
+	clipLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	clipLayout.Parent = clip
+
+	if header then
+		header.LayoutOrder = -1
+		header.Parent = clip
+	end
+	body.LayoutOrder = 0
+	body.Parent = clip
+
+	self._fold = {
+		clip = clip,
+		rows = rows,
+		closed = closed,
+		height = height,
+	}
+	return self._fold
+end
+
+function Section:_finishFold()
+	local fold = self._fold
+	if not fold then
+		return
+	end
+	self:_cancelFold()
+	self._fold = nil
+	local collapsed = self:_isEffectivelyCollapsed()
+	local clip = fold.clip
+	for _, row in ipairs(fold.rows) do
+		if row.Parent == clip then
+			row.Parent = self.Frame
+		end
+	end
+	if self.Header then
+		self.Header.LayoutOrder = -1
+	end
+	if self.Body then
+		self.Body.LayoutOrder = 0
+		self.Body.Visible = not collapsed
+	end
+	if self.Chevron then
+		Tween.CancelProperty(self.Chevron, "Rotation")
+		self.Chevron.Rotation = if collapsed then CHEVRON_COLLAPSED else CHEVRON_EXPANDED
+	end
+	if clip then
+		clip:Destroy()
+	end
+end
+
+function Section:_abandonFold()
+	self:_cancelFold()
+	self._fold = nil
+end
+
+function Section:_snapState(collapsed)
+	self:_finishFold()
+	if self.Body then
+		self.Body.Visible = not collapsed
+	end
+	if self.Chevron then
+		Tween.CancelProperty(self.Chevron, "Rotation")
+		self.Chevron.Rotation = if collapsed then CHEVRON_COLLAPSED else CHEVRON_EXPANDED
+	end
+end
+
+function Section:_animateTo(collapsed)
 	if not self.Body then
 		return
 	end
-	local collapsed = self:_isEffectivelyCollapsed()
-	self.Body.Visible = not collapsed
-	if self.Chevron then
-		local rotation = if collapsed then CHEVRON_COLLAPSED else CHEVRON_EXPANDED
-		if instant then
-			Tween.CancelProperty(self.Chevron, "Rotation")
-			self.Chevron.Rotation = rotation
-		elseif self.Chevron.Rotation ~= rotation then
-			Tween.Play(self.Chevron, "Fast", { Rotation = rotation })
+	local fold = self._fold
+	if not fold then
+		if self.Body.Visible == not collapsed then
+			if self.Chevron then
+				Tween.CancelProperty(self.Chevron, "Rotation")
+				self.Chevron.Rotation = if collapsed then CHEVRON_COLLAPSED else CHEVRON_EXPANDED
+			end
+			return
 		end
+		fold = self:_beginFold()
+		if not fold then
+			self:_snapState(collapsed)
+			return
+		end
+		fold.clip.Size = UDim2.new(1, 0, 0, if collapsed then fold.height else fold.closed)
+	else
+		self:_cancelFold()
 	end
+	local active = self._fold
+	if not active then
+		return
+	end
+	if active.height <= active.closed then
+		self:_finishFold()
+		return
+	end
+	local target = if collapsed then active.closed else active.height
+	local tween = TweenService:Create(active.clip, FOLD_INFO, { Size = UDim2.new(1, 0, 0, target) })
+	active.tween = tween
+	if self.Chevron then
+		local arrow = TweenService:Create(self.Chevron, FOLD_INFO, {
+			Rotation = if collapsed then CHEVRON_COLLAPSED else CHEVRON_EXPANDED,
+		})
+		active.arrow = arrow
+		arrow:Play()
+	end
+	active.connection = tween.Completed:Connect(function(state)
+		if state ~= Enum.PlaybackState.Completed then
+			return
+		end
+		if self._fold == active and active.tween == tween then
+			self:_finishFold()
+		end
+	end)
+	tween:Play()
 end
 
 function Section:IsCollapsed()
@@ -222,8 +449,21 @@ function Section:IsCollapsed()
 end
 
 function Section:SetCollapsed(collapsed, instant)
-	self.Collapsed = collapsed == true
-	self:_syncBody(instant == true)
+	if self._destroyed then
+		return self
+	end
+	collapsed = collapsed == true
+	local wasCollapsed = self:_isEffectivelyCollapsed()
+	self.Collapsed = collapsed
+	local target = self:_isEffectivelyCollapsed()
+	if wasCollapsed == target and not self._fold then
+		return self
+	end
+	if instant == true or not self:_canAnimate() then
+		self:_snapState(target)
+	else
+		self:_animateTo(target)
+	end
 	return self
 end
 

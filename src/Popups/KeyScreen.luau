@@ -63,8 +63,8 @@ local CORNER_SHELL = 20
 local SHADOW_BLUR = 40
 local SHADOW_OFFSET_Y = 12
 local SHADOW_REST = 0.28
-local CARD_BG_REST = 0.58
-local CARD_BG_HOVER = 0.44
+local CARD_BG_REST = 0.46
+local CARD_BG_HOVER = 0.34
 local FIELD_BG_REST = 0.72
 local FIELD_BG_FOCUS = 0.56
 local TILE_BOTTOM = 0.82
@@ -322,18 +322,6 @@ local function tintedFill(neutral, tint)
 		return neutral:Lerp(tint, 0.26)
 	end
 	return neutral:Lerp(tint, 0.15)
-end
-
-local function cardBorderColor(theme, tint)
-	local base = themeBase(theme)
-	local neutral = themeNeutral(theme)
-	local seed = tint or themeAccent(theme)
-	return neutral:Lerp(seed, if isDark(base) then 0.42 else 0.28)
-end
-
-local function rememberCardStroke(self, stroke, tint)
-	self._cardStrokes = self._cardStrokes or {}
-	self._cardStrokes[#self._cardStrokes + 1] = { Stroke = stroke, Tint = tint }
 end
 
 local function accentText(color, onDark)
@@ -1224,14 +1212,6 @@ local function buildLoading(self)
 	stampCardGradient(stepsGradient, theme, accent)
 	rememberGradient(self, stepsGradient, accent, true)
 	rememberGlassCard(self, stepsCard)
-	local stepsStroke = new("UIStroke", {
-		Parent = stepsCard,
-		Color = cardBorderColor(theme, nil),
-		Transparency = 0.5,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	})
-	rememberCardStroke(self, stepsStroke, nil)
 	local stepsPad = new("UIPadding", { Parent = stepsCard })
 	stepsPad.PaddingTop = UDim.new(0, 8)
 	stepsPad.PaddingBottom = UDim.new(0, 8)
@@ -1490,7 +1470,6 @@ local function buildKeyPhase(self)
 	})
 	self._leftPanel = leftPanel
 	self._leftCards = {}
-	self._leftStrokes = {}
 	local leftY = LEFT_TOP
 
 	local function shell(name, x, y, w, h, tint)
@@ -1510,15 +1489,6 @@ local function buildKeyPhase(self)
 		local gradientTint = tint or accent
 		stampCardGradient(gradient, theme, gradientTint)
 		rememberGradient(self, gradient, gradientTint, tint == nil)
-		local border = new("UIStroke", {
-			Parent = card,
-			Color = cardBorderColor(theme, tint),
-			Transparency = 0.5,
-			Thickness = 1,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		})
-		rememberCardStroke(self, border, tint)
-		self._leftStrokes[card] = border
 		rememberGlassCard(self, card)
 		return card, gradient
 	end
@@ -2211,14 +2181,6 @@ local function buildKeyPhase(self)
 	local historyGradient = new("UIGradient", { Parent = historyCard })
 	stampCardGradient(historyGradient, theme, accent)
 	rememberGradient(self, historyGradient, accent, true)
-	local historyStroke = new("UIStroke", {
-		Parent = historyCard,
-		Color = cardBorderColor(theme, nil),
-		Transparency = 0.5,
-		Thickness = 1,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	})
-	rememberCardStroke(self, historyStroke, nil)
 	rememberGlassCard(self, historyCard)
 
 	local historyTile = new("Frame", {
@@ -2497,11 +2459,6 @@ local function restampKeyPhase(self, theme)
 			scrim.BackgroundColor3 = window
 		end
 	end
-	for _, entry in ipairs(self._cardStrokes or {}) do
-		if entry.Stroke.Parent then
-			entry.Stroke.Color = cardBorderColor(theme, entry.Tint)
-		end
-	end
 
 	for _, card in ipairs(self._glassCards or {}) do
 		if card.Parent then
@@ -2703,11 +2660,6 @@ function KeyScreen:_revealLeftStack()
 		local restY = card:GetAttribute("RestY") or 0
 		card.GroupTransparency = 1
 		card.Position = UDim2.fromOffset(CONTENT_PAD + 14, restY + 16)
-		local border = self._leftStrokes and self._leftStrokes[card]
-		if border then
-			Tween.CancelProperty(border, "Transparency")
-			border.Transparency = 1
-		end
 		task.delay(0.07 * (index - 1), function()
 			if self._destroyed or not card.Parent then
 				return
@@ -2716,11 +2668,6 @@ function KeyScreen:_revealLeftStack()
 				GroupTransparency = 0,
 				Position = UDim2.fromOffset(CONTENT_PAD, restY),
 			})
-			if border and border.Parent then
-				Tween.Play(border, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-					Transparency = 0.5,
-				})
-			end
 		end)
 	end
 end
@@ -3571,20 +3518,22 @@ function KeyScreen.Run(keyConfig, opts)
 	local signal = Instance.new("BindableEvent")
 	self._result = nil
 	self._resolve = function(passed)
-		if self._result == nil then
-			self._result = passed
+		if self._result ~= nil then
+			return
 		end
-		signal:Fire(passed)
+		self._result = passed
+		signal:Fire()
 	end
 	local function waitResult()
 		if self._result ~= nil then
 			return self._result
 		end
-		return signal.Event:Wait()
+		signal.Event:Wait()
+		return self._result
 	end
 	self._gui.Destroying:Connect(function()
 		if self._result == nil then
-			self:_resolve(false)
+			self._resolve(false)
 		end
 		if not self._destroyed then
 			self:_destroy()

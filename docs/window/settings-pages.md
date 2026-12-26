@@ -1,18 +1,20 @@
 # Settings Pages
 
-The settings window opens from the gear in the title bar. It always ships with three built-in pages, and you can add your own.
+The settings window opens from the gear in the title bar. It always ships with five built-in pages, and you can add your own.
 
 ## Built-in pages
 
 | Page | What it does |
 | --- | --- |
 | **Themes** | Browse and switch between the 50 built-in themes. |
+| **Theme Creator** | Build a custom palette and wallpaper with live preview, then save it as JSON. |
 | **UI Settings** | Window scale, minimize key, pill position, compact mode, volume, font, confirm-on-close and automatic 10-minute Plugins page refreshes (on by default). |
 | **Configs** | Save and load per-game configs. See [Configs](../configs.md). |
+| **Info** | Links to the repository, creator profile, Discord invite and the Aetheris changelog. |
 
 ## Adding a page
 
-Pass a `SettingsPages` array when you create the window. Each entry takes a `Name`, an `Icon` and a `Build` function. Mark an entry with `Premium = true` to lock its sidebar button until premium mode is open (see [Window](../window.md#premium-mode)); the lock is presentation only.
+Pass a `SettingsPages` array when you create the window. Each entry takes a `Name`, an `Icon` and a `Build` function. Mark an entry with `Premium = true` to lock its sidebar button until premium mode is open, or with `Locked = true` and an optional `LockReason` for a fixed lock (see [Window](../window.md#premium-mode)); either lock is presentation only.
 
 ```lua
 local window = Aetheris:CreateWindow({
@@ -25,6 +27,15 @@ local window = Aetheris:CreateWindow({
 				section:Toggle({ Name = "Something", Default = true })
 			end,
 		},
+		{
+			Name = "Locked Page",
+			Icon = Aetheris.Icons["lock"],
+			Locked = true,
+			LockReason = "Unlock from the Lobby tab",
+			Build = function(window, tab)
+				tab:Section({ Name = "Restricted" })
+			end,
+		},
 	},
 	DefaultSettingsPage = "Themes",
 })
@@ -32,7 +43,7 @@ local window = Aetheris:CreateWindow({
 
 `Build` receives the window and the settings tab. Long pages scroll, so add sections as you need them.
 
-`DefaultSettingsPage` picks the page the settings window opens on — `"Themes"`, `"UI Settings"`, `"Configs"` or one of yours.
+`DefaultSettingsPage` picks the page the settings window opens on — `"Themes"`, `"Theme Creator"`, `"UI Settings"`, `"Configs"`, `"Info"` or one of yours.
 
 ## Persisted settings
 

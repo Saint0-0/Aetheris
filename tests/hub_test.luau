@@ -8,6 +8,7 @@ local HubCatalog = require("../src/Hub/HubCatalog")
 local HubRunner = require("../src/Hub/HubRunner")
 local IconProvider = require("../src/Utils/IconProvider")
 local SearchStore = require("../src/Core/SearchStore")
+local SearchResults = require("../src/Core/SearchResults")
 local PremiumMode = require("../src/Core/PremiumMode")
 
 local passed, failed = 0, 0
@@ -1920,6 +1921,92 @@ test("premium lock set picks first source with a reason and defaults manual", fu
 	eq(locks:Reason(), "Group locked", "a reasonless manual lock yields to a reasoned source")
 	locks:Lock("manual", "Manual wins")
 	eq(locks:Reason(), "Manual wins")
+end)
+
+test("search results matches plain text case insensitively", function()
+	eq(SearchResults.Matches("Toggle Sprint", "SPRINT"), true)
+	eq(SearchResults.Matches("Toggle Sprint", ""), false)
+	eq(SearchResults.Matches(nil, "x"), false)
+	eq(SearchResults.Matches("100% (safe)", "%"), true)
+	eq(SearchResults.Matches("100% (safe)", "("), true)
+	eq(SearchResults.Matches("Alpha", "beta"), false)
+end)
+
+test("search results add matches without duplicates", function()
+	local list = {}
+	eq(SearchResults.AddMatch(list, "Movement", "Jump"), true)
+	eq(SearchResults.AddMatch(list, "Movement", "Jump"), false)
+	eq(SearchResults.AddMatch(list, "Movement", "Sprint"), true)
+	eq(SearchResults.AddMatch(list, "", "Jump"), true)
+	eq(SearchResults.AddMatch(list, "Movement", "Jump"), false)
+	eq(SearchResults.CountMatches(list), 3)
+	eq(list[1].Section, "Movement")
+	eq(list[1].Label, "Jump")
+	eq(SearchResults.CountMatches(nil), 0)
+end)
+
+test("search results aggregate other pages in input order", function()
+	local pages = {
+		{ Name = "Home", Matches = { { Section = "A", Label = "Button" } } },
+		{ Name = "Controls", Matches = { { Section = "B", Label = "Slider" }, { Section = "B", Label = "Stepper" } } },
+		{ Name = "Inputs", Matches = {} },
+		{ Name = "Media", Matches = { { Section = "C", Label = "Video" } } },
+	}
+	local others = SearchResults.Others(pages, "Home")
+	eq(#others, 2)
+	eq(others[1].Name, "Controls")
+	eq(#others[1].Matches, 2)
+	eq(others[2].Name, "Media")
+	eq(others[2].Matches[1].Label, "Video")
+	eq(#SearchResults.Others(nil, "Home"), 0)
+end)
+
+test("search results escape rich text and highlight every match", function()
+	eq(SearchResults.EscapeRich("A & B < C > D"), "A &amp; B &lt; C &gt; D")
+	eq(SearchResults.BuildHighlight("Toggle", "", "#fff"), nil)
+	eq(SearchResults.BuildHighlight("Toggle", "zzz", "#fff"), nil)
+	eq(SearchResults.BuildHighlight(nil, "a", "#fff"), nil)
+	eq(
+		SearchResults.BuildHighlight("Toggle toggle", "TOGGLE", "#FFAA00"),
+		'<font color="#FFAA00">Toggle</font> <font color="#FFAA00">toggle</font>'
+	)
+	eq(SearchResults.BuildHighlight("A & B", "&", "#000000"), 'A <font color="#000000">&amp;</font> B')
+	eq(SearchResults.BuildHighlight("Alpha", "alpha", nil), '<font color="#60A5FA">Alpha</font>')
+end)
+
+test("search results status reports own, single page and multi-page matches", function()
+	local others = {
+		{ Name = "Controls", Matches = { { Section = "", Label = "Slider" } } },
+	}
+	eq(SearchResults.Status("", 0, {}), nil)
+	eq(SearchResults.Status("zzz", 0, {}), 'Search "zzz" - no results')
+	eq(SearchResults.Status("Jump", 1, {}), 'Search "Jump" - 1 result on this page')
+	eq(SearchResults.Status("Button", 2, {}), 'Search "Button" - 2 results on this page')
+	eq(SearchResults.Status("Slider", 0, others), 'Search "Slider" - 1 result on Controls')
+	eq(SearchResults.Status("Slider", 1, others), 'Search "Slider" - showing results from multiple pages (2 results)')
+	eq(
+		SearchResults.Status("Slider", 0, {
+			{ Name = "Controls", Matches = { { Section = "", Label = "Slider" } } },
+			{
+				Name = "Media",
+				Matches = { { Section = "", Label = "Slider 2" }, { Section = "", Label = "Slider 3" } },
+			},
+		}),
+		'Search "Slider" - showing results from multiple pages (3 results)'
+	)
+	eq(
+		SearchResults.Status("Slider", 0, {
+			{ Name = "", Matches = { { Section = "", Label = "Slider" } } },
+		}),
+		'Search "Slider" - 1 result on another page'
+	)
+	eq(
+		SearchResults.Status("Slider", 0, {
+			{ Name = "Empty", Matches = {} },
+			{ Name = "Controls", Matches = { { Section = "", Label = "Slider" } } },
+		}),
+		'Search "Slider" - 1 result on Controls'
+	)
 end)
 
 -- Summary -------------------------------------------------------------------

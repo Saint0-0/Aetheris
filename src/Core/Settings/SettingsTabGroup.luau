@@ -423,6 +423,10 @@ function SettingsTabGroup:RefreshTitle()
 	if not w or not w.PageTitle then
 		return
 	end
+	if self.ActiveTab and type(w._searchHeaderText) == "function" then
+		w.PageTitle.Text = w:_searchHeaderText("settings", self.ActiveTab)
+		return
+	end
 	local name = self.ActiveTab and self.ActiveTab.Name or "Settings"
 	w.PageTitle.Text = settingsTitleWrap(name)
 end

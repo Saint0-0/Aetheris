@@ -36,7 +36,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `DragStyle` | string | `"Smooth"` or `"Instant"` (default). Smooth eases the window and the loading/key card behind the pointer instead of snapping. |
 | `MinimizeKey` | string | Key that minimizes the window. A single letter is uppercased, anything else must match `Enum.KeyCode.Name`. Defaults to `"M"`. |
 | `Tags` | array | Up to 3 pills under the title, as plain strings or `{ Name, BackgroundColor, TextColor, AccentColor }`. |
-| `SettingsPages` | array | Extra settings pages, each `{ Name, Icon, Active, Premium, Build }`. `Build(window, tab)` fills the page. `Premium = true` follows premium mode. |
+| `SettingsPages` | array | Extra settings pages, each `{ Name, Icon, Active, Premium, Locked, LockReason, Build }`. `Build(window, tab)` fills the page. `Premium = true` follows premium mode; `Locked = true` blocks selection with an optional `LockReason`. |
 | `DefaultSettingsPage` | string | Settings page that opens first. |
 | `KeySystem` | table or `true` | Key card shown before the window opens. |
 | `AETHERIS_SECUREMODE` | boolean | Hardened instance naming and parenting, false by default. |
@@ -58,7 +58,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `:UINotification(settings)` | Show a modal confirm dialog. One at a time, the previous one is closed first. |
 | `:Alert(settings)` | Neutral toast, same settings as `Toast`. |
 | `:Error(settings)` | Red error toast, same settings as `Toast`. |
-| `:Toast(settings)` | Toast with `Title`, `Description`, `Duration`, `Icon`, `IconColor`, `GradientColor` and `Actions`. |
+| `:Toast(settings)` | Toast with `Title`, `Description`, `Duration`, `Icon`, `IconColor`, `TitleColor`, `GradientColor`, `ShowBackground`, `BackgroundImage` and `Actions` (`{ Text, Callback }`). |
 | `:DropdownPopUp(id, settings)` | Open the dropdown popup stored under `id`, creating it on first use. |
 | `:ColorPickerPopUp(id, settings)` | Open the colour picker popup stored under `id`, creating it on first use. |
 | `:Popover(settings)` | Open a non-modal anchored menu. See [Popover](popups-and-notifications/popover.md). |
@@ -82,7 +82,7 @@ The window also carries helpers the library calls itself:
 | `:SetCompact(on)` | Collapse or expand the sidebar. |
 | `:ApplyTheme(theme)` | Run a theme pass over the window shell. |
 | `:GetActivePage()` | The page on screen: the active settings page while Settings is open, else the active tab content. |
-| `:ApplySearch()` | Re-run the search box text against every tab in the active scope. |
+| `:ApplySearch()` | Re-run the search box text against every page in the active scope, updating cross-page results and the page title. |
 
 ## Plugins & Scripts Hub
 

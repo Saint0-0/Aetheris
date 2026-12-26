@@ -36,7 +36,7 @@ Compact mode with search in action.
 
 ![SettingsPage](https://raw.githubusercontent.com/Saint0-0/Aetheris/main/assets/screenshots/SettingsPage.png)
 
-The built-in settings pages: Themes, UI Settings and Configs.
+The built-in settings pages: Themes, Theme Creator, UI Settings, Configs and Info.
 
 ## Minimized state
 

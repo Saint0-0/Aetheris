@@ -347,25 +347,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 	liftCorner.CornerRadius = UDim.new(0, CARD_RADIUS)
 	liftCorner.Parent = lift
 
-	local outline = Instance.new("Frame")
-	outline.Name = UUID.Static("CardOutline")
-	outline.BorderSizePixel = 0
-	outline.BackgroundTransparency = 1
-	outline.Size = UDim2.fromScale(1, 1)
-	outline.Parent = visual
-
-	local outlineCorner = Instance.new("UICorner")
-	outlineCorner.CornerRadius = UDim.new(0, CARD_RADIUS)
-	outlineCorner.Parent = outline
-
-	local outlineStroke = Instance.new("UIStroke")
-	outlineStroke.Name = UUID.Static("CardOutlineStroke")
-	outlineStroke.Color = accent
-	outlineStroke.Thickness = 1
-	outlineStroke.Transparency = 1
-	outlineStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	outlineStroke.Parent = outline
-
 	local badge = Instance.new("Frame")
 	badge.Name = UUID.Static("CardActiveBadge")
 	badge.BorderSizePixel = 0
@@ -444,13 +425,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 			apply(dot, "BackgroundTransparency", dotT)
 		end
 		apply(lift, "BackgroundTransparency", if hovered then 0.94 else 1)
-		local strokeT = 0.9
-		if active then
-			strokeT = if hovered then 0.05 else 0.15
-		elseif hovered then
-			strokeT = 0.45
-		end
-		apply(outlineStroke, "Transparency", strokeT)
 		local badgeT = 1
 		if active then
 			badgeT = if hovered then 0.05 else 0
@@ -476,7 +450,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		lift.BackgroundTransparency = 1
 		shadow.Transparency = 1
 		shadow.Enabled = false
-		outlineStroke.Transparency = 1
 		badge.BackgroundTransparency = 1
 		badgeIcon.ImageTransparency = 1
 	end
@@ -544,7 +517,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		for i, dot in ipairs(dots) do
 			dot.BackgroundColor3 = newPalette[i] or accent
 		end
-		outlineStroke.Color = accent
 		badge.BackgroundColor3 = accent
 		badgeIcon.ImageColor3 = contrastOn(accent)
 		shadow.Color = accent
@@ -602,7 +574,6 @@ local function makeCard(parent, name, theme, active, order, onActivate)
 		Tween.CancelProperty(title, "TextTransparency")
 		Tween.CancelProperty(desc, "TextTransparency")
 		Tween.CancelProperty(image, "ImageTransparency")
-		Tween.CancelProperty(outlineStroke, "Transparency")
 		Tween.CancelProperty(badge, "BackgroundTransparency")
 		Tween.CancelProperty(badgeIcon, "ImageTransparency")
 		for _, dot in ipairs(dots) do

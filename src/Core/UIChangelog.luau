@@ -13,8 +13,8 @@ UIChangelog.Version = "1.17.0"
 
 UIChangelog.Entries = {
 	{
-		Title = "Closing and resizing hold up",
-		Description = "Window teardown now cancels toast timers, running tweens, interaction resets and key-screen polling, and guarded task callbacks do not fire after teardown. Resizing coalesces its layout work once per frame and ignores re-entrant resize events, so dragging an edge no longer stacks events or throws. The bundled Locale helper was removed, so library copy is English only.",
+		Title = "Closing, resizing and compact mode hold up",
+		Description = "Window teardown cancels toast timers, running tweens, interaction resets and key-screen polling, and guarded task callbacks do not fire after teardown. Resizing coalesces its layout work once per frame, the sidebar tab list sizes itself after its layout settles instead of re-entering on every size change, and dragging back above the compact threshold restores the expanded sidebar. Key screens resolve once on a plain flag instead of a cyclic table. The bundled Locale helper was removed, so library copy is English only.",
 		Icon = "sparkles",
 		Tint = "blue",
 	},
@@ -25,20 +25,20 @@ UIChangelog.Entries = {
 		Tint = "teal",
 	},
 	{
-		Title = "Collapsible sections, search across tabs and theme cards",
-		Description = "Sections with a title fold from their header with an animated chevron. Pass Collapsible or Collapsed to change the default, and call SetCollapsed, Collapse, Expand, ToggleCollapsed or IsCollapsed from code. The sidebar search now filters every tab in the active scope, the main tabs and settings pages each keep their own query while you swap between them, and a collapsed section opens while a query matches its rows. Theme cards in the Themes page keep the wallpaper preview behind a bottom fade, with a clearer border, active ring and hover lift.",
+		Title = "Collapsible sections, search across pages and theme cards",
+		Description = "Sections with a title fold from the header: rows clip while the body collapses, the chevron turns, and Collapsible, Collapsed, SetCollapsed, Collapse, Expand, ToggleCollapsed and IsCollapsed work from code. The search box now filters every tab, or every settings page, in the active scope; matches from other pages show on the current page in an 'Also found on other pages' board with highlighted labels while the page header summarizes the count. A collapsed section opens while a query matches its rows. Theme cards keep the wallpaper preview behind a bottom fade with a chip border, active ring and hover lift.",
 		Icon = "search",
 		Tint = "purple",
 	},
 	{
 		Title = "Redesigned toast, slider, theme preview and key screen",
-		Description = "Toasts use a split layout with an accent progress bar, the slider keeps its spinning glow while you drag it, and the theme preview popup is centred and larger with roomier spacing. The key and loading cards have stronger info cards, clearer spacing and a centred splash title with a version pill under it. Every component, card and popup repaints on a live theme switch.",
+		Description = "Toasts are glass cards with a corner accent wash, soft shadow, tinted icon tile, timer bar and Button-style action pills that dim on hover, bounce on press and flash before closing. The slider follows the Rayfield row: title and bare value readout on the left, a pill track with the spinning wallpaper sheen and a glowing handle on the right, and a stacked layout under 300 px. The theme preview popup is centred with more room, and the key and loading cards are more opaque and borderless with a centred splash title and version pill. Every component, card and popup repaints on a live theme switch.",
 		Icon = "layout-template",
 		Tint = "orange",
 	},
 	{
 		Title = "Premium mode and lockable components",
-		Description = "KeySystem.Premium can run an optional Init step during loading and a Check(key) after a key is accepted, with verdicts cached for the session; window:IsPremium() reports the result. Components, tabs and settings pages marked Premium = true follow window:IsPremiumMode() and window:SetPremiumMode(enabled), and every component and tab can also be locked with Lock, Unlock, IsLocked and LockReason. These locks are presentation conveniences, never access control: the client owns the UI and can flip them, so check window:IsPremium() inside callbacks for anything that matters.",
+		Description = "KeySystem.Premium can run an optional Init step during loading and a Check(key) after a key is accepted, with verdicts cached for the session; window:IsPremium() reports the result. Components, tabs, settings pages and the Plugins page marked Premium = true follow window:IsPremiumMode() and window:SetPremiumMode(enabled), and components, tabs, Plugins pages and settings pages can be locked through Locked, LockReason, Lock, Unlock, IsLocked and LockReason. These locks are presentation conveniences, never access control: the client owns the UI and can flip them, so check window:IsPremium() inside callbacks for anything that matters.",
 		Icon = "shield-check",
 		Tint = "yellow",
 	},

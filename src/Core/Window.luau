@@ -32,6 +32,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local CustomThemeManager = require("../Themes/CustomThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local SearchFilter = require("./SearchFilter")
+local SearchResults = require("./SearchResults")
 local SearchStore = require("./SearchStore")
 local SettingsTabGroup = require("./Settings/SettingsTabGroup")
 local SettingsSystem = require("./Settings/PageBuilder")
@@ -166,6 +167,7 @@ function Window.new(Settings)
 	local resizeStepConnection
 	local resizeEndedConnection
 	local resizeActive = false
+	local scheduleCompactResolve
 	local minimizeKeyConnection
 	local inputEndedConnection
 	local clockStopped = false
@@ -674,7 +676,10 @@ function Window.new(Settings)
 
 	-- AutomaticCanvasSize can leave stale scroll extent, so size the canvas from the layout.
 	local TAB_LIST_TRAILING_PAD = 8
-	local function syncTabListCanvas()
+	local syncQueued = false
+	local syncRunning = false
+	local syncAgain = false
+	local function runTabListCanvasSync()
 		local content = TabListLayout.AbsoluteContentSize
 		local compact = TabListLayout.FillDirection == Enum.FillDirection.Horizontal
 		local canvasWidth, canvasHeight
@@ -705,6 +710,29 @@ function Window.new(Settings)
 		if nextX ~= position.X or nextY ~= position.Y then
 			TabList.CanvasPosition = Vector2.new(nextX, nextY)
 		end
+	end
+	-- Canvas writes re-fire AbsoluteContentSize/Size signals; defer and coalesce so a write cannot re-enter itself.
+	local function syncTabListCanvas()
+		if syncRunning then
+			syncAgain = true
+			return
+		end
+		if syncQueued then
+			return
+		end
+		syncQueued = true
+		task.defer(function()
+			syncQueued = false
+			if self._destroyed then
+				return
+			end
+			repeat
+				syncRunning = true
+				syncAgain = false
+				runTabListCanvasSync()
+				syncRunning = false
+			until not syncAgain or self._destroyed
+		end)
 	end
 	TabListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncTabListCanvas)
 	TabList:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTabListCanvas)
@@ -1431,8 +1459,8 @@ function Window.new(Settings)
 							resizeEndedConnection:Disconnect()
 							resizeEndedConnection = nil
 						end
-						if self._ResolveCompact and not self._destroyed then
-							self._ResolveCompact()
+						if scheduleCompactResolve then
+							scheduleCompactResolve()
 						end
 					end
 				end)
@@ -1825,20 +1853,25 @@ function Window.new(Settings)
 				end
 			end
 		end
-		-- Repeated AbsoluteSize signals during a drag-resize coalesce into one check per frame.
-		local function resolveAndApply()
-			if self._destroyed or resolveScheduled or resizeActive then
+		-- AbsoluteSize updates after the resized frame commits, so wait a Heartbeat and never drop the final state mid-drag.
+		local function scheduleResolve()
+			if self._destroyed or resolveScheduled then
 				return
 			end
 			resolveScheduled = true
-			task.defer(function()
+			task.spawn(function()
+				RunService.Heartbeat:Wait()
+				while resizeActive and not self._destroyed do
+					RunService.Heartbeat:Wait()
+				end
 				resolveScheduled = false
-				if self._destroyed or resizeActive then
+				if self._destroyed then
 					return
 				end
 				resolveNow()
 			end)
 		end
+		scheduleCompactResolve = scheduleResolve
 		self._ResolveCompact = resolveNow
 
 		TabList.ChildAdded:Connect(function(child)
@@ -1852,13 +1885,10 @@ function Window.new(Settings)
 			end
 		end)
 
-		MainFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(resolveAndApply)
+		MainFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleResolve)
 		task.defer(function()
-			local mode = SettingsStore.Get("CompactMode") or "auto"
-			if mode == "always" or mode == "never" then
-				resolveAndApply()
-			end
 			initialized = true
+			scheduleResolve()
 		end)
 	end
 	pill.BackgroundColor3 = theme.PopupBackgroundColor or Color3.fromRGB(15, 15, 16)
@@ -2427,6 +2457,8 @@ function Window.new(Settings)
 				Name = page.Name or "Settings",
 				Icon = page.Icon,
 				Active = page.Active,
+				Locked = page.Locked == true,
+				LockReason = page.LockReason,
 				Premium = page.Premium == true,
 			})
 			if type(page.Build) == "function" then
@@ -2463,21 +2495,71 @@ function Window.new(Settings)
 	self._search = SearchStore.new("main")
 	self._searchSyncing = false
 
+	local function searchPageFor(scope, tab)
+		if not tab then
+			return nil
+		end
+		if scope == "settings" then
+			return tab.Page
+		end
+		return tab.ContentScroller
+	end
+
+	local function searchMountFor(scope, tab)
+		if not tab then
+			return nil
+		end
+		if scope == "settings" then
+			return tab._contentParent or tab._scroller or tab.Page
+		end
+		if tab.FullWidth then
+			return tab.ContentScroller
+		end
+		return tab.ColumnLeft or tab.ContentScroller
+	end
+
+	local function refreshSearchTitle(me)
+		if not me or me._destroyed then
+			return
+		end
+		if me.SettingsPages and me.SettingsPages.Visible then
+			if me.SettingsTabGroup then
+				me.SettingsTabGroup:RefreshTitle()
+			end
+		elseif me.TabGroup then
+			me.TabGroup:SyncTitle()
+		end
+	end
+
 	local function applySearchScope(me, scope, text)
 		local group = if scope == "settings" then me.SettingsTabGroup else me.TabGroup
 		if not group then
 			return
 		end
+		local pages = {}
 		for _, tab in ipairs(group.Tabs) do
-			local page = if scope == "settings" then tab.Page else tab.ContentScroller
+			local page = searchPageFor(scope, tab)
 			if page then
 				if text == "" then
 					SearchFilter.Clear(page)
 				else
-					SearchFilter.Apply(page, text, me._theme)
+					local matches = SearchFilter.Apply(page, text, me._theme) or {}
+					pages[#pages + 1] = {
+						Name = tab.Name,
+						Matches = matches,
+						Page = page,
+						Mount = searchMountFor(scope, tab),
+					}
 				end
 			end
 		end
+		if text ~= "" then
+			for _, entry in ipairs(pages) do
+				local others = SearchResults.Others(pages, entry.Name)
+				SearchFilter.SetOtherResults(entry.Page, others, text, me._theme, entry.Mount)
+			end
+		end
+		refreshSearchTitle(me)
 	end
 
 	self.ApplySearch = function(me)
@@ -2491,6 +2573,7 @@ function Window.new(Settings)
 		local target = if me.SettingsPages and me.SettingsPages.Visible then "settings" else "main"
 		local changed, stored = me._search:Switch(target)
 		if not changed and (not me.SearchBox or me.SearchBox.Text == stored) then
+			refreshSearchTitle(me)
 			return
 		end
 		me._searchSyncing = true
@@ -2693,6 +2776,37 @@ function Window.new(Settings)
 	end)
 
 	return self
+end
+
+function Window:_searchHeaderText(scope, tab)
+	if not tab then
+		return ""
+	end
+	local escapedName = SearchResults.EscapeRich(tab.Name or "")
+	local base
+	if scope == "settings" then
+		base = '<font weight="500">Settings | </font>' .. escapedName
+	else
+		base = '<font weight="500">' .. escapedName .. "</font>"
+	end
+	if not self._search or not self._search.Get then
+		return base
+	end
+	local query = self._search:Get(scope) or ""
+	if query == "" then
+		return base
+	end
+	local page = if scope == "settings" then tab.Page else tab.ContentScroller
+	if not page then
+		return base
+	end
+	local ownCount = #SearchFilter.GetMatches(page)
+	local others = SearchFilter.GetOtherResults(page)
+	local status = SearchResults.Status(query, ownCount, others)
+	if not status then
+		return base
+	end
+	return base .. " | " .. SearchResults.EscapeRich(status)
 end
 
 function Window:SetTitle(text)

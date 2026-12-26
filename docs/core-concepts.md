@@ -12,7 +12,7 @@ local window = Aetheris:CreateWindow({ Title = "My Script" })
 
 ## Tabs
 
-Tabs are the sidebar entries. Each one is a page with its own sections and its own search filter.
+Tabs are the sidebar entries. Each one is a page with its own sections, and the search box filters every page in the active scope at once.
 
 ```lua
 local home = window:Tab("Home", Aetheris.Icons.house)
@@ -22,6 +22,8 @@ window:Divider() -- thin separator between tabs
 
 The first tab opens active. Pass `Active = true` to pick a different starting tab. A tab takes `Locked = true` with an optional `LockReason` for a permanent lock, or `Premium = true` to follow `window:SetPremiumMode()`. Locked tabs cannot be selected and the window falls back to an unlocked one if the active tab gets locked.
 
+Search covers every page in the active scope, so a match on another page is not hidden: it shows up on the current page in an **Also found on other pages** board, and the page title summarizes the result count across pages. The main tabs and the settings pages each keep their own query while you switch between them.
+
 ## Sections
 
 A section is the card inside a tab that holds your components. Tabs have two columns, so a section takes `Side = "Left"` (default) or `"Right"`.
@@ -30,7 +32,7 @@ A section is the card inside a tab that holds your components. Tabs have two col
 local section = home:Section({ Name = "Combat" })
 ```
 
-Sections with a title fold from the header: click it to collapse or expand the rows, and the chevron turns to match. Pass `Collapsible = true` or `false` to override that default, and `Collapsed = true` to start folded. A section can also take `Premium = true` to follow premium mode. Its methods are `:SetCollapsed(bool, instant)`, `:Collapse(instant)`, `:Expand(instant)`, `:ToggleCollapsed(instant)` and `:IsCollapsed()`; a section opened by a search match reports collapsed once the query is cleared.
+Sections with a title fold from the header: click it to collapse or expand the rows while the content clips to the new height and the chevron turns. Pass `Collapsible = true` or `false` to override that default, and `Collapsed = true` to start folded. A section can also take `Premium = true` to follow premium mode. Its methods are `:SetCollapsed(bool, instant)`, `:Collapse(instant)`, `:Expand(instant)`, `:ToggleCollapsed(instant)` and `:IsCollapsed()`; a section opened by a search match reports collapsed again once the query is cleared.
 
 ```lua
 local advanced = home:Section({ Name = "Advanced", Collapsed = true })

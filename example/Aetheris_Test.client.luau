@@ -1,7 +1,8 @@
 --[[
 	Aetheris/example/Aetheris_Test.client.luau
 
-	Full component demo: one window that exercises every Aetheris element and API.
+	Full feature demo: one window that exercises every Aetheris element, API,
+	lock state, search scope and benchmark across feature-oriented tabs.
 	Drop it into StarterPlayerScripts or run it from the command bar.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
@@ -9,6 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local Aetheris
 local librarySource = "installed model"
@@ -40,7 +42,7 @@ local window, windowError = Aetheris:CreateWindow({
 	BrandImage = 87662746261506,
 	Tags = {
 		{
-			Name = "v0.2.0",
+			Name = "v1.17.0",
 			BackgroundColor = Color3.fromRGB(217, 119, 6),
 			TextColor = Color3.fromRGB(255, 255, 255),
 			AccentColor = Color3.fromRGB(255, 221, 109),
@@ -59,7 +61,7 @@ local window, windowError = Aetheris:CreateWindow({
 		},
 	},
 	Theme = "Obsidian",
-	Version = "1.2.0",
+	Version = "1.17.0",
 	Changelog = {
 		{
 			Title = "Example changelog",
@@ -152,6 +154,7 @@ local window, windowError = Aetheris:CreateWindow({
 					Min = 0,
 					Max = 100,
 					Default = 25,
+					Increment = 1,
 					Precision = 0,
 					Callback = function() end,
 				})
@@ -173,6 +176,24 @@ local window, windowError = Aetheris:CreateWindow({
 				})
 			end,
 		},
+		{
+			Name = "Locked Page",
+			Icon = ico("lock"),
+			Locked = true,
+			LockReason = "Unlock from the Settings tab",
+			Build = function(_window, tab)
+				local section = tab:Section({ Name = "Unlocked Settings Page" })
+				section:Paragraph({
+					Title = "Settings lock released",
+					Description = "This custom settings page was created with Locked = true and a LockReason. Open it from the Settings tab after unlocking it there.",
+				})
+				section:Label({
+					Text = "Settings pages accept Locked, LockReason and Premium just like tabs.",
+					ShowContainer = false,
+					ShowStroke = false,
+				})
+			end,
+		},
 	},
 	DefaultSettingsPage = "Themes",
 })
@@ -183,20 +204,44 @@ if not window then
 	return
 end
 
+local function findSettingsPage(name)
+	local group = window.SettingsTabGroup
+	if not group then
+		return nil
+	end
+	for _, candidate in ipairs(group.Tabs) do
+		if candidate.Name == name then
+			return candidate
+		end
+	end
+	return nil
+end
+
+local function openSettingsPage(name)
+	if not window:NavigateTo(name) then
+		window:Toast({
+			Title = "Page unavailable",
+			Description = name .. " is locked or missing. Unlock it first.",
+			Duration = 3,
+		})
+	end
+end
+
+-- Tabs, in sidebar order. Feature pages come first, benchmark and placeholders last.
 local homeTab = window:Tab("Home", ico("home"))
 local controlsTab = window:Tab("Controls", ico("sliders-horizontal"))
 local inputsTab = window:Tab("Inputs", ico("list"))
 local feedbackTab = window:Tab("Feedback", ico("bell"))
 local mediaTab = window:Tab("Media", ico("play"))
-local statsTab = window:Tab("Stats", ico("chart-line"))
-window:Divider()
+local dataTab = window:Tab("Data", ico("chart-line"))
 local settingsTab = window:Tab("Settings", ico("settings"))
-local farmTab = window:Tab("Farm", ico("sprout"))
-local followTab = window:Tab("Follow", ico("users"))
-local spotsTab = window:Tab("Spots", ico("map-pin"))
-local extraTab = window:Tab("Extra", ico("box"))
+window:Divider()
+local locksTab = window:Tab("Locks", ico("lock"))
+local developerTab = window:Tab("Developer", ico("terminal"))
 -- Premium = true follows window:SetPremiumMode(); the toggle below flips it.
 local premiumTab = window:Tab("Premium", ico("crown"), { Premium = true })
+local vaultTab = window:Tab("Vault", ico("shield-check"), { Locked = true, LockReason = "Unlock from the Locks tab" })
+
 -- Hub items come in three kinds: Plugin, Script and UIConfig. GameIds targets an
 -- item to specific games; the page compares them with its GameId option, which
 -- defaults to the current game's game.PlaceId. For a catalog shared with other
@@ -341,59 +386,20 @@ end
 		},
 	})
 end
-local premiumSection = premiumTab:Section({ Name = "Premium tools", Side = "Left" })
-
-premiumSection:Paragraph({
-	Title = "Premium mode",
-	Description = "This tab and the button below carry Premium = true. The switch is deliberately left unmarked so you can relock or unlock them without changing your key.",
-})
-
--- Not premium-marked, so it stays clickable after premium mode locks everything else.
-premiumSection:Toggle({
-	Name = "Premium mode",
-	Default = window:IsPremiumMode(),
-	Callback = function(on)
-		window:SetPremiumMode(on)
-		window:Toast({
-			Title = on and "Premium mode on" or "Premium mode off",
-			Description = on and "Premium items are unlocked." or "Premium items are locked.",
-			Duration = 3,
-		})
-	end,
-})
-
-premiumSection:Button({
-	Name = "Premium action",
-	Premium = true,
-	Callback = function()
-		-- Locks only shape the UI; check IsPremium() for anything that matters.
-		if not window:IsPremium() then
-			window:Toast({
-				Title = "Premium required",
-				Description = "This key did not pass the premium check.",
-				Duration = 4,
-			})
-			return
-		end
-		print("[Aetheris Demo] premium action ran")
-	end,
-})
-
-local premiumInfo = premiumTab:Section({ Name = "Access checks", Side = "Right" })
-
-premiumInfo:Paragraph({
-	Title = "Verified access",
-	Description = "window:IsPremium() only reports true when KeySystem.Premium.Check accepted the key. Client locks are a convenience and never access control.",
-	Premium = true,
-})
 
 local benchTab = window:Tab("Benchmark", ico("gauge"))
+window:Divider()
+local farmTab = window:Tab("Farm", ico("sprout"))
+local followTab = window:Tab("Follow", ico("users"))
+local spotsTab = window:Tab("Spots", ico("map-pin"))
+local extraTab = window:Tab("Extra", ico("box"))
 
+-- Home ----------------------------------------------------------------------
 local heroSection = homeTab:Section({ Name = "Welcome", Side = "Left" })
 
 heroSection:Paragraph({
 	Title = "Aetheris Component Showcase",
-	Description = "Every element the library offers, on one screen.\nSwitch tabs on the sidebar, tweak the settings, and watch the theme engine repaint everything live.",
+	Description = "Every element the library offers, organised by feature.\nSwitch tabs on the sidebar, tweak the settings, and watch the theme engine repaint everything live.",
 })
 
 heroSection:Divider()
@@ -410,6 +416,48 @@ heroSection:Label({
 })
 
 heroSection:Divider({ Color = Color3.fromRGB(108, 140, 255) })
+
+local searchInfoSection = homeTab:Section({ Name = "Cross-page search", Side = "Left" })
+
+searchInfoSection:Paragraph({
+	Title = "One search, every page",
+	Description = "The search box filters every page in the active scope, not just the one on screen. Matches from other pages appear under 'Also found on other pages' with their page, section and label, and the title line reports the summary. Main tabs and the settings window keep separate queries.\nSearch 'Quantum Anchor' here to reach a collapsed section on Locks, or 'Increment' to land on the Controls sliders.",
+})
+
+searchInfoSection:Button({
+	Name = "Search 'Quantum Anchor' now",
+	Callback = function()
+		if window.SearchBox then
+			window.SearchBox.Text = "Quantum Anchor"
+		end
+	end,
+})
+
+searchInfoSection:Label({
+	Text = "Clear the search box to restore every page and fold search-opened sections back.",
+	ShowContainer = false,
+	ShowStroke = false,
+})
+
+local resizeSection = homeTab:Section({ Name = "Resize and compact", Side = "Left" })
+
+resizeSection:Paragraph({
+	Title = "Drag-resize",
+	Description = "Drag the bottom-right corner to resize. Narrow the window past 672 px and the sidebar folds into the minimize pill; widen it back past 712 px and the sidebar returns on its own.",
+})
+
+resizeSection:Label({
+	Text = "Auto compact uses separate enter and leave thresholds so a drag near the edge does not flicker.",
+	ShowContainer = false,
+	ShowStroke = false,
+})
+
+resizeSection:Button({
+	Name = "Minimize / restore window",
+	Callback = function()
+		window:ToggleMinimize()
+	end,
+})
 
 local actionSection = homeTab:Section({ Name = "Actions", Side = "Right" })
 
@@ -545,13 +593,493 @@ apiSection:Button({
 })
 
 apiSection:Button({
+	Name = "Copy invite (CopyToClipboard)",
+	Callback = function()
+		window:CopyToClipboard("https://discord.gg/yfvrXXaMSk", "Invite link")
+	end,
+})
+
+apiSection:Button({
+	Name = "Open Themes page (NavigateTo)",
+	Callback = function()
+		openSettingsPage("Themes")
+	end,
+})
+
+apiSection:Button({
+	Name = "Open Keybinds page (NavigateTo)",
+	Callback = function()
+		openSettingsPage("Keybinds")
+	end,
+})
+
+apiSection:Button({
 	Name = "Destroy label (Destroy)",
 	Callback = function()
 		apiLabel:Destroy()
 	end,
 })
 
-local statSection = statsTab:Section({ Name = "Readouts", Side = "Left" })
+-- Controls ------------------------------------------------------------------
+local switchSection = controlsTab:Section({ Name = "Switches", Side = "Left" })
+
+switchSection:Toggle({
+	Name = "Enable Feature",
+	Default = true,
+	Callback = function(state)
+		print("[Demo] Toggle:", state)
+	end,
+})
+
+switchSection:Toggle({
+	Name = "Dangerous Toggle",
+	Default = false,
+	Confirm = {
+		Enabled = true,
+		Title = "Are you sure?",
+		Description = 'This may cause <font color="#FF5555">performance issues</font>. Continue?',
+		TitleColor = Color3.fromRGB(255, 100, 100),
+		ConfirmText = "Yes, enable it",
+		CancelText = "No, cancel",
+	},
+	Callback = function(state)
+		print("[Demo] Dangerous toggle:", state)
+	end,
+})
+
+local sliderSection = controlsTab:Section({ Name = "Sliders", Side = "Left" })
+
+local smoothSlider = sliderSection:Slider({
+	Name = "Smoothness",
+	Min = 0,
+	Max = 100,
+	Default = 50,
+	Increment = 0.5,
+	Precision = 1,
+	SpinningEnabled = true,
+	Callback = function(value)
+		print("[Demo] Slider:", value)
+	end,
+})
+
+local steppedSlider = sliderSection:Slider({
+	Name = "Step size (Increment 5)",
+	Min = 0,
+	Max = 100,
+	Default = 30,
+	Increment = 5,
+	Precision = 0,
+	SpinningEnabled = false,
+	Callback = function(value)
+		print("[Demo] Stepped slider:", value)
+	end,
+})
+
+local sliderControls = controlsTab:Section({ Name = "Slider API", Side = "Right" })
+
+sliderControls:Paragraph({
+	Title = "Increment and spin",
+	Description = "Sliders snap to Increment and format the odometer with Precision. The fill carries a spinning gradient; SpinningEnabled chooses whether it starts spinning.",
+})
+
+sliderControls:Button({
+	Name = "Set Smoothness to 75",
+	Callback = function()
+		smoothSlider:UpdateValue(75)
+	end,
+})
+
+sliderControls:Button({
+	Name = "Set Step slider to 83 (snaps to 85)",
+	Callback = function()
+		steppedSlider:UpdateValue(83)
+	end,
+})
+
+local smoothSpinning = true
+sliderControls:Button({
+	Name = "Toggle Smoothness spin",
+	Callback = function()
+		smoothSpinning = not smoothSpinning
+		smoothSlider:EnableSpinning(smoothSpinning)
+		print("[Demo] Smoothness spin:", smoothSpinning)
+	end,
+})
+
+sliderControls:Button({
+	Name = "Read slider values",
+	Callback = function()
+		local summary =
+			string.format("Smoothness %.1f, step slider %d", smoothSlider:GetValue(), steppedSlider:GetValue())
+		print("[Demo] " .. summary)
+		window:Toast({ Title = "Slider values", Description = summary, Duration = 3 })
+	end,
+})
+
+local valueSection = controlsTab:Section({ Name = "Stepper", Side = "Left" })
+
+valueSection:Stepper({
+	Name = "Ammo Count",
+	Min = 0,
+	Max = 100,
+	Default = 30,
+	Step = 5,
+	Integer = true,
+	Callback = function(value)
+		print("[Demo] Stepper:", value)
+	end,
+})
+
+local textSection = controlsTab:Section({ Name = "Text", Side = "Right" })
+
+textSection:Keybind({
+	Name = "Primary Key",
+	Default = "G",
+	Callback = function(key)
+		print("[Demo] Keybind:", key)
+	end,
+})
+
+textSection:TextInput({
+	Name = "Player Name",
+	Placeholder = "Enter a name...",
+	Default = "",
+	Callback = function(text)
+		print("[Demo] TextInput:", text)
+	end,
+})
+
+local choiceSection = controlsTab:Section({ Name = "Choices", Side = "Right" })
+local radioGroup = choiceSection:RadioButtonGroup()
+radioGroup:RadioButton({
+	Name = "Option A",
+	Default = true,
+	Callback = function()
+		print("[Demo] Radio A")
+	end,
+})
+radioGroup:RadioButton({
+	Name = "Option B",
+	Callback = function()
+		print("[Demo] Radio B")
+	end,
+})
+radioGroup:RadioButton({
+	Name = "Option C",
+	Callback = function()
+		print("[Demo] Radio C")
+	end,
+})
+
+-- Inputs --------------------------------------------------------------------
+local dropdownItems = {
+	{ name = "Apple", icon = ico("apple"), value = "apple" },
+	{ name = "Banana", icon = ico("banana"), value = "banana" },
+	{ name = "Orange", icon = ico("orange"), value = "orange" },
+	{ name = "Grapes", icon = ico("grapes"), value = "grapes" },
+	{ name = "Strawberry", icon = ico("strawberry"), value = "strawberry" },
+	{ name = "Watermelon", icon = ico("watermelon"), value = "watermelon" },
+}
+
+local dropSection = inputsTab:Section({ Name = "Dropdowns", Side = "Left" })
+
+dropSection:Dropdown({
+	Name = "Favourite Fruit",
+	Items = dropdownItems,
+	Default = { "apple" },
+	MaxItemsChoosable = 1,
+	Placeholder = "Pick one...",
+	Callback = function(selected)
+		if selected[1] then
+			print("[Demo] Dropdown (single):", selected[1].name)
+		end
+	end,
+})
+
+dropSection:Dropdown({
+	Name = "Snack Selection (max 2)",
+	Items = dropdownItems,
+	Default = { "apple", "banana" },
+	MaxItemsChoosable = 2,
+	Placeholder = "Pick up to two...",
+	Callback = function(selected)
+		local names = {}
+		for _, item in ipairs(selected) do
+			table.insert(names, item.name)
+		end
+		print("[Demo] Dropdown (multi):", table.concat(names, ", "))
+	end,
+})
+
+dropSection:Dropdown({
+	Name = "Fruit Salad (any amount)",
+	Items = dropdownItems,
+	Default = {},
+	Placeholder = "Choose freely...",
+	Callback = function(selected)
+		print("[Demo] Dropdown (uncapped):", #selected, "items")
+	end,
+})
+
+local colorSection = inputsTab:Section({ Name = "Colors", Side = "Right" })
+
+colorSection:ColorPicker({
+	Name = "Accent Colour",
+	Default = Color3.fromRGB(108, 140, 255),
+	Callback = function(color, alpha)
+		print("[Demo] ColorPicker:", color, "alpha", alpha)
+	end,
+})
+
+colorSection:ColorPicker({
+	Name = "Crosshair Colour",
+	Default = Color3.fromRGB(255, 80, 80),
+	Alpha = 180,
+	Callback = function(color, alpha)
+		print("[Demo] ColorPicker 2:", color, "alpha", alpha)
+	end,
+})
+
+-- Feedback ------------------------------------------------------------------
+local statusSection = feedbackTab:Section({ Name = "System Status", Side = "Left" })
+
+statusSection:Status({
+	Name = "Diagnostics",
+	Entries = {
+		{ "info", "All systems nominal", "green" },
+		{ "alert", "CPU usage high", "orange" },
+		{ "error", "Cache miss detected", "red" },
+		{ "custom", "Custom-tinted entry", Color3.fromRGB(255, 200, 100) },
+	},
+})
+
+local progressSection = feedbackTab:Section({ Name = "Progress", Side = "Left" })
+
+local healthBar = progressSection:ProgressBar({
+	Name = "Health",
+	MinValue = 0,
+	MaxValue = 100,
+	Value = 100,
+	Color = Color3.fromRGB(255, 60, 60),
+	ShowPercentage = true,
+	ShowFraction = true,
+	Animate = true,
+})
+
+local function bindHealth(humanoid)
+	healthBar:SetValue(humanoid.Health)
+	humanoid.HealthChanged:Connect(function(hp)
+		healthBar:SetValue(hp)
+	end)
+end
+do
+	local character = localPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		bindHealth(humanoid)
+	end
+end
+localPlayer.CharacterAdded:Connect(function(character)
+	bindHealth(character:WaitForChild("Humanoid"))
+end)
+
+local downloadBar = progressSection:ProgressBar({
+	Name = "Download",
+	MinValue = 0,
+	MaxValue = 100,
+	Value = 42,
+	ShowPercentage = true,
+	Animate = false,
+})
+
+local downloadDone = false
+progressSection:Button({
+	Name = "Complete download",
+	Callback = function()
+		downloadDone = not downloadDone
+		downloadBar:SetValue(downloadDone and 100 or 42)
+	end,
+})
+
+local toastSection = feedbackTab:Section({ Name = "Notifications", Side = "Right" })
+
+toastSection:Button({
+	Name = "Plain toast",
+	Callback = function()
+		window:Toast({ Title = "Saved", Description = "Settings written to disk." })
+	end,
+})
+
+toastSection:Button({
+	Name = "Alert",
+	Callback = function()
+		window:Alert({ Title = "Alert", Description = "This is an alert notification.", Duration = 4 })
+	end,
+})
+
+toastSection:Button({
+	Name = "Error",
+	Callback = function()
+		window:Error({ Title = "Error", Description = "Something went wrong.", Duration = 4 })
+	end,
+})
+
+toastSection:Button({
+	Name = "Rich Toast",
+	Callback = function()
+		window:Toast({
+			Title = "Update available",
+			Description = "Version 2.0 is ready to install.",
+			Duration = 8,
+			Icon = ico("download"),
+			IconColor = Color3.fromRGB(96, 165, 250),
+			GradientColor = Color3.fromRGB(139, 92, 246),
+			ShowBackground = true,
+			Actions = {
+				{
+					Text = "Install",
+					Callback = function()
+						print("[Demo] Install")
+					end,
+				},
+				{
+					Text = "Later",
+					Callback = function()
+						print("[Demo] Later")
+					end,
+				},
+			},
+		})
+	end,
+})
+
+toastSection:Button({
+	Name = "Wrapped description",
+	Callback = function()
+		window:Toast({
+			Title = "Long notification title that wraps across lines",
+			Description = "A longer description tests wrapping, the glass corner gradient and the action button layout when the text takes several lines.",
+			Duration = 6,
+			TitleColor = Color3.fromRGB(250, 204, 21),
+			Actions = {
+				{
+					Text = "Got it",
+					Callback = function()
+						print("[Demo] long toast acknowledged")
+					end,
+				},
+			},
+		})
+	end,
+})
+
+toastSection:Button({
+	Name = "Stack two toasts",
+	Callback = function()
+		window:Toast({ Title = "First toast", Description = "The stack grows upward from the corner.", Duration = 4 })
+		window:Toast({ Title = "Second toast", Description = "Older toasts stay readable above it.", Duration = 4 })
+	end,
+})
+
+-- Media ---------------------------------------------------------------------
+local mediaSection = mediaTab:Section({ Name = "Video Player", Side = "Left" })
+
+mediaSection:Video({
+	VideoId = "rbxassetid://5670794788",
+	Loop = true,
+	Height = 90,
+})
+
+mediaSection:Paragraph({
+	Title = "Video Element",
+	Description = "The Video component wraps a VideoFrame with the library's stroke, rounding and shadow styling, all theme-aware.",
+})
+
+mediaSection:Carousel({
+	{ "rbxassetid://87662746261506", "image" },
+	{ "rbxassetid://5670794788", "video" },
+	{ "rbxassetid://11094025229", "image" },
+})
+
+local viewportDemo = mediaSection:Viewport({
+	Player = Players.LocalPlayer,
+	Rotate = true,
+	Framing = "UpperBody",
+	Height = 170,
+	Info = {
+		{ Caption = "USERNAME", Key = "Name" },
+		{ Caption = "USER ID", Key = "UserId" },
+		{ Caption = "SESSION", Text = "live" },
+	},
+})
+
+local framingModes = { "Full", "UpperBody", "Torso", "Head" }
+local framingIndex = 2
+
+mediaSection:Button({
+	Name = "Cycle framing",
+	Callback = function()
+		framingIndex = framingIndex % #framingModes + 1
+		viewportDemo:SetFraming(framingModes[framingIndex])
+	end,
+})
+
+local orbitOn = true
+mediaSection:Button({
+	Name = "Toggle rotation",
+	Callback = function()
+		orbitOn = not orbitOn
+		viewportDemo:SetRotate(orbitOn)
+	end,
+})
+
+mediaSection:Button({
+	Name = "Re-bind player (SetPlayer)",
+	Callback = function()
+		viewportDemo:SetPlayer(Players.LocalPlayer)
+	end,
+})
+
+local viewportVariants = mediaTab:Section({ Name = "Viewport Variants", Side = "Right" })
+
+viewportVariants:Paragraph({
+	Title = "Health bar",
+	Description = "The bar beside each viewport fills from the bottom and shifts red to yellow to green with the bound character's humanoid health. HealthBar = false drops it entirely.",
+})
+
+viewportVariants:Viewport({
+	Name = "Viewport only",
+	Player = Players.LocalPlayer,
+	Framing = "Full",
+	Rotate = true,
+	Height = 170,
+})
+
+viewportVariants:Viewport({
+	Name = "Static + custom rows",
+	Player = Players.LocalPlayer,
+	Framing = "Head",
+	Rotate = false,
+	Height = 150,
+	HealthBar = false,
+	Info = {
+		{ Caption = "USERNAME", Key = "Name" },
+		{ Caption = "ACCOUNT AGE", Key = "AccountAge", Suffix = " days" },
+		{ Caption = "STATUS", Text = "in lobby" },
+	},
+})
+
+viewportVariants:Viewport({
+	Name = "Compact card",
+	Player = Players.LocalPlayer,
+	Framing = "Torso",
+	Rotate = true,
+	Height = 120,
+	Info = {},
+})
+
+-- Data ----------------------------------------------------------------------
+local statSection = dataTab:Section({ Name = "Readouts", Side = "Left" })
 
 local scoreStat = statSection:LiveStat({
 	Name = "Score",
@@ -568,7 +1096,7 @@ local timeStat = statSection:LiveStat({
 	Value = 0,
 })
 
-local statControls = statsTab:Section({ Name = "Controls", Side = "Right" })
+local statControls = dataTab:Section({ Name = "Controls", Side = "Right" })
 
 statControls:Button({
 	Name = "Set Score = 100",
@@ -595,7 +1123,7 @@ statControls:Button({
 	end,
 })
 
-local tableSection = statsTab:Section({ Name = "Live Data", Side = "Left" })
+local tableSection = dataTab:Section({ Name = "Live Data", Side = "Left" })
 
 local STATUS_COLORS = {
 	Farming = Color3.fromRGB(74, 200, 120),
@@ -749,7 +1277,7 @@ queueTable:SetRows({
 	{ id = "job_3", Name = "Teleport warmup", Priority = 3, Status = "Queued" },
 })
 
-local tableControls = statsTab:Section({ Name = "Data Controls", Side = "Right" })
+local tableControls = dataTab:Section({ Name = "Data Controls", Side = "Right" })
 
 tableControls:Button({
 	Name = "Bump every score",
@@ -816,7 +1344,7 @@ tableControls:Button({
 	end,
 })
 
-local graphSection = statsTab:Section({ Name = "Graph", Side = "Right" })
+local graphSection = dataTab:Section({ Name = "Graph", Side = "Right" })
 
 local graphSeed = {}
 for index = 1, 18 do
@@ -858,372 +1386,96 @@ graphSection:Button({
 	end,
 })
 
-local switchSection = controlsTab:Section({ Name = "Switches", Side = "Left" })
-
-switchSection:Toggle({
-	Name = "Enable Feature",
-	Default = true,
-	Callback = function(state)
-		print("[Demo] Toggle:", state)
-	end,
-})
-
-switchSection:Toggle({
-	Name = "Dangerous Toggle",
-	Default = false,
-	Confirm = {
-		Enabled = true,
-		Title = "Are you sure?",
-		Description = 'This may cause <font color="#FF5555">performance issues</font>. Continue?',
-		TitleColor = Color3.fromRGB(255, 100, 100),
-		ConfirmText = "Yes, enable it",
-		CancelText = "No, cancel",
-	},
-	Callback = function(state)
-		print("[Demo] Dangerous toggle:", state)
-	end,
-})
-
-local valueSection = controlsTab:Section({ Name = "Values", Side = "Left" })
-
-valueSection:Slider({
-	Name = "Smoothness",
-	Min = 0,
-	Max = 100,
-	Default = 50,
-	Precision = 1,
-	Callback = function(v)
-		print("[Demo] Slider:", v)
-	end,
-})
-
-valueSection:Stepper({
-	Name = "Ammo Count",
-	Min = 0,
-	Max = 100,
-	Default = 30,
-	Step = 5,
-	Integer = true,
-	Callback = function(v)
-		print("[Demo] Stepper:", v)
-	end,
-})
-
-local textSection = controlsTab:Section({ Name = "Text", Side = "Right" })
-
-textSection:Keybind({
-	Name = "Primary Key",
-	Default = "G",
-	Callback = function(key)
-		print("[Demo] Keybind:", key)
-	end,
-})
-
-textSection:TextInput({
-	Name = "Player Name",
-	Placeholder = "Enter a name...",
-	Default = "",
-	Callback = function(text)
-		print("[Demo] TextInput:", text)
-	end,
-})
-
-local choiceSection = controlsTab:Section({ Name = "Choices", Side = "Right" })
-local radioGroup = choiceSection:RadioButtonGroup()
-radioGroup:RadioButton({
-	Name = "Option A",
-	Default = true,
-	Callback = function()
-		print("[Demo] Radio A")
-	end,
-})
-radioGroup:RadioButton({
-	Name = "Option B",
-	Callback = function()
-		print("[Demo] Radio B")
-	end,
-})
-radioGroup:RadioButton({
-	Name = "Option C",
-	Callback = function()
-		print("[Demo] Radio C")
-	end,
-})
-
-local dropdownItems = {
-	{ name = "Apple", icon = ico("apple"), value = "apple" },
-	{ name = "Banana", icon = ico("banana"), value = "banana" },
-	{ name = "Orange", icon = ico("orange"), value = "orange" },
-	{ name = "Grapes", icon = ico("grapes"), value = "grapes" },
-	{ name = "Strawberry", icon = ico("strawberry"), value = "strawberry" },
-	{ name = "Watermelon", icon = ico("watermelon"), value = "watermelon" },
-}
-
-local dropSection = inputsTab:Section({ Name = "Dropdowns", Side = "Left" })
-
-dropSection:Dropdown({
-	Name = "Favourite Fruit",
-	Items = dropdownItems,
-	Default = { "apple" },
-	MaxItemsChoosable = 1,
-	Placeholder = "Pick one...",
-	Callback = function(selected)
-		if selected[1] then
-			print("[Demo] Dropdown (single):", selected[1].name)
-		end
-	end,
-})
-
-dropSection:Dropdown({
-	Name = "Snack Selection (max 2)",
-	Items = dropdownItems,
-	Default = { "apple", "banana" },
-	MaxItemsChoosable = 2,
-	Placeholder = "Pick up to two...",
-	Callback = function(selected)
-		local names = {}
-		for _, item in ipairs(selected) do
-			table.insert(names, item.name)
-		end
-		print("[Demo] Dropdown (multi):", table.concat(names, ", "))
-	end,
-})
-
-dropSection:Dropdown({
-	Name = "Fruit Salad (any amount)",
-	Items = dropdownItems,
-	Default = {},
-	Placeholder = "Choose freely...",
-	Callback = function(selected)
-		print("[Demo] Dropdown (uncapped):", #selected, "items")
-	end,
-})
-
-local colorSection = inputsTab:Section({ Name = "Colors", Side = "Right" })
-
-colorSection:ColorPicker({
-	Name = "Accent Colour",
-	Default = Color3.fromRGB(108, 140, 255),
-	Callback = function(color, alpha)
-		print("[Demo] ColorPicker:", color, "alpha", alpha)
-	end,
-})
-
-colorSection:ColorPicker({
-	Name = "Crosshair Colour",
-	Default = Color3.fromRGB(255, 80, 80),
-	Alpha = 180,
-	Callback = function(color, alpha)
-		print("[Demo] ColorPicker 2:", color, "alpha", alpha)
-	end,
-})
-
-local statusSection = feedbackTab:Section({ Name = "System Status", Side = "Left" })
-
-statusSection:Status({
-	Name = "Diagnostics",
-	Entries = {
-		{ "info", "All systems nominal", "green" },
-		{ "alert", "CPU usage high", "orange" },
-		{ "error", "Cache miss detected", "red" },
-		{ "custom", "Custom-tinted entry", Color3.fromRGB(255, 200, 100) },
-	},
-})
-
-local progressSection = feedbackTab:Section({ Name = "Progress", Side = "Left" })
-
-local healthBar = progressSection:ProgressBar({
-	Name = "Health",
-	MinValue = 0,
-	MaxValue = 100,
-	Value = 100,
-	Color = Color3.fromRGB(255, 60, 60),
-	ShowPercentage = true,
-	ShowFraction = true,
-	Animate = true,
-})
-
-local function bindHealth(humanoid)
-	healthBar:SetValue(humanoid.Health)
-	humanoid.HealthChanged:Connect(function(hp)
-		healthBar:SetValue(hp)
-	end)
-end
-do
-	local character = localPlayer.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		bindHealth(humanoid)
-	end
-end
-localPlayer.CharacterAdded:Connect(function(character)
-	bindHealth(character:WaitForChild("Humanoid"))
-end)
-
-progressSection:ProgressBar({
-	Name = "Download",
-	MinValue = 0,
-	MaxValue = 100,
-	Value = 42,
-	ShowPercentage = true,
-	Animate = false,
-})
-
-local toastSection = feedbackTab:Section({ Name = "Notifications", Side = "Right" })
-
-toastSection:Button({
-	Name = "Alert",
-	Callback = function()
-		window:Alert({ Title = "Alert", Description = "This is an alert notification.", Duration = 4 })
-	end,
-})
-
-toastSection:Button({
-	Name = "Error",
-	Callback = function()
-		window:Error({ Title = "Error", Description = "Something went wrong.", Duration = 4 })
-	end,
-})
-
-toastSection:Button({
-	Name = "Rich Toast",
-	Callback = function()
-		window:Toast({
-			Title = "Update available",
-			Description = "Version 2.0 is ready to install.",
-			Duration = 8,
-			Icon = ico("download"),
-			IconColor = Color3.fromRGB(96, 165, 250),
-			GradientColor = Color3.fromRGB(139, 92, 246),
-			ShowBackground = true,
-			Actions = {
-				{
-					Text = "Install",
-					Callback = function()
-						print("[Demo] Install")
-					end,
-				},
-				{
-					Text = "Later",
-					Callback = function()
-						print("[Demo] Later")
-					end,
-				},
-			},
-		})
-	end,
-})
-
-local mediaSection = mediaTab:Section({ Name = "Video Player", Side = "Left" })
-
-mediaSection:Video({
-	VideoId = "rbxassetid://5670794788",
-	Loop = true,
-	Height = 90,
-})
-
-mediaSection:Paragraph({
-	Title = "Video Element",
-	Description = "The Video component wraps a VideoFrame with the library's stroke, rounding and shadow styling, all theme-aware.",
-})
-
-mediaSection:Carousel({
-	{ "rbxassetid://87662746261506", "image" },
-	{ "rbxassetid://5670794788", "video" },
-	{ "rbxassetid://11094025229", "image" },
-})
-
-local viewportDemo = mediaSection:Viewport({
-	Player = Players.LocalPlayer,
-	Rotate = true,
-	Framing = "UpperBody",
-	Height = 170,
-	Info = {
-		{ Caption = "USERNAME", Key = "Name" },
-		{ Caption = "USER ID", Key = "UserId" },
-		{ Caption = "SESSION", Text = "live" },
-	},
-})
-
-local framingModes = { "Full", "UpperBody", "Torso", "Head" }
-local framingIndex = 2
-
-mediaSection:Button({
-	Name = "Cycle framing",
-	Callback = function()
-		framingIndex = framingIndex % #framingModes + 1
-		viewportDemo:SetFraming(framingModes[framingIndex])
-	end,
-})
-
-local orbitOn = true
-mediaSection:Button({
-	Name = "Toggle rotation",
-	Callback = function()
-		orbitOn = not orbitOn
-		viewportDemo:SetRotate(orbitOn)
-	end,
-})
-
-mediaSection:Button({
-	Name = "Re-bind player (SetPlayer)",
-	Callback = function()
-		viewportDemo:SetPlayer(Players.LocalPlayer)
-	end,
-})
-
-local viewportVariants = mediaTab:Section({ Name = "Viewport Variants", Side = "Right" })
-
-viewportVariants:Paragraph({
-	Title = "Health bar",
-	Description = "The bar beside each viewport fills from the bottom and shifts red to yellow to green with the bound character's humanoid health. HealthBar = false drops it entirely.",
-})
-
-viewportVariants:Viewport({
-	Name = "Viewport only",
-	Player = Players.LocalPlayer,
-	Framing = "Full",
-	Rotate = true,
-	Height = 170,
-})
-
-viewportVariants:Viewport({
-	Name = "Static + custom rows",
-	Player = Players.LocalPlayer,
-	Framing = "Head",
-	Rotate = false,
-	Height = 150,
-	HealthBar = false,
-	Info = {
-		{ Caption = "USERNAME", Key = "Name" },
-		{ Caption = "ACCOUNT AGE", Key = "AccountAge", Suffix = " days" },
-		{ Caption = "STATUS", Text = "in lobby" },
-	},
-})
-
-viewportVariants:Viewport({
-	Name = "Compact card",
-	Player = Players.LocalPlayer,
-	Framing = "Torso",
-	Rotate = true,
-	Height = 120,
-	Info = {},
-})
-
-local settingsSection = settingsTab:Section({ Name = "General", Side = "Left" })
+-- Settings tab --------------------------------------------------------------
+local settingsSection = settingsTab:Section({ Name = "Settings Window", Side = "Left" })
 settingsSection:Paragraph({
-	Title = "Settings",
-	Description = "The Settings tab also hosts the Themes card grid that the library builds automatically. Use the dropdown opposite to switch themes live and watch every element crossfade.",
+	Title = "Settings pages",
+	Description = "The gear in the title bar opens the built-in settings window: Themes, Theme Creator, UI Settings, Configs and Info. Your custom Keybinds, Macros and Locked Page entries are appended after them.",
 })
 
 settingsSection:Button({
-	Name = "Show changelog",
+	Name = "Open Themes page",
 	Callback = function()
-		if window.Changelog then
-			window.Changelog:Show()
-		else
-			window:Toast({ Title = "Changelog", Description = "No Changelog entries were passed to CreateWindow." })
+		openSettingsPage("Themes")
+	end,
+})
+settingsSection:Button({
+	Name = "Open Theme Creator page",
+	Callback = function()
+		openSettingsPage("Theme Creator")
+	end,
+})
+settingsSection:Button({
+	Name = "Open UI Settings page",
+	Callback = function()
+		openSettingsPage("UI Settings")
+	end,
+})
+settingsSection:Button({
+	Name = "Open Configs page",
+	Callback = function()
+		openSettingsPage("Configs")
+	end,
+})
+settingsSection:Button({
+	Name = "Open Info page",
+	Callback = function()
+		openSettingsPage("Info")
+	end,
+})
+
+local customSettingsSection = settingsTab:Section({ Name = "Custom & Locked Pages", Side = "Left" })
+customSettingsSection:Paragraph({
+	Title = "Custom settings pages",
+	Description = "Keybinds and Macros come from the SettingsPages array. Locked Page was created with Locked = true and a LockReason, so NavigateTo refuses it until it is unlocked here.",
+})
+
+customSettingsSection:Button({
+	Name = "Open Keybinds page",
+	Callback = function()
+		openSettingsPage("Keybinds")
+	end,
+})
+customSettingsSection:Button({
+	Name = "Open Macros page",
+	Callback = function()
+		openSettingsPage("Macros")
+	end,
+})
+customSettingsSection:Button({
+	Name = "Open Locked Page",
+	Callback = function()
+		openSettingsPage("Locked Page")
+	end,
+})
+customSettingsSection:Button({
+	Name = "Unlock Locked Page",
+	Callback = function()
+		local page = findSettingsPage("Locked Page")
+		if not page then
+			return
 		end
+		page:Unlock()
+		window:Toast({
+			Title = "Settings page unlocked",
+			Description = "Open Locked Page from the custom pages list.",
+			Duration = 3,
+		})
+	end,
+})
+customSettingsSection:Button({
+	Name = "Lock Locked Page",
+	Callback = function()
+		local page = findSettingsPage("Locked Page")
+		if not page then
+			return
+		end
+		page:Lock("Unlock from the Settings tab")
+		window:Toast({
+			Title = "Settings page locked",
+			Description = "NavigateTo refuses Locked Page again.",
+			Duration = 3,
+		})
 	end,
 })
 
@@ -1252,7 +1504,402 @@ themeSection:Dropdown({
 	end,
 })
 
-local consoleSection = settingsTab:Section({ Name = "Console", Side = "Left" })
+local windowSection = settingsTab:Section({ Name = "Window API", Side = "Right" })
+
+windowSection:Button({
+	Name = "Show script changelog",
+	Callback = function()
+		if window.Changelog then
+			window.Changelog:Show()
+		else
+			window:Toast({ Title = "Changelog", Description = "No Changelog entries were passed to CreateWindow." })
+		end
+	end,
+})
+
+windowSection:Button({
+	Name = "Show Aetheris changelog",
+	Callback = function()
+		if window.AetherisChangelog then
+			window.AetherisChangelog:Show()
+		else
+			window:Toast({ Title = "Changelog", Description = "This build does not expose the library changelog." })
+		end
+	end,
+})
+
+windowSection:Button({
+	Name = "Set custom title (SetTitle)",
+	Callback = function()
+		window:SetTitle("Aetheris Custom")
+	end,
+})
+
+windowSection:Button({
+	Name = "Restore title (SetTitle)",
+	Callback = function()
+		window:SetTitle("Aetheris")
+	end,
+})
+
+windowSection:Button({
+	Name = "Copy sample (CopyToClipboard)",
+	Callback = function()
+		window:CopyToClipboard("Aetheris 1.17.0 demo", "Sample text")
+	end,
+})
+
+windowSection:Button({
+	Name = "Minimize / restore",
+	Callback = function()
+		window:ToggleMinimize()
+	end,
+})
+
+-- Locks ---------------------------------------------------------------------
+local foldTarget = locksTab:Section({ Name = "Fold target", Side = "Left" })
+foldTarget:Paragraph({
+	Title = "Collapsible sections",
+	Description = "Click the section header to fold it with the clipped slide animation ported from Rayfield Gen 2. The buttons on the right drive the same SetCollapsed API.",
+})
+foldTarget:Label({
+	Text = "This section folds from its header or through Collapse, Expand and ToggleCollapsed.",
+	ShowContainer = false,
+	ShowStroke = false,
+})
+
+local lockSection = locksTab:Section({ Name = "Lockable Components", Side = "Left" })
+lockSection:Paragraph({
+	Title = "Presentation locks",
+	Description = "Locking dims a row, covers it with a scrim and blocks pointer input. It is a visual convenience, not access control; check window:IsPremium() for anything that matters. Programmatic setters keep working while locked.",
+})
+
+local lockables = {}
+local lockStatus = lockSection:Status({
+	Name = "Lock status",
+	Entries = {
+		{ "locks", "Locked 0 / 0", "green" },
+		{ "vault", "Vault tab locked", "orange" },
+	},
+})
+
+local function registerLock(name, component)
+	lockables[#lockables + 1] = { name = name, component = component }
+	return component
+end
+
+registerLock(
+	"Toggle",
+	lockSection:Toggle({
+		Name = "Lockable toggle",
+		Default = true,
+		Callback = function(state)
+			print("[Demo] Lockable toggle:", state)
+		end,
+	})
+)
+
+registerLock(
+	"Button",
+	lockSection:Button({
+		Name = "Lockable button",
+		Callback = function()
+			print("[Demo] Lockable button clicked")
+		end,
+	})
+)
+
+local lockSlider = registerLock(
+	"Slider",
+	lockSection:Slider({
+		Name = "Lockable slider",
+		Min = 0,
+		Max = 100,
+		Default = 40,
+		Increment = 5,
+		Callback = function(value)
+			print("[Demo] Lockable slider:", value)
+		end,
+	})
+)
+
+local lockStepper = registerLock(
+	"Stepper",
+	lockSection:Stepper({
+		Name = "Lockable stepper",
+		Min = 0,
+		Max = 50,
+		Default = 12,
+		Step = 1,
+		Integer = true,
+		Callback = function(value)
+			print("[Demo] Lockable stepper:", value)
+		end,
+	})
+)
+
+local lockInput = registerLock(
+	"TextInput",
+	lockSection:TextInput({
+		Name = "Lockable input",
+		Placeholder = "Type here...",
+		Default = "",
+		Callback = function(text)
+			print("[Demo] Lockable input:", text)
+		end,
+	})
+)
+
+registerLock(
+	"Dropdown",
+	lockSection:Dropdown({
+		Name = "Lockable dropdown",
+		Items = dropdownItems,
+		Default = { "apple" },
+		MaxItemsChoosable = 1,
+		Placeholder = "Pick one...",
+		Callback = function(selected)
+			if selected[1] then
+				print("[Demo] Lockable dropdown:", selected[1].name)
+			end
+		end,
+	})
+)
+
+registerLock(
+	"ColorPicker",
+	lockSection:ColorPicker({
+		Name = "Lockable colour",
+		Default = Color3.fromRGB(108, 140, 255),
+		Callback = function(color)
+			print("[Demo] Lockable colour:", color)
+		end,
+	})
+)
+
+local lockRadio = lockSection:RadioButtonGroup()
+lockRadio:RadioButton({
+	Name = "Radio one",
+	Default = true,
+	Callback = function()
+		print("[Demo] Lockable radio one")
+	end,
+})
+lockRadio:RadioButton({
+	Name = "Radio two",
+	Callback = function()
+		print("[Demo] Lockable radio two")
+	end,
+})
+registerLock("Radio group", lockRadio)
+
+local function refreshLockStatus()
+	local lockedCount = 0
+	for _, entry in ipairs(lockables) do
+		if entry.component:IsLocked() then
+			lockedCount += 1
+		end
+	end
+	lockStatus:SetEntry(
+		"locks",
+		string.format("Locked %d / %d", lockedCount, #lockables),
+		if lockedCount > 0 then "orange" else "green"
+	)
+	local vaultLocked = vaultTab:IsLocked()
+	lockStatus:SetEntry(
+		"vault",
+		if vaultLocked then "Vault tab locked" else "Vault tab unlocked",
+		if vaultLocked then "orange" else "green"
+	)
+end
+
+local lockControls = locksTab:Section({ Name = "Lock controls", Side = "Right" })
+lockControls:Paragraph({
+	Title = "Lock all / unlock all",
+	Description = "Every control here is registered with registerLock and counted in Lock status. Locking blocks pointer input, while programmatic setters keep working.",
+})
+lockControls:Button({
+	Name = "Lock all",
+	Callback = function()
+		for _, entry in ipairs(lockables) do
+			entry.component:Lock("Locked from Lock controls")
+		end
+		refreshLockStatus()
+	end,
+})
+lockControls:Button({
+	Name = "Unlock all",
+	Callback = function()
+		for _, entry in ipairs(lockables) do
+			entry.component:Unlock()
+		end
+		refreshLockStatus()
+	end,
+})
+lockControls:Button({
+	Name = "Lock next unlocked",
+	Callback = function()
+		for _, entry in ipairs(lockables) do
+			if not entry.component:IsLocked() then
+				entry.component:Lock("Locked from Lock controls")
+				refreshLockStatus()
+				print("[Demo] Locked", entry.name)
+				return
+			end
+		end
+		window:Toast({ Title = "All locked", Description = "Every registered control is already locked.", Duration = 3 })
+	end,
+})
+lockControls:Button({
+	Name = "Set slider 75 (programmatic)",
+	Callback = function()
+		lockSlider:UpdateValue(75)
+		print("[Demo] Lockable slider set while " .. (lockSlider:IsLocked() and "locked" or "unlocked"))
+	end,
+})
+lockControls:Button({
+	Name = "Set stepper 42 (programmatic)",
+	Callback = function()
+		lockStepper:SetValue(42)
+		print("[Demo] Lockable stepper set while " .. (lockStepper:IsLocked() and "locked" or "unlocked"))
+	end,
+})
+lockControls:Button({
+	Name = "Set input text (programmatic)",
+	Callback = function()
+		lockInput:SetText("Programmatic")
+		print("[Demo] Lockable input set while " .. (lockInput:IsLocked() and "locked" or "unlocked"))
+	end,
+})
+lockControls:Button({
+	Name = "Read back values",
+	Callback = function()
+		local summary = string.format(
+			"slider %.1f, stepper %d, input '%s'",
+			lockSlider:GetValue(),
+			lockStepper:GetValue(),
+			lockInput:GetText()
+		)
+		print("[Demo] " .. summary)
+		window:Toast({ Title = "Lockable values", Description = summary, Duration = 4 })
+	end,
+})
+
+local vaultToggle
+local function setVaultLocked(locked, notify)
+	if locked then
+		vaultTab:Lock("Unlock from the Locks tab")
+	else
+		vaultTab:Unlock()
+	end
+	if vaultToggle then
+		vaultToggle:UpdateState(not locked)
+	end
+	refreshLockStatus()
+	if locked and window.TabGroup and window.TabGroup.ActiveTab == vaultTab then
+		window:NavigateTo("Home")
+	end
+	if notify then
+		window:Toast({
+			Title = if locked then "Vault locked" else "Vault unlocked",
+			Description = if locked
+				then "The tab can no longer be opened."
+				else "NavigateTo('Vault') or click the Vault tab now works.",
+			Duration = 3,
+		})
+	end
+end
+
+local vaultSection = locksTab:Section({ Name = "Locked tab: Vault", Side = "Right" })
+vaultSection:Paragraph({
+	Title = "Locked tabs",
+	Description = "The Vault tab was created with Locked = true and a LockReason. It cannot be selected while locked, and NavigateTo('Vault') returns false. Unlock it here to visit the page.",
+})
+vaultSection:Button({
+	Name = "Try NavigateTo('Vault')",
+	Callback = function()
+		if window:NavigateTo("Vault") then
+			print("[Demo] NavigateTo('Vault') succeeded")
+		else
+			print("[Demo] NavigateTo('Vault') refused: tab is locked")
+			window:Toast({
+				Title = "Vault is locked",
+				Description = "Unlock the Vault tab before navigating to it.",
+				Duration = 3,
+			})
+		end
+	end,
+})
+vaultToggle = vaultSection:Toggle({
+	Name = "Vault tab unlocked",
+	Default = false,
+	Callback = function(on)
+		setVaultLocked(not on, true)
+	end,
+})
+
+local foldControls = locksTab:Section({ Name = "Fold controls", Side = "Right" })
+foldControls:Paragraph({
+	Title = "Fold API",
+	Description = "Collapse and Expand animate the clipped fold; pass true for an instant snap. ToggleCollapsed flips the current state.",
+})
+foldControls:Button({
+	Name = "Collapse fold target",
+	Callback = function()
+		foldTarget:Collapse()
+	end,
+})
+foldControls:Button({
+	Name = "Expand fold target",
+	Callback = function()
+		foldTarget:Expand()
+	end,
+})
+foldControls:Button({
+	Name = "Toggle fold target",
+	Callback = function()
+		foldTarget:ToggleCollapsed()
+	end,
+})
+foldControls:Button({
+	Name = "Collapse instantly",
+	Callback = function()
+		foldTarget:Collapse(true)
+	end,
+})
+foldControls:Button({
+	Name = "Read fold state",
+	Callback = function()
+		local collapsed = foldTarget:IsCollapsed()
+		print("[Demo] Fold target collapsed:", collapsed)
+		window:Toast({
+			Title = "Fold state",
+			Description = collapsed and "Fold target is collapsed." or "Fold target is expanded.",
+			Duration = 2.5,
+		})
+	end,
+})
+
+local searchableFold = locksTab:Section({
+	Name = "Collapsed search target",
+	Side = "Right",
+	Collapsible = true,
+	Collapsed = true,
+})
+searchableFold:Paragraph({
+	Title = "Quantum Anchor",
+	Description = "This section starts collapsed. Search 'quantum' from any page and the section opens by itself while the query matches; clear the query and it folds back.",
+})
+searchableFold:Label({
+	Text = "Quantum Anchor label inside a collapsed section",
+	ShowContainer = false,
+	ShowStroke = false,
+})
+
+refreshLockStatus()
+
+-- Developer -----------------------------------------------------------------
+local consoleSection = developerTab:Section({ Name = "Console", Side = "Left" })
 
 local demoConsole = consoleSection:Console({
 	Name = "Output",
@@ -1264,7 +1911,7 @@ local demoConsole = consoleSection:Console({
 })
 
 local consoleLine = 0
-local consoleControls = settingsTab:Section({ Name = "Console Controls", Side = "Right" })
+local consoleControls = developerTab:Section({ Name = "Console Controls", Side = "Right" })
 
 consoleControls:Button({
 	Name = "Append a line",
@@ -1299,7 +1946,7 @@ consoleControls:Button({
 	end,
 })
 
-local codeSection = settingsTab:Section({ Name = "CodeView", Side = "Left" })
+local codeSection = developerTab:Section({ Name = "CodeView", Side = "Left" })
 
 local demoCode = codeSection:CodeView({
 	Name = "Highlighted (view only)",
@@ -1324,7 +1971,7 @@ end]==],
 	end,
 })
 
-local codeControls = settingsTab:Section({ Name = "CodeView Editable", Side = "Right" })
+local codeControls = developerTab:Section({ Name = "CodeView Editable", Side = "Right" })
 
 local demoCodeEdit = codeControls:CodeView({
 	Name = "Click the code to edit",
@@ -1352,26 +1999,304 @@ codeControls:Button({
 	end,
 })
 
+local demoLanguage = "javascript"
 codeControls:Button({
 	Name = "Swap language (SetLanguage)",
 	Callback = function()
-		local nextLang = if demoCodeEdit:GetContent():find("local") then "javascript" else "lua"
-		demoCodeEdit:SetLanguage(nextLang)
-		print("[Aetheris Demo] language ->", nextLang)
+		demoLanguage = if demoLanguage == "lua" then "javascript" else "lua"
+		demoCodeEdit:SetLanguage(demoLanguage)
+		print("[Aetheris Demo] language ->", demoLanguage)
 	end,
 })
 
+local executorSection = developerTab:Section({ Name = "Executor Detection", Side = "Left" })
+executorSection:Paragraph({
+	Title = "Executor detection",
+	Description = "Checks which executor-only globals exist in this environment. Studio reports no executor functions; an executor lists its name, hooks, filesystem, clipboard, custom assets, request APIs and extra helpers. Detection is informational only.",
+})
+
+local executorStatus = executorSection:Status({
+	Name = "Environment",
+	Entries = {
+		{ "env", "Not scanned", "orange" },
+		{ "executor", "Not scanned", "orange" },
+		{ "hooks", "Not scanned", "orange" },
+		{ "files", "Not scanned", "orange" },
+		{ "clipboard", "Not scanned", "orange" },
+		{ "assets", "Not scanned", "orange" },
+		{ "network", "Not scanned", "orange" },
+		{ "extra", "Not scanned", "orange" },
+	},
+})
+
+local executorLogSection = developerTab:Section({ Name = "Detection Output", Side = "Right" })
+executorLogSection:Paragraph({
+	Title = "Capability checks",
+	Description = "The top of the output records RunService:IsStudio() and identifyexecutor when present. getfenv(0) is read inside pcall so plain Roblox clients fall back to an empty table instead of erroring.",
+})
+
+local detectionConsole = executorLogSection:Console({
+	Name = "Capability checks",
+	Height = 150,
+	Follow = true,
+	MaxLines = 100,
+	Text = "Press Run detection to scan this environment.",
+})
+
+local function executorEnvironment()
+	local ok, env = pcall(function()
+		return getfenv(0)
+	end)
+	if ok and type(env) == "table" then
+		return env
+	end
+	return {}
+end
+
+local function hasEnvFunction(env, name)
+	return type(rawget(env, name)) == "function"
+end
+
+local function collectEnvFunctions(env, names)
+	local present = {}
+	for _, name in ipairs(names) do
+		if hasEnvFunction(env, name) then
+			present[#present + 1] = name
+		end
+	end
+	return present
+end
+
+local function summarizeNames(list)
+	if #list == 0 then
+		return "None"
+	end
+	if #list <= 2 then
+		return table.concat(list, ", ")
+	end
+	return string.format("%d found (%s...)", #list, table.concat({ list[1], list[2] }, ", "))
+end
+
+local function runExecutorDetection(notify)
+	local env = executorEnvironment()
+	local studio = RunService:IsStudio()
+
+	local executorName, executorVersion = nil, nil
+	local identify = rawget(env, "identifyexecutor")
+	if type(identify) == "function" then
+		local ok, name, version = pcall(identify)
+		if ok then
+			if type(name) == "string" and name ~= "" then
+				executorName = name
+			end
+			if type(version) == "string" and version ~= "" then
+				executorVersion = version
+			end
+		end
+	end
+	if not executorName then
+		local altIdentify = rawget(env, "getexecutorname")
+		if type(altIdentify) == "function" then
+			local ok, name = pcall(altIdentify)
+			if ok and type(name) == "string" and name ~= "" then
+				executorName = name
+			end
+		end
+	end
+
+	local hooks = collectEnvFunctions(env, {
+		"hookfunction",
+		"hookmetamethod",
+		"replaceclosure",
+		"getconnections",
+		"firesignal",
+		"sethiddenproperty",
+		"getrawmetatable",
+		"setreadonly",
+		"checkcaller",
+	})
+	local files = collectEnvFunctions(env, {
+		"writefile",
+		"readfile",
+		"appendfile",
+		"isfile",
+		"listfiles",
+		"makefolder",
+		"delfile",
+	})
+	local clipboard = collectEnvFunctions(env, {
+		"setclipboard",
+		"toclipboard",
+		"setrbxclipboard",
+		"getclipboard",
+	})
+	local assets = collectEnvFunctions(env, { "getcustomasset", "getsynasset" })
+	local extras = collectEnvFunctions(env, {
+		"loadstring",
+		"getgenv",
+		"gethui",
+		"setfpscap",
+		"queue_on_teleport",
+		"queueonteleport",
+		"cloneref",
+		"firetouchinterest",
+		"fireclickdetector",
+		"decompile",
+	})
+	local network = {}
+	if hasEnvFunction(env, "request") then
+		network[#network + 1] = "request"
+	end
+	if hasEnvFunction(env, "http_request") then
+		network[#network + 1] = "http_request"
+	end
+	if type(rawget(env, "syn")) == "table" then
+		network[#network + 1] = "syn table"
+	end
+	local httpApi = rawget(env, "http")
+	if type(httpApi) == "table" then
+		network[#network + 1] = "http table"
+		if type(rawget(httpApi, "request")) == "function" then
+			network[#network + 1] = "http.request"
+		end
+	end
+
+	local detected = executorName ~= nil or #hooks > 0 or #files > 0 or hasEnvFunction(env, "gethui")
+	local executorLabel = if executorName
+		then executorName .. (executorVersion and (" " .. executorVersion) or "")
+		elseif studio then "not detected (Studio)"
+		else "not detected"
+	local present = "green"
+	local missing = "orange"
+
+	executorStatus:SetEntry(
+		"env",
+		if detected
+			then "Executor environment"
+			elseif studio then "Studio (plain Roblox)"
+			else "Plain Roblox environment",
+		if detected then present else missing
+	)
+	executorStatus:SetEntry("executor", executorLabel, if executorName then present else missing)
+	executorStatus:SetEntry("hooks", summarizeNames(hooks), if #hooks > 0 then present else missing)
+	executorStatus:SetEntry("files", summarizeNames(files), if #files > 0 then present else missing)
+	executorStatus:SetEntry("clipboard", summarizeNames(clipboard), if #clipboard > 0 then present else missing)
+	executorStatus:SetEntry("assets", summarizeNames(assets), if #assets > 0 then present else missing)
+	executorStatus:SetEntry("network", summarizeNames(network), if #network > 0 then present else missing)
+	executorStatus:SetEntry("extra", summarizeNames(extras), if #extras > 0 then present else missing)
+
+	local lines = {
+		string.format("RunService:IsStudio() = %s", tostring(studio)),
+		string.format("identifyexecutor       %s", executorLabel),
+		string.format("hooks                  %s", summarizeNames(hooks)),
+		string.format("filesystem             %s", summarizeNames(files)),
+		string.format("clipboard              %s", summarizeNames(clipboard)),
+		string.format("custom assets          %s", summarizeNames(assets)),
+		string.format("network                %s", summarizeNames(network)),
+		string.format("extra                  %s", summarizeNames(extras)),
+	}
+	detectionConsole:Clear()
+	for _, line in ipairs(lines) do
+		detectionConsole:Append(line)
+		if notify then
+			print("[Aetheris Demo] [detect] " .. line)
+		end
+	end
+	if notify then
+		window:Toast({
+			Title = "Detection finished",
+			Description = if detected
+				then "Executor functions found; see Environment."
+				else "No executor functions found; see Environment.",
+			Duration = 3,
+		})
+	end
+end
+
+executorSection:Button({
+	Name = "Run detection",
+	Callback = function()
+		runExecutorDetection(true)
+	end,
+})
+runExecutorDetection(false)
+
+-- Premium -------------------------------------------------------------------
+local premiumSection = premiumTab:Section({ Name = "Premium tools", Side = "Left" })
+
+premiumSection:Paragraph({
+	Title = "Premium mode",
+	Description = "This tab and the button below carry Premium = true. The switch is deliberately left unmarked so you can relock or unlock them without changing your key.",
+})
+
+-- Not premium-marked, so it stays clickable after premium mode locks everything else.
+premiumSection:Toggle({
+	Name = "Premium mode",
+	Default = window:IsPremiumMode(),
+	Callback = function(on)
+		window:SetPremiumMode(on)
+		window:Toast({
+			Title = on and "Premium mode on" or "Premium mode off",
+			Description = on and "Premium items are unlocked." or "Premium items are locked.",
+			Duration = 3,
+		})
+	end,
+})
+
+premiumSection:Button({
+	Name = "Premium action",
+	Premium = true,
+	Callback = function()
+		-- Locks only shape the UI; check IsPremium() for anything that matters.
+		if not window:IsPremium() then
+			window:Toast({
+				Title = "Premium required",
+				Description = "This key did not pass the premium check.",
+				Duration = 4,
+			})
+			return
+		end
+		print("[Aetheris Demo] premium action ran")
+	end,
+})
+
+local premiumInfo = premiumTab:Section({ Name = "Access checks", Side = "Right" })
+
+premiumInfo:Paragraph({
+	Title = "Verified access",
+	Description = "window:IsPremium() only reports true when KeySystem.Premium.Check accepted the key. Client locks are a convenience and never access control.",
+	Premium = true,
+})
+
+-- Vault (locked tab) --------------------------------------------------------
+local vaultContent = vaultTab:Section({ Name = "Vault", Side = "Left" })
+vaultContent:Paragraph({
+	Title = "Unlocked Vault",
+	Description = "You reached the Vault tab after unlocking it from the Locks tab. Locked tabs refuse clicks and NavigateTo returns false while their lock is on.",
+})
+vaultContent:Label({
+	Text = "Vault contents are only reachable while the tab is unlocked.",
+	ShowContainer = false,
+	ShowStroke = false,
+})
+vaultContent:Button({
+	Name = "Lock Vault again",
+	Callback = function()
+		setVaultLocked(true, true)
+	end,
+})
+
+-- Placeholder pages ---------------------------------------------------------
 local function stubPage(tab, description)
 	local section = tab:Section({ Name = tab.Name .. " Page", Side = "Left" })
 	section:Paragraph({ Title = tab.Name, Description = description })
-	section:Label({ Text = "Placeholder content — this page exists to test pill scrolling." })
+	section:Label({ Text = "Placeholder content - this page exists to test pill scrolling." })
 end
 
 stubPage(farmTab, "A stand-in farming page. Scroll the sidebar or the minimize pill to reach it.")
 stubPage(followTab, "A stand-in follow page, kept clickable so tab switching and fades stay exercised.")
 stubPage(spotsTab, "A stand-in teleport-spot page with no live logic behind the controls.")
 stubPage(extraTab, "The last filler page; the pill should scroll cleanly to it without clipping.")
-
 local benchResults = benchTab:Section({ Name = "Results", Side = "Left" })
 local benchControls = benchTab:Section({ Name = "Data Table", Side = "Right" })
 
@@ -2752,11 +3677,14 @@ benchControls:Button({
 })
 
 print(
-	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Stats, Settings, Farm, Follow, Spots, Extra, Premium, Plugins, Benchmark"
+	"[Aetheris Demo] Window built. Tabs: Home, Controls, Inputs, Feedback, Media, Data, Settings, Locks, Developer, Premium, Vault, Plugins, Benchmark, Farm, Follow, Spots, Extra"
 )
 print("[Aetheris Demo] Active tab:", window.TabGroup.ActiveTab.Name)
 print(
-	"[Aetheris Demo] All components exercised: Toggle, Slider, Keybind, TextInput, Stepper, RadioButton(Group), Dropdown, ColorPicker, Status, ProgressBar, Button, Label, Paragraph, Divider, Video, LiveStat, Console, CodeView, DataTable, Graph."
+	"[Aetheris Demo] All components exercised: Toggle, Slider, Keybind, TextInput, Stepper, RadioButton(Group), Dropdown, ColorPicker, Status, ProgressBar, Button, Label, Paragraph, Divider, Video, Carousel, Viewport, LiveStat, Console, CodeView, DataTable, Graph."
+)
+print(
+	"[Aetheris Demo] Feature tabs: cross-page search and fold targets, lockable registrations with status counts, a locked Vault tab with NavigateTo checks, a locked custom settings page, executor detection and the benchmark suite."
 )
 print(
 	"[Aetheris Demo] Secure mode off (AETHERIS_SECUREMODE = false); Component API: SetName, SetVisible/GetVisible, Destroy, Status:AddEntry."

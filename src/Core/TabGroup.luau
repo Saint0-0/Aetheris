@@ -23,6 +23,11 @@ local function titleWrap(resolved)
 end
 
 local function setPageTitle(label, tab)
+	local w = tab.Window
+	if w and type(w._searchHeaderText) == "function" then
+		label.Text = w:_searchHeaderText("main", tab)
+		return
+	end
 	label.Text = titleWrap(tab.Name)
 end
 local TabGroup = {}

@@ -1,8 +1,9 @@
 --[[
 	Aetheris/Components/Slider.luau
 
-	Draggable value slider; the drag mechanics are a port of Rayfield Gen 2. The
-	pill is a child of the fill and rides its leading edge.
+	Draggable value slider ported from Rayfield Gen 2: title over an odometer
+	on the left, a short pill track on the right, stacked under 300 px. The
+	only Aetheris addition is the spinning wallpaper sheen inside the fill.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 	Based on Rayfield Gen 2 code (MPL-2.0)
@@ -11,14 +12,11 @@
 
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 
 local Tween = require("../Utils/Tween")
-local IconProvider = require("../Utils/IconProvider")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
-local ComponentRow = require("./ComponentRow")
 local ValueReadout = require("./ValueReadout")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local UUID = require("../Utils/UUID")
@@ -30,11 +28,10 @@ local TWEEN_INFO = TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.Easing
 local HELD_INFO = TweenInfo.new(0.3, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 local FOLLOW_INFO = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-local TRACK_HEIGHT = 6
-local HANDLE_REST = Vector2.new(18, 18)
-local HANDLE_HELD = Vector2.new(22, 22)
-local RESET_SIZE = Vector2.new(22, 22)
-local RESET_ICON_SIZE = Vector2.new(12, 12)
+local NARROW_WIDTH = 300
+local HANDLE_REST = Vector2.new(35, 20)
+local HANDLE_HELD = Vector2.new(41, 22)
+local TRACK_HOVER_LIFT = 0.12
 
 local function decimalsOf(step)
 	local decimals = 0
@@ -66,19 +63,38 @@ local function ratioFromPointer(x, left, travel)
 	return math.clamp((x - left) / travel, 0, 1)
 end
 
+local function trackColor(theme)
+	return (theme and theme.Undercolor) or Color3.fromRGB(30, 30, 30)
+end
+
+local function trackHoverColor(theme)
+	return trackColor(theme):Lerp(Color3.new(1, 1, 1), TRACK_HOVER_LIFT)
+end
+
+local function makeGlow(parent, color, blur, transparency)
+	local glow = Instance.new("UIShadow")
+	glow.Name = UUID.Generate("SliderGlow")
+	glow.Color = color
+	glow.Transparency = transparency
+	glow.BlurRadius = UDim.new(0, blur)
+	glow.Offset = UDim2.fromOffset(0, 0)
+	glow.Parent = parent
+	return glow
+end
+
 function Slider.new(parent, Settings, theme)
 	theme = ThemeManager.GetTheme(theme)
 	Settings = Settings or {}
-	local spinEnabled = (Settings.SpinningEnabled == nil) and true or Settings.SpinningEnabled
 	local self = setmetatable({}, Slider)
 	self._theme = theme
 
 	local name = Settings.Name or "Slider"
-	local min = Settings.Min or 0
-	local max = Settings.Max or 100
+	local min = if Settings.Min ~= nil then Settings.Min else 0
+	local max = if Settings.Max ~= nil then Settings.Max else 100
 	local increment = Settings.Increment or 1
-	local default = Settings.Default or 50
+	local default = if Settings.Default ~= nil then Settings.Default else 50
 	local precision = Settings.Precision or decimalsOf(increment)
+	local spinning = (Settings.SpinningEnabled == nil) and true or Settings.SpinningEnabled
 
 	if min > max then
 		min, max = max, min
@@ -87,78 +103,151 @@ function Slider.new(parent, Settings, theme)
 		increment = 1
 	end
 
-	local row, label = ComponentRow.new(parent, {
-		Name = name,
-		RowName = name .. "Slider",
+	local row = Instance.new("Frame")
+	row.Name = UUID.Generate("Slider")
+	row.BorderSizePixel = 0
+	row.BackgroundTransparency = 1
+	row.AnchorPoint = Vector2.new(0.5, 0.5)
+	row.Position = UDim2.fromScale(0.5, 0.5)
+	row.Size = UDim2.new(1, -20, 0, 65)
+	row.Parent = parent
+
+	-- Left: title stacked over the value readout (side by side while narrow).
+	local container = Instance.new("Frame")
+	container.Name = UUID.Static("SliderLabel")
+	container.BorderSizePixel = 0
+	container.BackgroundTransparency = 1
+	container.AnchorPoint = Vector2.new(0, 0.5)
+	container.Position = UDim2.new(0, 20, 0.5, 0)
+	container.Size = UDim2.fromOffset(170, 33)
+	container.ZIndex = 5
+	container.Parent = row
+
+	local containerLayout = Instance.new("UIListLayout")
+	containerLayout.Padding = UDim.new(0, 2)
+	containerLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	containerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	containerLayout.Parent = container
+
+	local titleContainer = Instance.new("Frame")
+	titleContainer.Name = UUID.Static("SliderTitleContainer")
+	titleContainer.Size = UDim2.new(1, 0, 0, 16)
+	titleContainer.BackgroundTransparency = 1
+	titleContainer.BorderSizePixel = 0
+	titleContainer.ZIndex = 5
+	titleContainer.Parent = container
+
+	local titleLayout = Instance.new("UIListLayout")
+	titleLayout.Padding = UDim.new(0, 5)
+	titleLayout.FillDirection = Enum.FillDirection.Horizontal
+	titleLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	titleLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	titleLayout.Parent = titleContainer
+
+	-- Narrow layout lets the title row flex so the value sits against the right edge.
+	local titleFlex = Instance.new("UIFlexItem")
+	titleFlex.FlexMode = Enum.UIFlexMode.None
+	titleFlex.Parent = titleContainer
+
+	local title = Instance.new("TextLabel")
+	title.Name = UUID.Static("ElementName")
+	title.Text = name
+	title.Size = UDim2.new(1, 0, 0, 16)
+	title.BorderSizePixel = 0
+	title.BackgroundTransparency = 1
+	title.TextSize = 16
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+	title.RichText = true
+	title.LayoutOrder = 1
+	title.ZIndex = 5
+	title.FontFace = Constants.Font(Enum.FontWeight.Medium)
+	title.TextColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
+	title.TextTransparency = (theme and theme.PrimaryTextTransparency) or 0.45
+	title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), title.TextTransparency)
+	title.Parent = titleContainer
+
+	local titleShrink = Instance.new("UIFlexItem")
+	titleShrink.FlexMode = Enum.UIFlexMode.Shrink
+	titleShrink.Parent = title
+
+	local readout = ValueReadout.new(container, {
 		Theme = theme,
-		Height = 52,
-		LabelWidth = 0.5,
-		LabelHeight = 0.4,
-		LabelTextSize = 14,
-		LabelPosition = UDim2.fromScale(0, 0.05),
-		LabelAnchorPoint = Vector2.new(0, 0),
-		BindLabelColor = false,
-		BindLabelTransparency = false,
+		Size = UDim2.new(1, 0, 0, 16),
+		TextSize = 15,
+		OdometerHeight = 16,
+		Alignment = Enum.HorizontalAlignment.Left,
+		Bare = true,
+		ClearTextOnFocus = false,
+		LayoutOrder = 1,
 	})
-	label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), label.TextTransparency)
+	readout.Instance.ZIndex = 6
+	local reel = readout.Instance:FindFirstChild(UUID.Static("Reel"))
+	if reel then
+		reel.ZIndex = 7
+	end
 
-	local holder = Instance.new("Frame")
-	holder.Name = UUID.Static("SliderHolder")
-	holder.BorderSizePixel = 0
-	holder.BackgroundColor3 = theme.Undercolor
-	holder.BackgroundTransparency = 0
-	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	holder.Size = UDim2.new(0.9, 0, 0, TRACK_HEIGHT)
-	holder.Position = UDim2.fromScale(0.5, 0.68)
-	holder.BorderColor3 = Color3.fromRGB(255, 255, 255)
-	holder.Parent = row
-	local holderCorner = Instance.new("UICorner")
-	holderCorner.CornerRadius = UDim.new(1, 0)
-	holderCorner.Parent = holder
-	local holderStroke = Instance.new("UIStroke")
-	holderStroke.Color = theme.AccentColor or Color3.fromRGB(255, 255, 255)
-	holderStroke.Transparency = 0.86
-	holderStroke.Thickness = 1
-	holderStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	holderStroke.Parent = holder
-	local holderShadow = Instance.new("UIShadow")
-	holderShadow.ShowBehindParent = false
-	holderShadow.Color = theme.ComponentShadowColor or Color3.new(0, 0, 0)
-	holderShadow.Transparency = 0.72
-	holderShadow.BlurRadius = UDim.new(0, 6)
-	holderShadow.Offset = UDim2.fromOffset(0, 2)
-	holderShadow.Parent = holder
+	-- Right: the track. It starts transparent until the value is drawn in.
+	local track = Instance.new("Frame")
+	track.Name = UUID.Static("SliderTrack")
+	track.AnchorPoint = Vector2.new(1, 0.5)
+	track.Position = UDim2.new(1, -15, 0.5, 0)
+	track.Size = UDim2.fromOffset(222, 14)
+	track.BorderSizePixel = 0
+	track.BackgroundColor3 = trackColor(theme)
+	track.BackgroundTransparency = 0
+	track.Parent = row
 
-	local visual = Instance.new("Frame")
-	visual.Name = UUID.Static("SliderVisual")
-	visual.BorderSizePixel = 0
-	visual.BackgroundColor3 = (theme and theme.PrimaryColor)
-	visual.Size = UDim2.fromScale(0, 1)
-	visual.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	visual.Parent = holder
-	local visualCorner = Instance.new("UICorner")
-	visualCorner.CornerRadius = UDim.new(1, 0)
-	visualCorner.Parent = visual
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(0, 13)
+	trackCorner.Parent = track
 
+	local progress = Instance.new("Frame")
+	progress.Name = UUID.Static("SliderProgress")
+	progress.AnchorPoint = Vector2.new(0, 0.5)
+	progress.Position = UDim2.fromScale(0, 0.5)
+	progress.Size = UDim2.fromScale(0, 1)
+	progress.BackgroundColor3 = (theme and theme.PrimaryColor) or Color3.fromRGB(13, 44, 177)
+	progress.BorderSizePixel = 0
+	progress.BackgroundTransparency = 0
+	progress.ZIndex = 2
+	progress.Parent = track
+
+	local progressCorner = Instance.new("UICorner")
+	progressCorner.CornerRadius = UDim.new(0, 13)
+	progressCorner.Parent = progress
+
+	local gradient = Instance.new("UIGradient")
+	gradient.Offset = Vector2.new(0, 0.5)
+	gradient.Rotation = 2
+	gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	gradient.Parent = progress
+
+	-- Aetheris keeps its spinning wallpaper sheen inside the fill.
 	local backImage = Instance.new("ImageLabel")
 	backImage.Name = UUID.Static("BackImage")
 	backImage.BorderSizePixel = 0
 	backImage.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	backImage.ImageTransparency = 0.5
+	backImage.BackgroundTransparency = 1
 	backImage.AnchorPoint = Vector2.new(0.5, 0.5)
+	backImage.Position = UDim2.fromScale(0.5, 0.5)
+	backImage.Size = UDim2.fromScale(1, 1)
+	backImage.ImageTransparency = 0.5
+	backImage.ZIndex = 1
 	WallpaperManager.ApplyThumb(backImage, theme, "Base")
 	backImage:SetAttribute(UUID.Static("IsThemeSheen"), true)
-	backImage.Size = UDim2.fromScale(1, 1)
-	backImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	backImage.BackgroundTransparency = 1
-	backImage.Position = UDim2.fromScale(0.5, 0.5)
-	backImage.Parent = visual
 	backImage.Visible = not (theme and theme.WallpaperEnabled == false)
+	backImage.Parent = progress
+
 	local backCorner = Instance.new("UICorner")
 	backCorner.CornerRadius = UDim.new(1, 0)
 	backCorner.Parent = backImage
-	local gradient = Instance.new("UIGradient")
-	gradient.Transparency = NumberSequence.new({
+
+	local sheenGradient = Instance.new("UIGradient")
+	sheenGradient.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0.000, 1),
 		NumberSequenceKeypoint.new(0.324, 0.80625),
 		NumberSequenceKeypoint.new(0.600, 0.6875),
@@ -166,125 +255,55 @@ function Slider.new(parent, Settings, theme)
 		NumberSequenceKeypoint.new(0.844, 0.36875),
 		NumberSequenceKeypoint.new(1.000, 0),
 	})
-	gradient.Parent = backImage
+	sheenGradient.Parent = backImage
 
-	local thumb = Instance.new("ImageButton")
-	thumb.Name = UUID.Static("SliderButton")
-	thumb.BorderSizePixel = 0
-	thumb.AutoButtonColor = false
-	thumb.ImageTransparency = 1
-	thumb.BackgroundTransparency = 0
-	thumb.BackgroundColor3 = theme.AccentColor or Color3.fromRGB(255, 255, 255)
-	thumb.AnchorPoint = Vector2.new(0.5, 0.5)
-	thumb.Position = handleOffset()
-	thumb.Image = ""
-	thumb.Size = UDim2.fromOffset(HANDLE_REST.X, HANDLE_REST.Y)
-	thumb.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	thumb.Parent = visual
-	local thumbCorner = Instance.new("UICorner")
-	thumbCorner.CornerRadius = UDim.new(1, 0)
-	thumbCorner.Parent = thumb
-	local thumbShadow = Instance.new("UIShadow")
-	thumbShadow.Color = theme.AccentColor or Color3.fromRGB(255, 255, 255)
-	thumbShadow.Transparency = 0.55
-	thumbShadow.BlurRadius = UDim.new(0, 10)
-	thumbShadow.Offset = UDim2.fromOffset(0, 2)
-	thumbShadow.Parent = thumb
-	local thumbStroke = Instance.new("UIStroke")
-	thumbStroke.Color = Color3.fromRGB(255, 255, 255)
-	thumbStroke.Transparency = 1
-	thumbStroke.Thickness = 1
-	thumbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	thumbStroke.Parent = thumb
-	local thumbDot = Instance.new("Frame")
-	thumbDot.Name = UUID.Static("SliderThumbDot")
-	thumbDot.BorderSizePixel = 0
-	thumbDot.AnchorPoint = Vector2.new(0.5, 0.5)
-	thumbDot.Position = UDim2.fromScale(0.5, 0.5)
-	thumbDot.Size = UDim2.fromOffset(6, 6)
-	thumbDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	thumbDot.BackgroundTransparency = 0.1
-	thumbDot.ZIndex = 3
-	thumbDot.Parent = thumb
-	local thumbDotCorner = Instance.new("UICorner")
-	thumbDotCorner.CornerRadius = UDim.new(1, 0)
-	thumbDotCorner.Parent = thumbDot
+	local progressGlow = makeGlow(
+		progress,
+		(theme and (theme.AccentColor or theme.PrimaryColor)) or Color3.fromRGB(14, 45, 178),
+		20,
+		0.55
+	)
 
-	local controlHolder = Instance.new("Frame")
-	controlHolder.Name = UUID.Static("ControlHolder")
-	controlHolder.AnchorPoint = Vector2.new(1, 0)
-	controlHolder.Position = UDim2.new(1, 0, 0, 2)
-	controlHolder.Size = UDim2.fromOffset(120, 20)
-	controlHolder.BackgroundTransparency = 1
-	controlHolder.Parent = row
+	local handle = Instance.new("Frame")
+	handle.Name = UUID.Static("SliderHandle")
+	handle.AnchorPoint = Vector2.new(0.5, 0.5)
+	handle.Position = handleOffset()
+	handle.Size = UDim2.fromOffset(HANDLE_REST.X, HANDLE_REST.Y)
+	handle.BorderSizePixel = 0
+	handle.ZIndex = 50
+	handle.BackgroundColor3 = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
+	handle.BackgroundTransparency = 0
+	handle.Parent = progress
 
-	local controlLayout = Instance.new("UIListLayout")
-	controlLayout.FillDirection = Enum.FillDirection.Horizontal
-	controlLayout.Padding = UDim.new(0, 6)
-	controlLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	controlLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	controlLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-	controlLayout.Parent = controlHolder
+	local handleCorner = Instance.new("UICorner")
+	handleCorner.CornerRadius = UDim.new(1, 0)
+	handleCorner.Parent = handle
 
-	local readout = ValueReadout.new(controlHolder, {
-		Theme = theme,
-		Width = 48,
-		Height = 20,
-		TextSize = 11,
-		OdometerHeight = 17,
-		CornerRadius = 6,
-		LayoutOrder = 1,
-	})
+	makeGlow(handle, Color3.fromRGB(255, 255, 255), 10, 0.8)
 
-	local percentLabel = Instance.new("TextLabel")
-	percentLabel.Name = UUID.Static("PercentageStat")
-	percentLabel.LayoutOrder = 2
-	-- A zero-width wrapping label renders one glyph per line.
-	percentLabel.TextWrapped = false
-	percentLabel.TextTruncate = Enum.TextTruncate.None
-	percentLabel.BorderSizePixel = 0
-	percentLabel.Size = UDim2.fromOffset(0, 18)
-	percentLabel.AutomaticSize = Enum.AutomaticSize.X
-	percentLabel.TextSize = 11
-	percentLabel.TextYAlignment = Enum.TextYAlignment.Center
-	percentLabel.TextTransparency = theme.SecondaryTextTransparency
-	percentLabel.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
-	percentLabel.FontFace = Constants.Font(Enum.FontWeight.Bold)
-	percentLabel.TextColor3 = theme.SecondaryTextColor
-	percentLabel.BackgroundTransparency = 1
-	percentLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), percentLabel.TextTransparency)
-	percentLabel.Parent = controlHolder
+	local handleStroke = Instance.new("UIStroke")
+	handleStroke.Color = (theme and theme.StrokeColor) or Color3.fromRGB(255, 255, 255)
+	handleStroke.Transparency = 1
+	handleStroke.Thickness = 1
+	handleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	handleStroke.Parent = handle
 
-	local resetBtn = Instance.new("ImageButton")
-	resetBtn.Name = UUID.Static("ResetButton")
-	resetBtn.LayoutOrder = 3
-	resetBtn.BorderSizePixel = 0
-	resetBtn.AutoButtonColor = false
-	resetBtn.Image = ""
-	resetBtn.BackgroundColor3 = theme.Undercolor or Color3.fromRGB(55, 55, 55)
-	resetBtn.BackgroundTransparency = 1
-	resetBtn.Size = UDim2.fromOffset(RESET_SIZE.X, RESET_SIZE.Y)
-	resetBtn.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	resetBtn.Parent = controlHolder
-	local resetCorner = Instance.new("UICorner")
-	resetCorner.CornerRadius = UDim.new(1, 0)
-	resetCorner.Parent = resetBtn
-	local resetIcon = Instance.new("ImageLabel")
-	resetIcon.Name = UUID.Static("ResetIcon")
-	resetIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	resetIcon.Position = UDim2.fromScale(0.5, 0.5)
-	resetIcon.Size = UDim2.fromOffset(RESET_ICON_SIZE.X, RESET_ICON_SIZE.Y)
-	resetIcon.BackgroundTransparency = 1
-	resetIcon.BorderSizePixel = 0
-	resetIcon.Image = IconProvider.Get("rotate-ccw") or "rbxassetid://110116685948665"
-	resetIcon.ImageColor3 = theme.AccentColor or Color3.fromRGB(255, 255, 255)
-	resetIcon.ImageTransparency = 0.2
-	resetIcon.Parent = resetBtn
+	local interact = Instance.new("TextButton")
+	interact.Name = UUID.Static("SliderInteract")
+	interact.BackgroundTransparency = 1
+	interact.AutoButtonColor = false
+	interact.Size = UDim2.fromScale(1, 1)
+	interact.Text = ""
+	interact.TextTransparency = 1
+	interact.ZIndex = 10
+	interact.Parent = track
 
 	local currentValue = snapTo({ min, max }, increment, default)
 	local isDragging = false
 	local isHovered = false
+	local draggingTouch = nil
 	local dragConnection = nil
+	local destroyed = false
 
 	local function formatValue(val)
 		return string.format("%." .. precision .. "f", val)
@@ -294,11 +313,11 @@ function Slider.new(parent, Settings, theme)
 		local span = max - min
 		local ratio = (span ~= 0) and math.clamp((currentValue - min) / span, 0, 1) or 0
 		local size = fillSize(ratio)
-		Tween.CancelProperty(visual, "Size")
 		if info then
-			Tween.Play(visual, info, { Size = size })
+			Tween.Play(progress, info, { Size = size })
 		else
-			visual.Size = size
+			Tween.CancelProperty(progress, "Size")
+			progress.Size = size
 		end
 	end
 
@@ -307,53 +326,39 @@ function Slider.new(parent, Settings, theme)
 		local transparency = held and 0.7 or 0
 		local strokeTransparency = held and 0.6 or 1
 		if instant then
-			Tween.CancelAll(thumb)
-			Tween.CancelAll(thumbStroke)
-			thumb.Size = UDim2.fromOffset(target.X, target.Y)
-			thumb.BackgroundTransparency = transparency
-			thumbStroke.Transparency = strokeTransparency
+			Tween.CancelProperty(handle, "Size")
+			Tween.CancelProperty(handle, "BackgroundTransparency")
+			Tween.CancelProperty(handleStroke, "Transparency")
+			handle.Size = UDim2.fromOffset(target.X, target.Y)
+			handle.BackgroundTransparency = transparency
+			handleStroke.Transparency = strokeTransparency
 			renderProgress(nil)
 			return
 		end
-		Tween.Play(thumb, HELD_INFO, {
+		Tween.Play(handle, HELD_INFO, {
 			Size = UDim2.fromOffset(target.X, target.Y),
 			BackgroundTransparency = transparency,
 		})
-		Tween.Play(thumbStroke, HELD_INFO, { Transparency = strokeTransparency })
+		Tween.Play(handleStroke, HELD_INFO, { Transparency = strokeTransparency })
 		renderProgress(HELD_INFO)
 	end
 
-	local function updateVisibility(instant)
-		local active = isHovered or isDragging
-		local target = active and 0 or 0.5
-		percentLabel:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), target)
-		if instant then
-			Tween.CancelProperty(percentLabel, "TextTransparency")
-			Tween.CancelProperty(backImage, "ImageTransparency")
-			percentLabel.TextTransparency = target
-			backImage.ImageTransparency = target
-			return
-		end
-		Tween.Play(percentLabel, "Fast", { TextTransparency = target })
-		Tween.Play(backImage, "Fast", { ImageTransparency = target })
-	end
-
 	local function updateFromMouse()
-		if self:IsLocked() then
+		if destroyed or self:IsLocked() then
 			return
 		end
-		local travel = math.max(holder.AbsoluteSize.X, 0)
+		local travel = math.max(track.AbsoluteSize.X, 0)
 		if travel <= 0 then
 			return
 		end
-		local ratio = ratioFromPointer(UserInputService:GetMouseLocation().X, holder.AbsolutePosition.X, travel)
+		local pointerX = if draggingTouch then draggingTouch.Position.X else UserInputService:GetMouseLocation().X
+		local ratio = ratioFromPointer(pointerX, track.AbsolutePosition.X, travel)
 		local value = snapTo({ min, max }, increment, min + ratio * (max - min))
 		if value ~= currentValue then
-			local up = value > currentValue
 			currentValue = value
 			renderProgress(FOLLOW_INFO)
-			readout:SetValue(formatValue(value), up)
-			percentLabel.Text = math.round(ratio * 100) .. "%"
+			-- Glued to the handle while dragging, so the readout snaps instead of rolling.
+			readout:SetValue(formatValue(value))
 			if Settings.Callback then
 				Settings.Callback(value)
 			end
@@ -365,19 +370,24 @@ function Slider.new(parent, Settings, theme)
 			return
 		end
 		isDragging = false
-		setHeld(false)
+		draggingTouch = nil
 		if dragConnection then
 			dragConnection:Disconnect()
 			dragConnection = nil
 		end
-		updateVisibility()
+		setHeld(false)
 	end
 
-	local function beginDrag(_input)
-		if self:IsLocked() then
+	local function beginDrag(input)
+		if destroyed or isDragging or self:IsLocked() then
 			return
 		end
 		isDragging = true
+		if input and input.UserInputType == Enum.UserInputType.Touch then
+			draggingTouch = input
+		else
+			draggingTouch = nil
+		end
 		setHeld(true)
 		updateFromMouse()
 		if dragConnection then
@@ -385,27 +395,40 @@ function Slider.new(parent, Settings, theme)
 			dragConnection = nil
 		end
 		dragConnection = RunService.RenderStepped:Connect(function()
-			if not isDragging then
+			if destroyed or not isDragging then
 				if dragConnection then
 					dragConnection:Disconnect()
 					dragConnection = nil
 				end
 				return
 			end
+			if self:IsLocked() then
+				endDrag()
+				return
+			end
 			updateFromMouse()
 		end)
 	end
 
-	thumb.InputBegan:Connect(function(input)
-		if
-			input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch
-		then
-			beginDrag(input)
+	local function updateSlider(value, snapSmooth)
+		value = snapTo({ min, max }, increment, value)
+		local up = value >= currentValue
+		currentValue = value
+		renderProgress(snapSmooth and TWEEN_INFO or nil)
+		readout:SetValue(formatValue(value), snapSmooth and up or nil)
+		if Settings.Callback then
+			Settings.Callback(value)
 		end
-	end)
+	end
 
-	holder.InputBegan:Connect(function(input)
+	readout.OnCommit = function(value)
+		if destroyed or self:IsLocked() then
+			return
+		end
+		updateSlider(value, true)
+	end
+
+	interact.InputBegan:Connect(function(input)
 		if
 			input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
@@ -426,86 +449,99 @@ function Slider.new(parent, Settings, theme)
 	-- Window focus loss ends the drag because InputEnded may not fire.
 	local focusReleasedConnection = UserInputService.WindowFocusReleased:Connect(endDrag)
 
-	thumb.MouseEnter:Connect(function()
+	row.MouseEnter:Connect(function()
+		if destroyed then
+			return
+		end
 		isHovered = true
-		updateVisibility()
+		Tween.Play(track, TWEEN_INFO, { BackgroundColor3 = trackHoverColor(theme) })
 	end)
-	thumb.MouseLeave:Connect(function()
+	row.MouseLeave:Connect(function()
+		if destroyed then
+			return
+		end
 		isHovered = false
-		updateVisibility()
-	end)
-
-	local function updateSlider(value, snapSmooth)
-		value = snapTo({ min, max }, increment, value)
-		local up = value >= currentValue
-		currentValue = value
-		local span = max - min
-		local ratio = (span ~= 0) and math.clamp((value - min) / span, 0, 1) or 0
-		renderProgress(snapSmooth and TWEEN_INFO or nil)
-		percentLabel.Text = math.round(ratio * 100) .. "%"
-		readout:SetValue(formatValue(value), snapSmooth and up or nil)
-		if Settings.Callback then
-			Settings.Callback(value)
-		end
-	end
-
-	readout.OnCommit = function(value)
-		if self:IsLocked() then
-			return
-		end
-		updateSlider(value, true)
-	end
-
-	resetBtn.MouseButton1Click:Connect(function()
-		if self:IsLocked() then
-			return
-		end
-		updateSlider(default, true)
-		TweenService:Create(
-			resetIcon,
-			TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-			{ Rotation = resetIcon.Rotation + 360 }
-		):Play()
-		TweenService:Create(
-			resetBtn,
-			TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = UDim2.fromOffset(RESET_SIZE.X - 4, RESET_SIZE.Y - 4) }
-		):Play()
-		task.delay(0.12, function()
-			if resetBtn.Parent then
-				TweenService:Create(
-					resetBtn,
-					TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-					{ Size = UDim2.fromOffset(RESET_SIZE.X, RESET_SIZE.Y) }
-				):Play()
-			end
-		end)
-	end)
-	resetBtn.MouseEnter:Connect(function()
-		Tween.Play(resetBtn, "Fast", { BackgroundTransparency = 0.84 })
-		Tween.Play(resetIcon, "Fast", { ImageTransparency = 0 })
-	end)
-	resetBtn.MouseLeave:Connect(function()
-		Tween.Play(resetBtn, "Fast", { BackgroundTransparency = 1 })
-		Tween.Play(resetIcon, "Fast", { ImageTransparency = 0.2 })
+		Tween.Play(track, TWEEN_INFO, { BackgroundColor3 = trackColor(theme) })
 	end)
 
 	local function startSpin()
-		if not spinEnabled then
+		if not spinning then
 			return
 		end
-		gradient.Rotation = 0
-		Tween.StartSpin(gradient, { Rotation = 360 }, "SpinIdle")
+		sheenGradient.Rotation = 0
+		Tween.StartSpin(sheenGradient, { Rotation = 360 }, "SpinIdle")
 	end
 	local function stopSpin()
-		Tween.StopSpin(gradient)
+		Tween.StopSpin(sheenGradient)
 	end
 	startSpin()
 
-	local function disconnectAll()
-		endDrag()
+	local function applyTheme(newTheme)
+		theme = ThemeManager.GetTheme(newTheme) or theme
+		self._theme = theme
+		local textColor = (theme and theme.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
+		local textTransparency = (theme and theme.PrimaryTextTransparency) or 0.45
+		title.TextColor3 = textColor
+		title.TextTransparency = textTransparency
+		title:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+		Tween.CancelProperty(track, "BackgroundColor3")
+		track.BackgroundColor3 = if isHovered then trackHoverColor(theme) else trackColor(theme)
+		progress.BackgroundColor3 = (theme and theme.PrimaryColor) or progress.BackgroundColor3
+		progressGlow.Color = (theme and (theme.AccentColor or theme.PrimaryColor)) or progressGlow.Color
+		handle.BackgroundColor3 = textColor
+		handleStroke.Color = (theme and theme.StrokeColor) or Color3.fromRGB(255, 255, 255)
+		WallpaperManager.ApplyThumb(backImage, theme, "Base")
+		backImage.Visible = not (theme and theme.WallpaperEnabled == false)
+	end
+
+	local function applyLayout()
+		if destroyed then
+			return
+		end
+		local width = row.AbsoluteSize.X
+		local mode = if width > 0 and width < NARROW_WIDTH then "narrow" else "wide"
+		if self._layoutMode == mode then
+			return
+		end
+		self._layoutMode = mode
+
+		if mode == "narrow" then
+			row.Size = UDim2.new(1, -20, 0, 70)
+			container.AnchorPoint = Vector2.new(0, 0)
+			container.Position = UDim2.fromOffset(20, 14)
+			container.Size = UDim2.new(1, -40, 0, 16)
+			containerLayout.FillDirection = Enum.FillDirection.Horizontal
+			titleFlex.FlexMode = Enum.UIFlexMode.Fill
+			readout.Instance.AutomaticSize = Enum.AutomaticSize.X
+			readout.Instance.Size = UDim2.fromOffset(0, 16)
+			track.AnchorPoint = Vector2.new(0.5, 1)
+			track.Position = UDim2.new(0.5, 0, 1, -14)
+			track.Size = UDim2.new(1, -30, 0, 14)
+		else
+			row.Size = UDim2.new(1, -20, 0, 65)
+			container.AnchorPoint = Vector2.new(0, 0.5)
+			container.Position = UDim2.new(0, 20, 0.5, 0)
+			container.Size = UDim2.fromOffset(170, 33)
+			containerLayout.FillDirection = Enum.FillDirection.Vertical
+			titleFlex.FlexMode = Enum.UIFlexMode.None
+			readout.Instance.AutomaticSize = Enum.AutomaticSize.None
+			readout.Instance.Size = UDim2.new(1, 0, 0, 16)
+			track.AnchorPoint = Vector2.new(1, 0.5)
+			track.Position = UDim2.new(1, -15, 0.5, 0)
+			track.Size = UDim2.fromOffset(222, 14)
+		end
+	end
+
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
+
+	local function cleanup()
+		isDragging = false
+		draggingTouch = nil
+		if dragConnection then
+			dragConnection:Disconnect()
+			dragConnection = nil
+		end
 		stopSpin()
-		-- Disconnect service signals with the slider, or the closure keeps the window subtree alive.
 		if inputEndedConnection then
 			inputEndedConnection:Disconnect()
 			inputEndedConnection = nil
@@ -515,49 +551,40 @@ function Slider.new(parent, Settings, theme)
 			focusReleasedConnection = nil
 		end
 	end
-	row.Destroying:Connect(disconnectAll)
 
-	updateSlider(currentValue, false)
-	updateVisibility(true)
-
-	ThemeManager.BindColor(holder, "BackgroundColor3", "Undercolor")
-	ThemeManager.BindColor(holderStroke, "Color", "AccentColor")
-	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
-	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
-	ThemeManager.BindColor(thumb, "BackgroundColor3", "AccentColor")
-	ThemeManager.BindColor(thumbShadow, "Color", "AccentColor")
-	ThemeManager.BindColor(resetBtn, "BackgroundColor3", "Undercolor")
-	ThemeManager.BindColor(resetIcon, "ImageColor3", "AccentColor")
-	ThemeManager.Bind(backImage, "Visible", "WallpaperEnabled", {
-		transform = function(v)
-			return v ~= false
-		end,
-	})
-
-	ThemeManager.Register(row, self)
+	row.Destroying:Connect(function()
+		destroyed = true
+		cleanup()
+	end)
 
 	local function resetInteraction()
 		isHovered = false
 		isDragging = false
+		draggingTouch = nil
 		if dragConnection then
 			dragConnection:Disconnect()
 			dragConnection = nil
 		end
+		if destroyed then
+			return
+		end
+		Tween.CancelProperty(track, "BackgroundColor3")
+		track.BackgroundColor3 = trackColor(theme)
 		setHeld(false, true)
-		updateVisibility(true)
-		Tween.CancelAll(resetBtn)
-		Tween.CancelAll(resetIcon)
-		resetBtn.Size = UDim2.fromOffset(RESET_SIZE.X, RESET_SIZE.Y)
-		resetBtn.BackgroundTransparency = 1
-		resetIcon.ImageTransparency = 0.2
 		if readout.ResetInteraction then
 			readout:ResetInteraction()
 		end
 	end
 
+	applyLayout()
+	updateSlider(currentValue, false)
+	applyTheme(theme)
+
+	ThemeManager.Register(row, self)
+
 	ComponentAPI.Apply(self, {
 		Root = row,
-		Label = label,
+		Label = title,
 		Name = name,
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
@@ -574,49 +601,21 @@ function Slider.new(parent, Settings, theme)
 				return currentValue
 			end,
 			EnableSpinning = function(_, enabled)
-				if enabled then
+				spinning = enabled == true
+				if spinning then
 					startSpin()
 				else
 					stopSpin()
 				end
 			end,
 			ApplyTheme = function(me, newTheme)
-				theme = ThemeManager.GetTheme(newTheme)
+				applyTheme(newTheme)
 				me._theme = theme
-				local accent = theme.AccentColor or Color3.fromRGB(255, 255, 255)
-				label.TextColor3 = theme.PrimaryTextColor or label.TextColor3
-				local labelTransparency = theme.PrimaryTextTransparency or 0.45
-				label.TextTransparency = labelTransparency
-				label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), labelTransparency)
-				percentLabel.TextColor3 = theme.SecondaryTextColor or percentLabel.TextColor3
-				WallpaperManager.ApplyThumb(backImage, theme, "Base")
-				holder.BackgroundColor3 = theme.Undercolor or holder.BackgroundColor3
-				holder.BackgroundTransparency = 0
-				holderStroke.Color = accent
-				holderShadow.Color = theme.ComponentShadowColor or holderShadow.Color
-				visual.BackgroundColor3 = theme.PrimaryColor or visual.BackgroundColor3
-				visual.BackgroundTransparency = 0
-				thumb.BackgroundColor3 = accent
-				thumb.BackgroundTransparency = if isDragging then 0.7 else 0
-				thumbShadow.Color = accent
-				thumbStroke.Transparency = if isDragging then 0.6 else 1
-				resetBtn.BackgroundColor3 = theme.Undercolor or resetBtn.BackgroundColor3
-				resetBtn.BackgroundTransparency = 1
-				resetIcon.ImageColor3 = accent
-				resetIcon.ImageTransparency = 0.2
-				updateVisibility(true)
-				renderProgress(nil)
 			end,
 			Destroy = function()
-				disconnectAll()
-				ThemeManager.UnbindInstance(holder)
-				ThemeManager.UnbindInstance(holderStroke)
-				ThemeManager.UnbindInstance(holderShadow)
-				ThemeManager.UnbindInstance(visual)
-				ThemeManager.UnbindInstance(thumb)
-				ThemeManager.UnbindInstance(thumbShadow)
-				ThemeManager.UnbindInstance(resetBtn)
-				ThemeManager.UnbindInstance(resetIcon)
+				destroyed = true
+				cleanup()
+				Tween.CancelAllUnder(row)
 				readout:Destroy()
 				if row.Parent then
 					row:Destroy()
@@ -624,6 +623,7 @@ function Slider.new(parent, Settings, theme)
 			end,
 		},
 	})
+
 	return self
 end
 
