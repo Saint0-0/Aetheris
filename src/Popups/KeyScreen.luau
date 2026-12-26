@@ -3531,13 +3531,13 @@ function KeyScreen.Run(keyConfig, opts)
 		signal.Event:Wait()
 		return self._result
 	end
+	-- Our own _finish/_dismiss teardown must not count as an early close.
 	self._gui.Destroying:Connect(function()
-		if self._result == nil then
-			self._resolve(false)
+		if self._destroyed then
+			return
 		end
-		if not self._destroyed then
-			self:_destroy()
-		end
+		self:_destroy()
+		self._resolve(false)
 	end)
 
 	Sound.Play("KeySystemOpen")
