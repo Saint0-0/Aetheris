@@ -37,7 +37,7 @@ The card itself takes the window's `Title`, `Theme` and `DragStyle`, is draggabl
 The key phase puts a stack of translucent cards down the left side, themed from the live theme's neutral, accent and text colours:
 
 - **Executor card** — a terminal tile, the detected executor name and a capability pill (`Full`, `Limited` or `Restricted`) tinted in its status colour, with a short hint underneath.
-- **Discord card** (when `Discord` is set) — a 64 px tile (your `Image` or the Discord glyph), the server name, live online/member counts and a refresh button that re-fetches stats; clicking the card copies the invite.
+- **Discord card** (when `Discord` is set) — a 68 px tile (your `Image` or the Discord glyph), the server name, live online/member counts and a refresh button that re-fetches stats; clicking the card copies the invite.
 - **Premium card** (when `Premium` is set) — a gold crown tile, your `Title`/`Description` and a circular arrow; clicking the card copies the purchase link.
 
 ## Key services
@@ -82,6 +82,6 @@ The loading phase does real work and reports it on the progress bar:
 
 The card shows the running step in a status row (step icon, title, step counter and a solid accent high-contrast percent chip), a thin progress rail with a moving highlight, and a task list whose rows fill in as each step finishes: a tinted tile and `Working`, then a check and `Done`. The list is built from the same steps, so it always matches what is actually running.
 
-The left splash shows the untinted brand mark, the window title and, when `Version` is set, a high-contrast accent version pill.
+The left splash centers the window title with, when `Version` is set, a high-contrast accent version pill beneath it.
 
 If you configured a `KeySystem` with nothing to validate against, the card runs the loading phase and then continues straight into the window.

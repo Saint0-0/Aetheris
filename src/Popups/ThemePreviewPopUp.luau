@@ -24,7 +24,7 @@ local ThemePreviewPopUp = {}
 ThemePreviewPopUp.__index = ThemePreviewPopUp
 
 local POPUP_W, POPUP_H = 548, 328
-local SIDEBAR_W = 138
+local SIDEBAR_W = 148
 local CORNER_SHELL = 20
 local CORNER_INNER = 19
 local CORNER_SECTION = 8
@@ -138,7 +138,11 @@ function ThemePreviewPopUp.new(parent, window)
 	local shell = Instance.new("CanvasGroup")
 	shell.Name = UUID.Generate("ThemePreviewShell")
 	shell.BorderSizePixel = 0
-	PopupSurface.FitShell(shell)
+	local shellConstraint = PopupSurface.FitShell(shell)
+	-- Bigger than the shared popup shell so the miniature window has room to read.
+	shellConstraint.MinSize = Vector2.new(340, 0)
+	shellConstraint.MaxSize = Vector2.new(560, 520)
+	shell.Size = UDim2.fromScale(0.68, 0)
 	shell.ZIndex = ZINDEX_SHELL
 	shell.Visible = false
 	shell.GroupTransparency = 1
@@ -242,10 +246,10 @@ function ThemePreviewPopUp.new(parent, window)
 
 	local chips = {}
 	local chipDefs = {
-		{ key = "primary", width = 18 },
-		{ key = "secondary", width = 18 },
-		{ key = "accent", width = 18 },
-		{ key = "contrast", width = 18 },
+		{ key = "primary", width = 15 },
+		{ key = "secondary", width = 15 },
+		{ key = "accent", width = 15 },
+		{ key = "contrast", width = 15 },
 	}
 	local chipX = 58
 	for i, def in ipairs(chipDefs) do
@@ -352,7 +356,7 @@ function ThemePreviewPopUp.new(parent, window)
 	local controlIcons = { IconProvider.Get("settings"), IconProvider.Get("minus"), IconProvider.Get("square") }
 	for i, image in ipairs(controlIcons) do
 		local btn =
-			makeFrame(content, "MiniControl" .. i, UDim2.fromOffset(324 + (i - 1) * 16, 15), UDim2.fromOffset(12, 12))
+			makeFrame(content, "MiniControl" .. i, UDim2.fromOffset(312 + (i - 1) * 16, 15), UDim2.fromOffset(12, 12))
 		addCorner(btn, 4)
 		local icon = makeIcon(btn, "MiniControlIcon" .. i, image, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(8, 8))
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -398,7 +402,7 @@ function ThemePreviewPopUp.new(parent, window)
 		return rim, fill
 	end
 
-	local welcomeRim, welcome = makeSection("MiniWelcome", UDim2.fromOffset(16, 44), UDim2.fromOffset(208, 122))
+	local welcomeRim, welcome = makeSection("MiniWelcome", UDim2.fromOffset(16, 44), UDim2.fromOffset(200, 122))
 	el.welcome = welcome
 	el.welcomeStroke = welcomeRim
 	makeBar(welcome, "MiniWelcomeTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(44, 5), "muted", 3)
@@ -414,7 +418,7 @@ function ThemePreviewPopUp.new(parent, window)
 
 	makeBar(welcome, "MiniWelcomePlain", UDim2.fromOffset(10, 94), UDim2.fromOffset(100, 5), "muted", 3)
 
-	local actionsRim, actions = makeSection("MiniActions", UDim2.fromOffset(236, 44), UDim2.fromOffset(158, 122))
+	local actionsRim, actions = makeSection("MiniActions", UDim2.fromOffset(228, 44), UDim2.fromOffset(156, 122))
 	el.actions = actions
 	el.actionsStroke = actionsRim
 	makeBar(actions, "MiniActionsTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(40, 5), "muted", 3)
@@ -436,7 +440,7 @@ function ThemePreviewPopUp.new(parent, window)
 	end
 	el.actionRows = actionRows
 
-	local paletteRim, palette = makeSection("MiniPalette", UDim2.fromOffset(16, 178), UDim2.fromOffset(208, 122))
+	local paletteRim, palette = makeSection("MiniPalette", UDim2.fromOffset(16, 178), UDim2.fromOffset(200, 122))
 	el.palette = palette
 	el.paletteStroke = paletteRim
 	makeBar(palette, "MiniPaletteTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(38, 5), "muted", 3)
@@ -464,7 +468,7 @@ function ThemePreviewPopUp.new(parent, window)
 
 	makeBar(palette, "MiniPaletteCaption", UDim2.fromOffset(10, 78), UDim2.fromOffset(120, 5), "muted", 3)
 
-	local secureRim, secure = makeSection("MiniSecure", UDim2.fromOffset(236, 178), UDim2.fromOffset(158, 122))
+	local secureRim, secure = makeSection("MiniSecure", UDim2.fromOffset(228, 178), UDim2.fromOffset(156, 122))
 	el.secure = secure
 	el.secureStroke = secureRim
 	makeBar(secure, "MiniSecureTitle", UDim2.fromOffset(10, 8), UDim2.fromOffset(70, 5), "muted", 3)

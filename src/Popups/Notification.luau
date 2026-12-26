@@ -20,19 +20,23 @@ Notification.__index = Notification
 
 local MAX_ACTIONS = 2
 
-local TOAST_WIDTH = 280
-local ROW_TOP_INSET = 17
-local TOAST_MIN_HEIGHT = 40
-local TOAST_EXTRA_HEIGHT = 7
-local HEADER_HEIGHT = 16
-local TILE_SIZE = 34
-local TILE_GAP = 10
-local TEXT_X = 14 + TILE_SIZE + TILE_GAP
-local DISMISS_GUTTER = 30
-local CARD_CORNER = 20
+local TOAST_WIDTH = 304
+local CARD_PAD_X = 14
+local ROW_TOP_INSET = 16
+local TOAST_MIN_HEIGHT = 44
+local TOAST_EXTRA_HEIGHT = 8
+local HEADER_HEIGHT = 17
+local TILE_SIZE = 40
+local TILE_CORNER = 12
+local TILE_GAP = 12
+local TEXT_X = CARD_PAD_X + TILE_SIZE + TILE_GAP
+local DISMISS_SIZE = 26
+local DISMISS_GUTTER = 36
+local ACTION_HEIGHT = 26
+local CARD_CORNER = 18
 
-local OPEN_W = 132
-local OPEN_H = 30
+local OPEN_W = 140
+local OPEN_H = 32
 local OPEN_GROW = 0.55
 local OPEN_CORNER_TIME = 0.45
 local OPEN_SHELL_TIME = 0.5
@@ -147,6 +151,7 @@ function Notification.new(container, Settings, theme)
 	theme = ThemeManager.GetTheme(theme)
 	Settings = Settings or {}
 	local self = setmetatable({}, Notification)
+	self._theme = theme
 
 	local ntype = Settings.Type or "Alert"
 	local title = Settings.Title or DEFAULT_TITLE[ntype] or "Notification"
@@ -190,8 +195,8 @@ function Notification.new(container, Settings, theme)
 		Parent = root,
 		Color = theme.NotificationShadowColor or accent,
 		Transparency = theme.NotificationShadowTransparency or 0.45,
-		BlurRadius = UDim.new(0, 18),
-		Offset = UDim2.fromOffset(0, 6),
+		BlurRadius = UDim.new(0, 22),
+		Offset = UDim2.fromOffset(0, 8),
 	})
 	shadow:SetAttribute(UUID.Static("PageFadeBase"), shadow.Transparency)
 	self._shadow = shadow
@@ -263,9 +268,9 @@ function Notification.new(container, Settings, theme)
 		Name = UUID.Static("Row"),
 		BorderSizePixel = 0,
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -(14 + DISMISS_GUTTER), 0, 0),
+		Size = UDim2.new(1, -(CARD_PAD_X + DISMISS_GUTTER), 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Position = UDim2.fromOffset(14, ROW_TOP_INSET),
+		Position = UDim2.fromOffset(CARD_PAD_X, ROW_TOP_INSET),
 		ZIndex = 2,
 		Parent = content,
 	})
@@ -286,12 +291,12 @@ function Notification.new(container, Settings, theme)
 		ZIndex = 2,
 		Parent = row,
 	})
-	new("UICorner", { Parent = tile, CornerRadius = UDim.new(1, 0) })
+	new("UICorner", { Parent = tile, CornerRadius = UDim.new(0, TILE_CORNER) })
 	new("UIStroke", {
 		Parent = tile,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Color = Color3.new(1, 1, 1),
-		Transparency = 0.9,
+		Transparency = 0.88,
 		Thickness = 1,
 	})
 
@@ -305,7 +310,7 @@ function Notification.new(container, Settings, theme)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(18, 18),
+		Size = UDim2.fromOffset(20, 20),
 		ScaleType = Enum.ScaleType.Fit,
 		ImageColor3 = iconColor,
 		Image = glyphIcon,
@@ -325,7 +330,7 @@ function Notification.new(container, Settings, theme)
 	})
 	new("UIListLayout", {
 		Parent = col,
-		Padding = UDim.new(0, 10),
+		Padding = UDim.new(0, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	})
 
@@ -372,18 +377,18 @@ function Notification.new(container, Settings, theme)
 			Name = UUID.Static("InterractionHolder"),
 			BorderSizePixel = 0,
 			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, 20),
+			Size = UDim2.new(1, 0, 0, ACTION_HEIGHT),
 			LayoutOrder = 4,
 			ZIndex = 3,
 			Parent = col,
 		})
 		new("UIListLayout", {
 			Parent = holder,
-			Padding = UDim.new(0, 10),
+			Padding = UDim.new(0, 8),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
 		})
-		new("UIPadding", { Parent = holder, PaddingTop = UDim.new(0, 5) })
 		local baseBg = theme.NotificationActionButtonColor or Color3.fromRGB(81, 81, 81)
 		for i = 1, math.min(#actions, MAX_ACTIONS) do
 			local action = actions[i]
@@ -395,14 +400,25 @@ function Notification.new(container, Settings, theme)
 				TextColor3 = theme.NotificationActionButtonTextColor or Color3.fromRGB(255, 255, 255),
 				BackgroundColor3 = baseBg,
 				FontFace = Constants.Font(Enum.FontWeight.Medium),
-				Size = UDim2.fromOffset(60, 20),
+				Size = UDim2.fromOffset(0, ACTION_HEIGHT),
+				AutomaticSize = Enum.AutomaticSize.X,
 				Text = action.Text or "Click",
 				LayoutOrder = i,
 				ZIndex = 4,
 				Parent = holder,
 			})
 			btn:SetAttribute(UUID.Static("ToastBaseBackground"), baseBg)
-			new("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 4) })
+			new("UICorner", { Parent = btn, CornerRadius = UDim.new(1, 0) })
+			local btnPad = new("UIPadding", { Parent = btn })
+			btnPad.PaddingLeft = UDim.new(0, 12)
+			btnPad.PaddingRight = UDim.new(0, 12)
+			local btnStroke = new("UIStroke", {
+				Parent = btn,
+				Color = theme.PrimaryColor or accent,
+				Transparency = 0.72,
+				Thickness = 1,
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			})
 
 			local btnScale = new("UIScale", { Parent = btn, Scale = 1 })
 
@@ -410,6 +426,7 @@ function Notification.new(container, Settings, theme)
 				Color = accent,
 				Transparency = 1,
 				BlurRadius = UDim.new(0, 12),
+				Offset = UDim2.fromOffset(0, 3),
 				Parent = btn,
 			})
 
@@ -421,18 +438,24 @@ function Notification.new(container, Settings, theme)
 				Size = UDim2.fromScale(1, 1),
 				Parent = btn,
 			})
-			new("UICorner", { Parent = btnFlash, CornerRadius = UDim.new(0, 4) })
+			new("UICorner", { Parent = btnFlash, CornerRadius = UDim.new(1, 0) })
 
 			local isHovered = false
 			btn.MouseEnter:Connect(function()
 				isHovered = true
 				btn:SetAttribute(UUID.Static("ToastHovered"), true)
+				local live = self._theme or theme
+				local tint = live.PrimaryColor or live.AccentColor or accent
+				local base = btn:GetAttribute(UUID.Static("ToastBaseBackground")) or baseBg
+				Tween.Play(btn, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { BackgroundColor3 = base:Lerp(tint, 0.2) })
 				Tween.Play(btnShadow, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Transparency = 0.4 })
 				Tween.Play(btnScale, "HoverIn", { Scale = 1.02 })
 			end)
 			btn.MouseLeave:Connect(function()
 				isHovered = false
 				btn:SetAttribute(UUID.Static("ToastHovered"), false)
+				local base = btn:GetAttribute(UUID.Static("ToastBaseBackground")) or baseBg
+				Tween.Play(btn, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { BackgroundColor3 = base })
 				Tween.Play(btnShadow, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Transparency = 1 })
 				Tween.Play(btnScale, "HoverOut", { Scale = 1 })
 			end)
@@ -466,39 +489,54 @@ function Notification.new(container, Settings, theme)
 				end)
 			end)
 
-			table.insert(self._actions, { button = btn, shadow = btnShadow, flash = btnFlash })
+			table.insert(self._actions, { button = btn, shadow = btnShadow, flash = btnFlash, stroke = btnStroke })
 		end
 	end
 
 	local dismiss = new("ImageButton", {
 		Name = UUID.Static("DismissButton"),
 		BorderSizePixel = 0,
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BackgroundTransparency = 1,
-		ImageTransparency = 0.5,
-		Image = CLOSE_ICON,
-		ImageColor3 = theme.NotificationDismissColor or Color3.fromRGB(255, 255, 255),
-		Size = UDim2.fromOffset(16, 16),
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
-		ZIndex = 3,
+		AutoButtonColor = false,
+		Image = "",
+		Size = UDim2.fromOffset(DISMISS_SIZE, DISMISS_SIZE),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 10),
+		ZIndex = 4,
 		Parent = content,
 	})
-	new("UIAspectRatioConstraint", { Parent = dismiss, DominantAxis = Enum.DominantAxis.Height })
+	new("UICorner", { Parent = dismiss, CornerRadius = UDim.new(1, 0) })
+	local dismissIcon = new("ImageLabel", {
+		Name = UUID.Static("DismissGlyph"),
+		BorderSizePixel = 0,
+		BackgroundTransparency = 1,
+		Image = CLOSE_ICON,
+		ImageColor3 = theme.NotificationDismissColor or Color3.fromRGB(255, 255, 255),
+		ImageTransparency = 0.5,
+		Size = UDim2.fromOffset(14, 14),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		ZIndex = 5,
+		Parent = dismiss,
+	})
 
 	local function dismissTween(prop, dur)
 		Tween.Play(dismiss, TweenInfo.new(dur or 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), prop)
 	end
 	dismiss.MouseEnter:Connect(function()
-		dismissTween({ ImageTransparency = 0.1, Size = UDim2.fromOffset(18, 18) })
+		dismissTween({ BackgroundTransparency = 0.84 })
+		Tween.Play(dismissIcon, "Fast", { ImageTransparency = 0 })
 	end)
 	dismiss.MouseLeave:Connect(function()
-		dismissTween({ ImageTransparency = 0.5, Size = UDim2.fromOffset(16, 16) })
+		dismissTween({ BackgroundTransparency = 1 })
+		Tween.Play(dismissIcon, "Fast", { ImageTransparency = 0.5 })
 	end)
 	dismiss.MouseButton1Down:Connect(function()
-		dismissTween({ Size = UDim2.fromOffset(14, 14) }, 0.08)
+		dismissTween({ Size = UDim2.fromOffset(DISMISS_SIZE - 2, DISMISS_SIZE - 2) }, 0.08)
 	end)
 	dismiss.MouseButton1Up:Connect(function()
-		dismissTween({ Size = UDim2.fromOffset(18, 18) }, 0.08)
+		dismissTween({ Size = UDim2.fromOffset(DISMISS_SIZE, DISMISS_SIZE) }, 0.08)
 	end)
 	dismiss.MouseButton1Click:Connect(function()
 		self:Close()
@@ -508,10 +546,10 @@ function Notification.new(container, Settings, theme)
 		Name = UUID.Static("ProgressTrack"),
 		BorderSizePixel = 0,
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.91,
+		BackgroundTransparency = 0.9,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, TEXT_X, 1, -10),
-		Size = UDim2.new(1, -(TEXT_X + DISMISS_GUTTER), 0, 3),
+		Size = UDim2.new(1, -(TEXT_X + CARD_PAD_X), 0, 4),
 		ZIndex = 3,
 		Parent = content,
 	})
@@ -525,7 +563,13 @@ function Notification.new(container, Settings, theme)
 		Parent = track,
 	})
 	new("UICorner", { Parent = fill, CornerRadius = UDim.new(1, 0) })
+	local fillGradient = new("UIGradient", {
+		Color = ColorSequence.new(accent, theme.PrimaryColor or accent),
+		Rotation = 20,
+		Parent = fill,
+	})
 	self._fill = fill
+	self._fillGradient = fillGradient
 
 	self._contentFade = captureFade(content)
 
@@ -543,7 +587,8 @@ function Notification.new(container, Settings, theme)
 	self._icon = glyph
 	self._tile = tile
 	self._desc = desc
-	self._dismiss = dismiss
+	self._dismiss = dismissIcon
+	self._dismissButton = dismiss
 	self._row = row
 
 	-- Hovering anywhere on the card pauses the countdown.
@@ -569,6 +614,7 @@ function Notification:ApplyTheme(themeInput)
 		return
 	end
 	local theme = ThemeManager.GetTheme(themeInput)
+	self._theme = theme
 
 	if self._openTweening and not self._closing then
 		self._openTweening = false
@@ -633,6 +679,9 @@ function Notification:ApplyTheme(themeInput)
 	if self._fill then
 		self._fill.BackgroundColor3 = accent
 	end
+	if self._fillGradient then
+		self._fillGradient.Color = ColorSequence.new(accent, theme.PrimaryColor or accent)
+	end
 
 	if self._desc then
 		if theme.NotificationTextColor then
@@ -645,15 +694,20 @@ function Notification:ApplyTheme(themeInput)
 
 	local baseBg = theme.NotificationActionButtonColor or Color3.fromRGB(81, 81, 81)
 	local buttonText = theme.NotificationActionButtonTextColor or Color3.fromRGB(255, 255, 255)
+	local buttonStroke = theme.PrimaryColor or accent
 	for _, entry in ipairs(self._actions) do
 		local button = entry.button
 		button:SetAttribute(UUID.Static("ToastBaseBackground"), baseBg)
+		Tween.CancelProperty(button, "BackgroundColor3")
 		button.BackgroundColor3 = baseBg
 		button.TextColor3 = buttonText
 		if entry.flash then
 			Tween.CancelProperty(entry.flash, "BackgroundTransparency")
 			entry.flash.BackgroundColor3 = theme.PrimaryColor or accent
 			entry.flash.BackgroundTransparency = 1
+		end
+		if entry.stroke then
+			entry.stroke.Color = buttonStroke
 		end
 		entry.shadow.Color = accent
 	end

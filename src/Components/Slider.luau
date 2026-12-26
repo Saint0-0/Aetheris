@@ -17,7 +17,6 @@ local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local ThemeManager = require("../Themes/ThemeManager")
-local ActiveTheme = require("../Themes/ActiveTheme")
 local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ValueReadout = require("./ValueReadout")
@@ -31,8 +30,11 @@ local TWEEN_INFO = TweenInfo.new(0.45, Enum.EasingStyle.Exponential, Enum.Easing
 local HELD_INFO = TweenInfo.new(0.3, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
 local FOLLOW_INFO = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-local HANDLE_REST = Vector2.new(35, 15)
-local HANDLE_HELD = Vector2.new(41, 17)
+local TRACK_HEIGHT = 6
+local HANDLE_REST = Vector2.new(18, 18)
+local HANDLE_HELD = Vector2.new(22, 22)
+local RESET_SIZE = Vector2.new(22, 22)
+local RESET_ICON_SIZE = Vector2.new(12, 12)
 
 local function decimalsOf(step)
 	local decimals = 0
@@ -106,15 +108,25 @@ function Slider.new(parent, Settings, theme)
 	holder.BackgroundColor3 = theme.Undercolor
 	holder.BackgroundTransparency = 0
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	holder.Size = UDim2.new(0.9, 0, 0, 4)
-	holder.Position = UDim2.new(0.5, 0, 0.62, 5)
+	holder.Size = UDim2.new(0.9, 0, 0, TRACK_HEIGHT)
+	holder.Position = UDim2.fromScale(0.5, 0.68)
 	holder.BorderColor3 = Color3.fromRGB(255, 255, 255)
 	holder.Parent = row
 	local holderCorner = Instance.new("UICorner")
-	holderCorner.CornerRadius = UDim.new(0, 4)
+	holderCorner.CornerRadius = UDim.new(1, 0)
 	holderCorner.Parent = holder
+	local holderStroke = Instance.new("UIStroke")
+	holderStroke.Color = theme.AccentColor or Color3.fromRGB(255, 255, 255)
+	holderStroke.Transparency = 0.86
+	holderStroke.Thickness = 1
+	holderStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	holderStroke.Parent = holder
 	local holderShadow = Instance.new("UIShadow")
 	holderShadow.ShowBehindParent = false
+	holderShadow.Color = theme.ComponentShadowColor or Color3.new(0, 0, 0)
+	holderShadow.Transparency = 0.72
+	holderShadow.BlurRadius = UDim.new(0, 6)
+	holderShadow.Offset = UDim2.fromOffset(0, 2)
 	holderShadow.Parent = holder
 
 	local visual = Instance.new("Frame")
@@ -125,7 +137,7 @@ function Slider.new(parent, Settings, theme)
 	visual.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	visual.Parent = holder
 	local visualCorner = Instance.new("UICorner")
-	visualCorner.CornerRadius = UDim.new(0, 4)
+	visualCorner.CornerRadius = UDim.new(1, 0)
 	visualCorner.Parent = visual
 
 	local backImage = Instance.new("ImageLabel")
@@ -143,7 +155,7 @@ function Slider.new(parent, Settings, theme)
 	backImage.Parent = visual
 	backImage.Visible = not (theme and theme.WallpaperEnabled == false)
 	local backCorner = Instance.new("UICorner")
-	backCorner.CornerRadius = UDim.new(0, 4)
+	backCorner.CornerRadius = UDim.new(1, 0)
 	backCorner.Parent = backImage
 	local gradient = Instance.new("UIGradient")
 	gradient.Transparency = NumberSequence.new({
@@ -165,30 +177,50 @@ function Slider.new(parent, Settings, theme)
 	thumb.BackgroundColor3 = theme.AccentColor or Color3.fromRGB(255, 255, 255)
 	thumb.AnchorPoint = Vector2.new(0.5, 0.5)
 	thumb.Position = handleOffset()
-	thumb.Image = "rbxasset://textures/ui/GuiImagePlaceholder.png"
+	thumb.Image = ""
 	thumb.Size = UDim2.fromOffset(HANDLE_REST.X, HANDLE_REST.Y)
 	thumb.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	thumb.Parent = visual
 	local thumbCorner = Instance.new("UICorner")
 	thumbCorner.CornerRadius = UDim.new(1, 0)
 	thumbCorner.Parent = thumb
+	local thumbShadow = Instance.new("UIShadow")
+	thumbShadow.Color = theme.AccentColor or Color3.fromRGB(255, 255, 255)
+	thumbShadow.Transparency = 0.55
+	thumbShadow.BlurRadius = UDim.new(0, 10)
+	thumbShadow.Offset = UDim2.fromOffset(0, 2)
+	thumbShadow.Parent = thumb
 	local thumbStroke = Instance.new("UIStroke")
-	thumbStroke.Color = theme.AccentColor or Color3.fromRGB(255, 255, 255)
+	thumbStroke.Color = Color3.fromRGB(255, 255, 255)
 	thumbStroke.Transparency = 1
+	thumbStroke.Thickness = 1
 	thumbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	thumbStroke.Parent = thumb
+	local thumbDot = Instance.new("Frame")
+	thumbDot.Name = UUID.Static("SliderThumbDot")
+	thumbDot.BorderSizePixel = 0
+	thumbDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	thumbDot.Position = UDim2.fromScale(0.5, 0.5)
+	thumbDot.Size = UDim2.fromOffset(6, 6)
+	thumbDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	thumbDot.BackgroundTransparency = 0.1
+	thumbDot.ZIndex = 3
+	thumbDot.Parent = thumb
+	local thumbDotCorner = Instance.new("UICorner")
+	thumbDotCorner.CornerRadius = UDim.new(1, 0)
+	thumbDotCorner.Parent = thumbDot
 
 	local controlHolder = Instance.new("Frame")
 	controlHolder.Name = UUID.Static("ControlHolder")
 	controlHolder.AnchorPoint = Vector2.new(1, 0)
-	controlHolder.Position = UDim2.fromScale(1, 0.05)
-	controlHolder.Size = UDim2.fromOffset(50, 10)
+	controlHolder.Position = UDim2.new(1, 0, 0, 2)
+	controlHolder.Size = UDim2.fromOffset(120, 20)
 	controlHolder.BackgroundTransparency = 1
 	controlHolder.Parent = row
 
 	local controlLayout = Instance.new("UIListLayout")
 	controlLayout.FillDirection = Enum.FillDirection.Horizontal
-	controlLayout.Padding = UDim.new(0, 5)
+	controlLayout.Padding = UDim.new(0, 6)
 	controlLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	controlLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	controlLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
@@ -196,11 +228,11 @@ function Slider.new(parent, Settings, theme)
 
 	local readout = ValueReadout.new(controlHolder, {
 		Theme = theme,
-		Width = 45,
-		Height = 17,
+		Width = 48,
+		Height = 20,
 		TextSize = 11,
-		OdometerHeight = 16,
-		CornerRadius = 4,
+		OdometerHeight = 17,
+		CornerRadius = 6,
 		LayoutOrder = 1,
 	})
 
@@ -211,7 +243,7 @@ function Slider.new(parent, Settings, theme)
 	percentLabel.TextWrapped = false
 	percentLabel.TextTruncate = Enum.TextTruncate.None
 	percentLabel.BorderSizePixel = 0
-	percentLabel.Size = UDim2.fromOffset(0, 16)
+	percentLabel.Size = UDim2.fromOffset(0, 18)
 	percentLabel.AutomaticSize = Enum.AutomaticSize.X
 	percentLabel.TextSize = 11
 	percentLabel.TextYAlignment = Enum.TextYAlignment.Center
@@ -228,16 +260,26 @@ function Slider.new(parent, Settings, theme)
 	resetBtn.LayoutOrder = 3
 	resetBtn.BorderSizePixel = 0
 	resetBtn.AutoButtonColor = false
+	resetBtn.Image = ""
+	resetBtn.BackgroundColor3 = theme.Undercolor or Color3.fromRGB(55, 55, 55)
 	resetBtn.BackgroundTransparency = 1
-	resetBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	resetBtn.Image = IconProvider.Get("rotate-ccw") or "rbxassetid://110116685948665"
-	resetBtn.ImageColor3 = theme.AccentColor
-	resetBtn.Size = UDim2.fromOffset(13, 13)
+	resetBtn.Size = UDim2.fromOffset(RESET_SIZE.X, RESET_SIZE.Y)
 	resetBtn.BorderColor3 = Color3.fromRGB(0, 0, 0)
-	resetBtn.AnchorPoint = Vector2.new(0, 0)
 	resetBtn.Parent = controlHolder
-	local resetAspect = Instance.new("UIAspectRatioConstraint")
-	resetAspect.Parent = resetBtn
+	local resetCorner = Instance.new("UICorner")
+	resetCorner.CornerRadius = UDim.new(1, 0)
+	resetCorner.Parent = resetBtn
+	local resetIcon = Instance.new("ImageLabel")
+	resetIcon.Name = UUID.Static("ResetIcon")
+	resetIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	resetIcon.Position = UDim2.fromScale(0.5, 0.5)
+	resetIcon.Size = UDim2.fromOffset(RESET_ICON_SIZE.X, RESET_ICON_SIZE.Y)
+	resetIcon.BackgroundTransparency = 1
+	resetIcon.BorderSizePixel = 0
+	resetIcon.Image = IconProvider.Get("rotate-ccw") or "rbxassetid://110116685948665"
+	resetIcon.ImageColor3 = theme.AccentColor or Color3.fromRGB(255, 255, 255)
+	resetIcon.ImageTransparency = 0.2
+	resetIcon.Parent = resetBtn
 
 	local currentValue = snapTo({ min, max }, increment, default)
 	local isDragging = false
@@ -408,32 +450,32 @@ function Slider.new(parent, Settings, theme)
 	resetBtn.MouseButton1Click:Connect(function()
 		updateSlider(default, true)
 		TweenService:Create(
-			resetBtn,
+			resetIcon,
 			TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-			{ Rotation = resetBtn.Rotation + 360 }
+			{ Rotation = resetIcon.Rotation + 360 }
 		):Play()
 		TweenService:Create(
 			resetBtn,
 			TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = UDim2.fromOffset(10, 10) }
+			{ Size = UDim2.fromOffset(RESET_SIZE.X - 4, RESET_SIZE.Y - 4) }
 		):Play()
 		task.delay(0.12, function()
 			if resetBtn.Parent then
 				TweenService:Create(
 					resetBtn,
 					TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-					{ Size = UDim2.fromOffset(13, 13) }
+					{ Size = UDim2.fromOffset(RESET_SIZE.X, RESET_SIZE.Y) }
 				):Play()
 			end
 		end)
 	end)
 	resetBtn.MouseEnter:Connect(function()
-		resetBtn.ImageColor3 = (ActiveTheme.theme or theme).AccentColor
-		Tween.Play(resetBtn, "Fast", { ImageTransparency = 0.2 })
+		Tween.Play(resetBtn, "Fast", { BackgroundTransparency = 0.84 })
+		Tween.Play(resetIcon, "Fast", { ImageTransparency = 0 })
 	end)
 	resetBtn.MouseLeave:Connect(function()
-		resetBtn.ImageColor3 = (ActiveTheme.theme or theme).AccentColor
-		Tween.Play(resetBtn, "Fast", { ImageTransparency = 0 })
+		Tween.Play(resetBtn, "Fast", { BackgroundTransparency = 1 })
+		Tween.Play(resetIcon, "Fast", { ImageTransparency = 0.2 })
 	end)
 
 	local function startSpin()
@@ -467,11 +509,13 @@ function Slider.new(parent, Settings, theme)
 	updateVisibility(true)
 
 	ThemeManager.BindColor(holder, "BackgroundColor3", "Undercolor")
-	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
-	ThemeManager.BindColor(resetBtn, "ImageColor3", "AccentColor")
+	ThemeManager.BindColor(holderStroke, "Color", "AccentColor")
 	ThemeManager.BindColor(holderShadow, "Color", "ComponentShadowColor")
+	ThemeManager.BindColor(visual, "BackgroundColor3", "PrimaryColor")
 	ThemeManager.BindColor(thumb, "BackgroundColor3", "AccentColor")
-	ThemeManager.BindColor(thumbStroke, "Color", "AccentColor")
+	ThemeManager.BindColor(thumbShadow, "Color", "AccentColor")
+	ThemeManager.BindColor(resetBtn, "BackgroundColor3", "Undercolor")
+	ThemeManager.BindColor(resetIcon, "ImageColor3", "AccentColor")
 	ThemeManager.Bind(backImage, "Visible", "WallpaperEnabled", {
 		transform = function(v)
 			return v ~= false
@@ -490,8 +534,10 @@ function Slider.new(parent, Settings, theme)
 		setHeld(false, true)
 		updateVisibility(true)
 		Tween.CancelAll(resetBtn)
-		resetBtn.ImageColor3 = (ActiveTheme.theme or theme).AccentColor
-		resetBtn.ImageTransparency = 0
+		Tween.CancelAll(resetIcon)
+		resetBtn.Size = UDim2.fromOffset(RESET_SIZE.X, RESET_SIZE.Y)
+		resetBtn.BackgroundTransparency = 1
+		resetIcon.ImageTransparency = 0.2
 		if readout.ResetInteraction then
 			readout:ResetInteraction()
 		end
@@ -520,29 +566,41 @@ function Slider.new(parent, Settings, theme)
 			ApplyTheme = function(me, newTheme)
 				theme = ThemeManager.GetTheme(newTheme)
 				me._theme = theme
+				local accent = theme.AccentColor or Color3.fromRGB(255, 255, 255)
 				label.TextColor3 = theme.PrimaryTextColor or label.TextColor3
 				local labelTransparency = theme.PrimaryTextTransparency or 0.45
 				label.TextTransparency = labelTransparency
 				label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), labelTransparency)
 				percentLabel.TextColor3 = theme.SecondaryTextColor or percentLabel.TextColor3
 				WallpaperManager.ApplyThumb(backImage, theme, "Base")
+				holder.BackgroundColor3 = theme.Undercolor or holder.BackgroundColor3
 				holder.BackgroundTransparency = 0
+				holderStroke.Color = accent
+				holderShadow.Color = theme.ComponentShadowColor or holderShadow.Color
+				visual.BackgroundColor3 = theme.PrimaryColor or visual.BackgroundColor3
 				visual.BackgroundTransparency = 0
-				resetBtn.ImageTransparency = 0
+				thumb.BackgroundColor3 = accent
 				thumb.BackgroundTransparency = if isDragging then 0.7 else 0
+				thumbShadow.Color = accent
 				thumbStroke.Transparency = if isDragging then 0.6 else 1
+				resetBtn.BackgroundColor3 = theme.Undercolor or resetBtn.BackgroundColor3
+				resetBtn.BackgroundTransparency = 1
+				resetIcon.ImageColor3 = accent
+				resetIcon.ImageTransparency = 0.2
 				updateVisibility(true)
 				renderProgress(nil)
 			end,
 			Destroy = function()
 				disconnectAll()
 				ThemeManager.UnbindInstance(holder)
-				ThemeManager.UnbindInstance(visual)
-				ThemeManager.UnbindInstance(resetBtn)
-				readout:Destroy()
+				ThemeManager.UnbindInstance(holderStroke)
 				ThemeManager.UnbindInstance(holderShadow)
+				ThemeManager.UnbindInstance(visual)
 				ThemeManager.UnbindInstance(thumb)
-				ThemeManager.UnbindInstance(thumbStroke)
+				ThemeManager.UnbindInstance(thumbShadow)
+				ThemeManager.UnbindInstance(resetBtn)
+				ThemeManager.UnbindInstance(resetIcon)
+				readout:Destroy()
 				if row.Parent then
 					row:Destroy()
 				end
