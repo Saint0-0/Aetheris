@@ -33,6 +33,7 @@ local CodeView = require("../Components/CodeView")
 local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
+local Lockable = require("../Utils/Lockable")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 
@@ -132,21 +133,31 @@ function Section.new(parent, Settings, theme, window, noSave)
 	corner.Name = UUID.Static("SectionUICorner")
 	corner.CornerRadius = UDim.new(0, CORNER_SECTION)
 	corner.Parent = frame
+	-- The card body sits in its own frame so the lock overlay can cover the
+	-- whole section as a sibling without the list layout treating it as a row.
+	local content = Instance.new("Frame")
+	content.Name = UUID.Static("SectionContent")
+	content.BorderSizePixel = 0
+	content.BackgroundTransparency = 1
+	content.Size = UDim2.fromScale(1, 0)
+	content.AutomaticSize = Enum.AutomaticSize.Y
+	content.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.Name = UUID.Static("SectionUIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.Padding = UDim.new(0, 10)
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = frame
+	layout.Parent = content
 	local padding = Instance.new("UIPadding")
 	padding.Name = UUID.Static("SectionUIPadding")
 	padding.PaddingTop = UDim.new(0, 12)
 	padding.PaddingRight = UDim.new(0, 15)
 	padding.PaddingLeft = UDim.new(0, 15)
 	padding.PaddingBottom = UDim.new(0, 20)
-	padding.Parent = frame
+	padding.Parent = content
 	self.Frame = frame
+	self.Content = content
 	self.Layout = layout
 	self.Padding = padding
 	self.Parent = parent
@@ -161,7 +172,7 @@ function Section.new(parent, Settings, theme, window, noSave)
 		header.AutomaticSize = Enum.AutomaticSize.Y
 		header.LayoutOrder = -1
 		header.Active = self.Collapsible
-		header.Parent = frame
+		header.Parent = content
 
 		local title = Instance.new("TextLabel")
 		title.Name = UUID.Static("SectionTitle")
@@ -209,7 +220,7 @@ function Section.new(parent, Settings, theme, window, noSave)
 	body.Size = UDim2.fromScale(1, 0)
 	body.AutomaticSize = Enum.AutomaticSize.Y
 	body.LayoutOrder = 0
-	body.Parent = frame
+	body.Parent = content
 	local bodyLayout = Instance.new("UIListLayout")
 	bodyLayout.Name = UUID.Static("SectionBodyLayout")
 	bodyLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -239,6 +250,13 @@ function Section.new(parent, Settings, theme, window, noSave)
 		self._destroyed = true
 		self:_abandonFold()
 	end)
+	Lockable.Attach(self, { Root = frame, Style = "section" })
+	if Settings.Locked == true then
+		self:Lock(Settings.LockReason)
+	end
+	if Settings.Premium == true and window and window._registerPremium then
+		window:_registerPremium(self)
+	end
 	self:_snapState(self:_isEffectivelyCollapsed())
 	return self
 end
@@ -314,6 +332,7 @@ function Section:_beginFold()
 	local gap = if header and self.Layout then self.Layout.Padding.Offset else 0
 	local height = closed + gap + bodyHeight
 
+	local content = self.Content or frame
 	local clip = Instance.new("Frame")
 	clip.Name = UUID.Static("SectionFold")
 	clip.BorderSizePixel = 0
@@ -321,7 +340,7 @@ function Section:_beginFold()
 	clip.ClipsDescendants = true
 	clip.LayoutOrder = -1
 	clip.Size = UDim2.new(1, 0, 0, closed)
-	clip.Parent = frame
+	clip.Parent = content
 
 	local clipLayout = Instance.new("UIListLayout")
 	clipLayout.Name = UUID.Static("SectionFoldLayout")
@@ -356,9 +375,10 @@ function Section:_finishFold()
 	self._fold = nil
 	local collapsed = self:_isEffectivelyCollapsed()
 	local clip = fold.clip
+	local content = self.Content or self.Frame
 	for _, row in ipairs(fold.rows) do
 		if row.Parent == clip then
-			row.Parent = self.Frame
+			row.Parent = content
 		end
 	end
 	if self.Header then

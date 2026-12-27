@@ -14,7 +14,7 @@ UIChangelog.Version = "1.17.0"
 UIChangelog.Entries = {
 	{
 		Title = "Closing, resizing and compact mode hold up",
-		Description = "Window teardown cancels toast timers, running tweens, interaction resets and key-screen polling, and guarded task callbacks do not fire after teardown. Resizing coalesces its layout work once per frame, the sidebar tab list sizes itself after its layout settles instead of re-entering on every size change, and dragging back above the compact threshold restores the expanded sidebar. Key screens resolve once on a plain flag instead of a cyclic table. The bundled Locale helper was removed, so library copy is English only.",
+		Description = "Window teardown cancels toast timers, running tweens, interaction resets and key-screen polling, and guarded task callbacks do not fire after teardown. Resizing writes the frame size straight from the pointer event so it tracks drags without a render-step queue, and compact mode rechecks its threshold while you are still dragging. The sidebar tab list sizes itself after its layout settles instead of re-entering on every size change. Key screens resolve once on a plain flag instead of a cyclic table. The bundled Locale helper was removed, so library copy is English only.",
 		Icon = "sparkles",
 		Tint = "blue",
 	},
@@ -25,20 +25,20 @@ UIChangelog.Entries = {
 		Tint = "teal",
 	},
 	{
-		Title = "Collapsible sections, search across pages and theme cards",
-		Description = "Sections with a title fold from the header: rows clip while the body collapses, the chevron turns, and Collapsible, Collapsed, SetCollapsed, Collapse, Expand, ToggleCollapsed and IsCollapsed work from code. The search box now filters every tab, or every settings page, in the active scope; matches from other pages show on the current page in an 'Also found on other pages' board with highlighted labels while the page header summarizes the count. A collapsed section opens while a query matches its rows. Theme cards keep the wallpaper preview behind a bottom fade with a chip border, active ring and hover lift.",
+		Title = "Collapsible sections, page search and theme cards",
+		Description = "Sections with a title fold from the header: rows clip while the body collapses, the chevron turns, and Collapsible, Collapsed, SetCollapsed, Collapse, Expand, ToggleCollapsed and IsCollapsed work from code. Search filters only the page on screen; switching tabs clears the page you leave and applies the same query to the tab you open, and clearing the box restores sections, components and highlighted labels. Matching rows show and hide instantly instead of fading. A collapsed section opens while a query matches its rows. Theme cards keep the wallpaper preview behind a bottom fade with a chip border, active ring and hover lift.",
 		Icon = "search",
 		Tint = "purple",
 	},
 	{
-		Title = "Redesigned toast, slider, theme preview and key screen",
-		Description = "Toasts are glass cards with a corner accent wash, soft shadow, tinted icon tile, timer bar and Button-style action pills that dim on hover, bounce on press and flash before closing. The slider follows the Rayfield row: title and bare value readout on the left, a pill track with the spinning wallpaper sheen and a glowing handle on the right, and a stacked layout under 300 px. The theme preview popup is centred with more room, and the key and loading cards are more opaque and borderless with a centred splash title and version pill. Every component, card and popup repaints on a live theme switch.",
+		Title = "Redesigned toast, theme preview and key screen, classic slider",
+		Description = "Toasts are glass cards with a corner accent wash, soft shadow, tinted icon tile and timer bar; action buttons keep their compact 60x20 rounded shape and fill, borrowing Button's hover, press bounce and click flash. The slider keeps its classic row: title on the left, value field, percentage label and spinning reset button at the top right, and a centred 4 px track with a 35x15 accent handle that grows while held and carries the spinning wallpaper sheen. Selecting a sidebar tab bounces the tab base while the label and icon keep their size. Paragraph and Video share the same soft halo shadow recipe. The theme preview popup is centred with more room, and the key and loading cards are more opaque and borderless with a centred splash title and version pill. Every component, card and popup repaints on a live theme switch.",
 		Icon = "layout-template",
 		Tint = "orange",
 	},
 	{
 		Title = "Premium mode and lockable components",
-		Description = "KeySystem.Premium can run an optional Init step during loading and a Check(key) after a key is accepted, with verdicts cached for the session; window:IsPremium() reports the result. Components, tabs, settings pages and the Plugins page marked Premium = true follow window:IsPremiumMode() and window:SetPremiumMode(enabled), and components, tabs, Plugins pages and settings pages can be locked through Locked, LockReason, Lock, Unlock, IsLocked and LockReason. These locks are presentation conveniences, never access control: the client owns the UI and can flip them, so check window:IsPremium() inside callbacks for anything that matters.",
+		Description = "KeySystem.Premium can run an optional Init step during loading and a Check(key) after a key is accepted, with verdicts cached for the session; window:IsPremium() reports the result. Sections and individual components marked Premium = true follow window:IsPremiumMode() and window:SetPremiumMode(enabled), and sections, components, tabs and settings pages can be locked manually through Locked, LockReason, Lock, Unlock, IsLocked and LockReason. Lock overlays copy the target's corner radius, and their badge uses the same glass shell and golden 35 degree corner gradient as popups, with no UIStroke. Tabs stay manual-lock only; premium marks no longer lock whole pages. These locks are presentation conveniences, never access control: the client owns the UI and can flip them, so check window:IsPremium() inside callbacks for anything that matters.",
 		Icon = "shield-check",
 		Tint = "yellow",
 	},

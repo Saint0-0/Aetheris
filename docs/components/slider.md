@@ -1,8 +1,8 @@
 # Slider
 
-A Rayfield-style slider row: the name sits over a bare value readout on the left, and a pill track with a glowing handle sits on the right. Click anywhere on the track to jump, drag the handle, or click the readout to type a value. Under 300 px the title and readout move onto one line above a full-width track.
+A slider row: the title sits on the left, while a compact value field, percentage label and reset button sit at the top right above a centered pill track. Click anywhere on the track to jump, drag the handle, or click the value field to type a value. The reset button returns to `Default` and spins on click.
 
-The track fill carries the spinning wallpaper sheen by default, and the handle grows while held. Hovering lightens the track.
+The track is 4 px tall with a 35×15 rounded accent handle that grows to 41×17 while held and brightens while dragged. The fill carries the spinning wallpaper sheen by default. Hovering the handle brings the percentage label and sheen forward, and dragging updates the value field and percentage together.
 
 ```lua
 section:Slider({

@@ -40,7 +40,7 @@ Clicking an action runs its callback and closes the toast. The timer bar along t
 
 ## Card design
 
-The toast is a 20 px-corner glass card with a vertical sheen, a 40 px blur shadow offset `(0, 12)` at `0.28` and a full-size 35° corner gradient wash behind the content. The icon sits on a 40 px dark-tinted tile with its own vertical sheen, the timer bar runs along the bottom under the text, and there is no `UIStroke`. Action buttons are borderless pills that match [Button](../components/button.md): hover brightens the fill, press scales the pill to 0.96, and a click flashes the surface before the callback runs and the card closes.
+The toast is a 20 px-corner glass card with a vertical sheen, a 40 px blur shadow offset `(0, 12)` at `0.28` and a full-size 35° corner gradient wash behind the content. The icon sits on a 40 px dark-tinted tile with its own vertical sheen, the timer bar runs along the bottom under the text, and there is no `UIStroke`. Action buttons keep their compact 60×20 rounded-rectangle shape (radius 4), filled from `NotificationActionButtonColor` at `NotificationActionButtonTransparency` (0.15 by default). They borrow only [Button](../components/button.md)'s animation: hover brightens the fill, press bounces the button to 0.96, and a click flashes it before the callback runs and the card closes.
 
 ## Colours
 

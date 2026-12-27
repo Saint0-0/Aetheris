@@ -898,6 +898,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 
 	self.OnConfirm = function() end
 	self.OnCancel = function() end
+	self.OnClose = function() end
 	self.IsOpen = false
 	self._isOpen = false
 	self._resolved = false
@@ -1059,6 +1060,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		contentSettings = contentSettings or {}
 		me.OnConfirm = contentSettings.OnConfirm or function() end
 		me.OnCancel = contentSettings.OnCancel or function() end
+		me.OnClose = contentSettings.OnClose or function() end
 		me.Header.Text = contentSettings.Title or "Color Picker"
 		local color = contentSettings.CurrentColor or contentSettings.Default
 		if typeof(color) ~= "Color3" then
@@ -1241,6 +1243,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 			task.cancel(me._hideTimer)
 			me._hideTimer = nil
 		end
+		me.OnClose()
 		PopupSurface.ChromeOut(me.Popup)
 		Tween.Play(me.Popup, "Fast", { GroupTransparency = 1 })
 		Tween.Play(me.Shadow, "Fast", { Transparency = 1 })

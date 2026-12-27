@@ -359,9 +359,35 @@ local function makeEntry(inst, prop, mode, rest)
 		mode = mode,
 		live = rest,
 		rest = rest,
+		trusted = true,
 		hidden = if mode == MODE_SEQUENCE then hiddenSequence(rest) elseif mode == MODE_VEIL then 0 else 1,
 		liveAttr = if mode == MODE_SEQUENCE then nil else liveAttr(prop),
 	}
+end
+
+-- A fade that already controls this property wrote the value we would read as
+-- rest. Walk up to the nearest state holding the same property so capture can
+-- ask it (or the live theme attribute) for the real resting value instead.
+local function coveringEntry(inst, prop)
+	local node = inst
+	local covered = false
+	while node and node ~= game do
+		local state = states[node]
+		if not state then
+			local record = activeByRoot[node]
+			state = record and record.state or nil
+		end
+		local bucket = state and state.index and state.index[inst]
+		local entry = bucket and bucket[prop]
+		if entry then
+			covered = true
+			if entry.trusted ~= false then
+				return entry, true
+			end
+		end
+		node = node.Parent
+	end
+	return nil, covered
 end
 
 local function capture(root, skipRoots)
@@ -383,22 +409,46 @@ local function capture(root, skipRoots)
 	local kept = {}
 	local index = {}
 	for _, entry in ipairs(entries) do
-		local rest = readProperty(entry.inst, entry.prop, entry.mode)
+		local prop = entry.prop
+		local mode = entry.mode
+		local rest = readProperty(entry.inst, prop, mode)
+		local source, covered = coveringEntry(entry.inst, prop)
+		local trusted = true
+		if covered then
+			local authoritative
+			if mode ~= MODE_SEQUENCE then
+				local live = entry.inst:GetAttribute(liveAttr(prop))
+				if type(live) == "number" then
+					authoritative = live
+				end
+			end
+			if authoritative == nil and source then
+				authoritative = source.rest
+			end
+			if authoritative ~= nil then
+				rest = authoritative
+			else
+				trusted = false
+			end
+			if rest ~= nil then
+				entry.live = rest
+			end
+		end
 		if rest ~= nil then
 			entry.rest = rest
-			entry.live = entry.live or rest
-			entry.hidden = if entry.mode == MODE_SEQUENCE
-				then hiddenSequence(rest)
-				elseif entry.mode == MODE_VEIL then 0
-				else 1
-			entry.liveAttr = if entry.mode == MODE_SEQUENCE then nil else liveAttr(entry.prop)
+			if not covered then
+				entry.live = entry.live or rest
+			end
+			entry.trusted = trusted
+			entry.hidden = if mode == MODE_SEQUENCE then hiddenSequence(rest) elseif mode == MODE_VEIL then 0 else 1
+			entry.liveAttr = if mode == MODE_SEQUENCE then nil else liveAttr(prop)
 			kept[#kept + 1] = entry
 			local bucket = index[entry.inst]
 			if not bucket then
 				bucket = {}
 				index[entry.inst] = bucket
 			end
-			bucket[entry.prop] = entry
+			bucket[prop] = entry
 		end
 	end
 	return {
@@ -480,6 +530,7 @@ local function refreshRest(state)
 			local live = entry.inst:GetAttribute(entry.liveAttr)
 			if type(live) == "number" then
 				entry.rest = live
+				entry.trusted = true
 			end
 		end
 		if entry.mode == MODE_SEQUENCE then

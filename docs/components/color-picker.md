@@ -1,6 +1,6 @@
 # Color Picker
 
-A colour swatch that opens the picker popup when clicked. The label and chevron repaint live when the theme switches; the swatch is a borderless circle with a soft colour-matched glow and textless press feedback.
+A colour swatch that opens the picker popup when clicked. The label and chevron repaint live when the theme switches; the swatch is a borderless circle with a soft colour-matched glow and textless press feedback. The swatch, glow, chevron and label reassert their resting opacity after search, theme switches and popup close, so the chosen colour and transparency stay visible.
 
 ```lua
 section:ColorPicker({

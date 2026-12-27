@@ -16,6 +16,7 @@ local PageAwareness = require("../../Utils/PageAwareness")
 local ScrollBar = require("../../Utils/ScrollBar")
 local Interaction = require("../../Utils/Interaction")
 local Lockable = require("../../Utils/Lockable")
+local SearchFilter = require("../SearchFilter")
 local Constants = require("../../Constants")
 local UUID = require("../../Utils/UUID")
 
@@ -369,9 +370,6 @@ function SettingsTabGroup:Tab(Settings)
 	if Settings.Locked == true then
 		tab:Lock(Settings.LockReason)
 	end
-	if Settings.Premium == true and self.Window and self.Window._registerPremium then
-		self.Window:_registerPremium(tab)
-	end
 
 	table.insert(self.Tabs, tab)
 
@@ -423,10 +421,6 @@ function SettingsTabGroup:RefreshTitle()
 	if not w or not w.PageTitle then
 		return
 	end
-	if self.ActiveTab and type(w._searchHeaderText) == "function" then
-		w.PageTitle.Text = w:_searchHeaderText("settings", self.ActiveTab)
-		return
-	end
 	local name = self.ActiveTab and self.ActiveTab.Name or "Settings"
 	w.PageTitle.Text = settingsTitleWrap(name)
 end
@@ -446,7 +440,14 @@ function SettingsTabGroup:SetActiveTab(tab)
 		self.Window:HidePopups()
 	end
 
+	if previous and previous.Page then
+		SearchFilter.Clear(previous.Page)
+	end
 	local w = self.Window
+	if w and w.SearchBox and w.SearchBox.Text ~= "" and tab.Page then
+		SearchFilter.Apply(tab.Page, w.SearchBox.Text, w._theme)
+	end
+
 	local settingsVisible = w ~= nil and w.SettingsPages ~= nil and w.SettingsPages.Visible and not w._minimized
 
 	if previous == nil then

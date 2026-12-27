@@ -1,6 +1,6 @@
 # Paragraph
 
-A title with a block of description text under it. Good for notes and explanations that do not fit in a label. The card is borderless and translucent, sits on a soft floating shadow like the code block's code panel, and repaints its fill, text, shadow and links live from one theme pass.
+A title with a block of description text under it. Good for notes and explanations that do not fit in a label. The card is borderless and translucent, shares the same soft floating shadow as Video and the other borderless panels, and repaints its fill, text, shadow and links live from one theme pass.
 
 ```lua
 section:Paragraph({
@@ -16,7 +16,7 @@ section:Paragraph({
 | `Title` | string | Heading line. |
 | `Description` | string | Body text. |
 
-`Description` accepts rich text, so you can bold or colour parts of it with `<font>` and `<b>` tags. There is no border stroke; the card itself is the shared borderless panel fill with a floating `UIShadow` halo.
+`Description` accepts rich text, so you can bold or colour parts of it with `<font>` and `<b>` tags. There is no border stroke; the card uses the shared borderless panel fill and the same floating `UIShadow` halo as Video and the other panels (blur 18, offset `(0, 6)`, rest transparency 0.45, masked behind the panel so only the outer halo shows).
 
 ## Links
 

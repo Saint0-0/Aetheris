@@ -94,7 +94,7 @@ KeySystem = {
 
 `Init()` is optional and runs during the loading phase as a "Starting premium services" step. If it throws, Aetheris logs a warning and keeps loading instead of rejecting the key. Non-function `Check` and `Init` values are ignored.
 
-`window:IsPremiumMode()` starts as `window:IsPremium()`. `window:SetPremiumMode(enabled)` relocks or unlocks everything marked `Premium = true`. See [Window](window.md#premium-mode) and [Components](components.md#locking) for those marks.
+`window:IsPremiumMode()` starts as `window:IsPremium()`. `window:SetPremiumMode(enabled)` relocks or unlocks every section and component marked `Premium = true`. See [Window](window.md#premium-mode) and [Components](components.md#locking) for those marks.
 
 Premium marks and `:Lock()` are presentation conveniences, not access control: the client owns the UI and can flip its own locks. Gate real behaviour with `window:IsPremium()` inside your own callbacks, and never keep paid secrets or logic behind a client lock alone.
 

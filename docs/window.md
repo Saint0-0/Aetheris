@@ -38,8 +38,8 @@ A saved setting always beats the value you pass here: if the player changed the 
 
 | Method | Description |
 | --- | --- |
-| `:Tab(name, icon, opts)` | Add a sidebar page. Returns the tab. `opts` can set `Active`, `Locked`, `LockReason` and `Premium`. |
-| `:Plugins(name, icon, opts)` | Add a full-width Plugins & Scripts catalog page. Returns its controller. `opts.Premium` marks the page as premium. See [Plugins & Scripts Hub](hub.md). |
+| `:Tab(name, icon, opts)` | Add a sidebar page. Returns the tab. `opts` can set `Active`, `Locked` and `LockReason`. |
+| `:Plugins(name, icon, opts)` | Add a full-width Plugins & Scripts catalog page. Returns its controller. See [Plugins & Scripts Hub](hub.md). |
 | `:Divider()` | Separator between tabs. |
 | `:SetTitle(string)` | Change the title text. |
 | `:SetTheme(string)` | Repaint everything to another theme. |
@@ -57,7 +57,7 @@ A saved setting always beats the value you pass here: if the player changed the 
 | `:NavigateTo(name)` | Open a settings page, then a sidebar tab, by name. Locked tabs are skipped. |
 | `:IsPremium()` | `true` when the accepted key passed `KeySystem.Premium.Check`. |
 | `:IsPremiumMode()` | Whether the client premium locks are open. Starts as `:IsPremium()`. |
-| `:SetPremiumMode(enabled)` | Lock or unlock every item marked `Premium = true`. Returns the new state. |
+| `:SetPremiumMode(enabled)` | Lock or unlock every section and component marked `Premium = true`. Returns the new state. |
 | `:CopyToClipboard(text, label)` | Copy text and show a toast. Returns whether it worked. |
 | `:OnDestroy(callback)` | Run something when the window is destroyed. |
 | `:Close()` | Close the window from code. Same as `:Destroy()`. |
@@ -65,7 +65,7 @@ A saved setting always beats the value you pass here: if the player changed the 
 
 ## Premium mode
 
-`window:IsPremium()` reports whether the accepted key passed `KeySystem.Premium.Check`; it is the only real gate. Premium mode is the client-side layer on top of it: `window:IsPremiumMode()` starts equal to `:IsPremium()`, and `window:SetPremiumMode(enabled)` locks or unlocks every tab, settings page and component that has `Premium = true`. Locked tabs cannot be selected, locked components dim and ignore pointer input, and if the active tab gets locked the window switches to an unlocked one.
+`window:IsPremium()` reports whether the accepted key passed `KeySystem.Premium.Check`; it is the only real gate. Premium mode is the client-side layer on top of it: `window:IsPremiumMode()` starts equal to `:IsPremium()`, and `window:SetPremiumMode(enabled)` locks or unlocks every section and component that has `Premium = true`. Locked sections cover their card with a centred badge, locked components dim and ignore pointer input, and tabs never lock as a whole just because of premium mode. Manual `Locked` locks on tabs and settings pages still work: locked tabs cannot be selected, `NavigateTo` skips them, and if the active tab gets manually locked the window switches to an unlocked one.
 
 These locks are convenience only. The client owns the UI and can undo them, so check `window:IsPremium()` inside your callbacks for anything that matters. See [Locking](components.md#locking).
 
@@ -119,9 +119,9 @@ Toasts stack in the corner and dismiss themselves. `UINotification` blocks until
 
 ## Layout
 
-The window drags, resizes and maximizes from its edges. The search box filters every page in the active scope as you type, and each scope keeps its own query: the main tabs keep theirs while the settings window is open, and the settings pages keep theirs while you browse the main tabs. Results found on other pages appear at the top of the current page in an **Also found on other pages (N)** board, grouped by page with the section and highlighted label, and the page title summarizes the total (`Search "slider" - showing results from multiple pages (3 results)`, or tells you when nothing matches). The search panel fades in with a floating halo shadow while the box is focused and fades back out when it loses focus. A collapsed section opens automatically while a query matches its rows, then folds back when the query is cleared.
+The window drags, resizes and maximizes from its edges; the corner resize tracks the pointer directly as you drag. The search box filters only the page on screen as you type, showing and hiding matching rows instantly with no fade tweens. Switching tabs clears the page you leave and applies the same query to the tab you open, so each page filters on its own content without cross-page boards or result summaries. The search panel fades in with a floating halo shadow while the box is focused and fades back out when it loses focus. A collapsed section opens automatically while a query matches its rows, then folds back when the query is cleared. Selecting a sidebar tab plays a short bounce on the tab base while the label and icon keep their size.
 
-Compact mode has three choices on the UI Settings page: **Auto** (default), **Always** and **Never**. In Auto the sidebar collapses when the window narrows under 672 px and expands again past 712 px, rechecked after a drag resize finishes and at startup. `SetCompact(true)` switches the sidebar into the pill row of tabs, which is the mobile-friendly view. The sidebar tab list sizes its scroll canvas from the tab layout's measured content with 8 px of trailing padding (vertical in expanded mode, horizontal in compact mode after the compact left pad), coalesced once per frame, so scrolling stops just past the last tab instead of overshooting when tabs, modes or window sizes change. Everything repaints live on `SetTheme`.
+Compact mode has three choices on the UI Settings page: **Auto** (default), **Always** and **Never**. In Auto the sidebar collapses when the window narrows under 672 px and expands again past 712 px, rechecked while you drag as well as at startup so the layout switches mid-resize. `SetCompact(true)` switches the sidebar into the pill row of tabs, which is the mobile-friendly view. The sidebar tab list sizes its scroll canvas from the tab layout's measured content with 8 px of trailing padding (vertical in expanded mode, horizontal in compact mode after the compact left pad), coalesced once per frame, so scrolling stops just past the last tab instead of overshooting when tabs, modes or window sizes change. Everything repaints live on `SetTheme`.
 
 Tabs and sections are covered in [Core Concepts](core-concepts.md).
 

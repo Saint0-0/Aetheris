@@ -14,20 +14,22 @@ local ThemeManager = require("../Themes/ThemeManager")
 local PageFade = require("../Utils/PageFade")
 local PageAwareness = require("../Utils/PageAwareness")
 local ScrollBar = require("../Utils/ScrollBar")
+local Interaction = require("../Utils/Interaction")
 local Lockable = require("../Utils/Lockable")
+local SearchFilter = require("./SearchFilter")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+
+local BOUNCE_ACTIVE_FROM = 0.92
+local BOUNCE_INACTIVE_FROM = 0.96
+local BOUNCE_ACTIVE_INFO = TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local BOUNCE_INACTIVE_INFO = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
 local function titleWrap(resolved)
 	return '<font weight="500">' .. resolved .. "</font>"
 end
 
 local function setPageTitle(label, tab)
-	local w = tab.Window
-	if w and type(w._searchHeaderText) == "function" then
-		label.Text = w:_searchHeaderText("main", tab)
-		return
-	end
 	label.Text = titleWrap(tab.Name)
 end
 local TabGroup = {}
@@ -78,7 +80,7 @@ function TabGroup:Tab(Settings)
 	Button.BorderSizePixel = 0
 	Button.AutoButtonColor = false
 	Button.BackgroundColor3 = theme.InactiveTabButtonColor
-	Button.BackgroundTransparency = theme.InactiveTabButtonTransparency
+	Button.BackgroundTransparency = 1
 	Button.Size = UDim2.new(0.849, 0, 0, 40)
 	Button.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	Button.Text = ""
@@ -86,6 +88,21 @@ function TabGroup:Tab(Settings)
 	Button.Parent = self.Window.TabList
 	local ButtonCorner = Instance.new("UICorner")
 	ButtonCorner.Parent = Button
+	-- Bounce the surface only so the text and icon keep one rendered font size.
+	local Surface = Instance.new("Frame")
+	Surface.Name = UUID.Static("TabSurface")
+	Surface.BorderSizePixel = 0
+	Surface.BackgroundColor3 = theme.InactiveTabButtonColor
+	Surface.BackgroundTransparency = theme.InactiveTabButtonTransparency
+	Surface.AnchorPoint = Vector2.new(0.5, 0.5)
+	Surface.Position = UDim2.fromScale(0.5, 0.5)
+	Surface.Size = UDim2.fromScale(1, 1)
+	Surface.BorderColor3 = Color3.fromRGB(0, 0, 0)
+	Surface.ZIndex = 1
+	Surface.Parent = Button
+	local SurfaceCorner = Instance.new("UICorner")
+	SurfaceCorner.CornerRadius = ButtonCorner.CornerRadius
+	SurfaceCorner.Parent = Surface
 	local TabName = Instance.new("TextLabel")
 	TabName.Name = UUID.Static("TabName")
 	TabName.BorderSizePixel = 0
@@ -100,6 +117,7 @@ function TabGroup:Tab(Settings)
 	TabName.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	TabName.Text = name
 	TabName.Position = UDim2.fromScale(0.647, 0.5)
+	TabName.ZIndex = 2
 	TabName.Parent = Button
 	local BackImage = Instance.new("ImageLabel")
 	BackImage.Name = UUID.Static("BackImage")
@@ -112,7 +130,8 @@ function TabGroup:Tab(Settings)
 	BackImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	BackImage.BackgroundTransparency = 1
 	BackImage.Position = UDim2.fromScale(0.5, 0.5)
-	BackImage.Parent = Button
+	BackImage.ZIndex = 1
+	BackImage.Parent = Surface
 	BackImage:SetAttribute(UUID.Static("IsTabBackdrop"), true)
 	BackImage.Visible = theme.WallpaperEnabled ~= false
 	local BackImageCorner = Instance.new("UICorner")
@@ -143,6 +162,7 @@ function TabGroup:Tab(Settings)
 	TabImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	TabImage.BackgroundTransparency = 1
 	TabImage.Position = UDim2.new(0, 15, 0.5, 0)
+	TabImage.ZIndex = 2
 	TabImage.Parent = Button
 	local SelectionStatus = Instance.new("Frame")
 	SelectionStatus.Name = UUID.Static("SelectionStatus")
@@ -153,6 +173,7 @@ function TabGroup:Tab(Settings)
 	SelectionStatus.Size = UDim2.fromOffset(2, 0)
 	SelectionStatus.Position = UDim2.new(0, -5, 0.5, 0)
 	SelectionStatus.BorderColor3 = Color3.fromRGB(0, 0, 0)
+	SelectionStatus.ZIndex = 2
 	SelectionStatus.Parent = Button
 	local ContentScroller = Instance.new("ScrollingFrame")
 	ContentScroller.Name = UUID.Generate("TabScroller")
@@ -219,6 +240,8 @@ function TabGroup:Tab(Settings)
 		Name = name,
 		FullWidth = fullWidth,
 		Button = Button,
+		_surface = Surface,
+		_bounceToken = 0,
 		TabName = TabName,
 		BackImage = BackImage,
 		BackImageGradient = BackImageGradient,
@@ -233,13 +256,13 @@ function TabGroup:Tab(Settings)
 		_theme = theme,
 	}, TabHandle)
 	tab._bgHandle = ThemeManager.BindColor(
-		Button,
+		Surface,
 		"BackgroundColor3",
 		{ Active = "ActiveTabButtonColor", Inactive = "InactiveTabButtonColor" },
 		{ state = "Inactive", duration = 0.2 }
 	)
 	tab._bgTransHandle = ThemeManager.BindTransparency(
-		Button,
+		Surface,
 		"BackgroundTransparency",
 		{ Active = "ActiveTabButtonTransparency", Inactive = "InactiveTabButtonTransparency" },
 		{ state = "Inactive", duration = 0.2 }
@@ -273,9 +296,13 @@ function TabGroup:Tab(Settings)
 	if Settings.Locked == true then
 		tab:Lock(Settings.LockReason)
 	end
-	if Settings.Premium == true and self.Window and self.Window._registerPremium then
-		self.Window:_registerPremium(tab)
-	end
+	Interaction.Register(Button, function()
+		tab._bounceToken = (tab._bounceToken or 0) + 1
+		if tab._surface then
+			Tween.CancelProperty(tab._surface, "Size")
+			tab._surface.Size = UDim2.fromScale(1, 1)
+		end
+	end)
 	Button.MouseButton1Click:Connect(function()
 		if tab:IsLocked() then
 			return
@@ -393,6 +420,32 @@ function TabGroup:_applyTabVisuals(t, active, instant)
 	end
 end
 
+function TabGroup:_bounceTab(tab, active, instant)
+	local surface = tab and tab._surface
+	if not surface then
+		return
+	end
+	tab._bounceToken = (tab._bounceToken or 0) + 1
+	Tween.CancelProperty(surface, "Size")
+	local w = self.Window
+	local allowed = not instant
+		and (
+			w == nil
+			or (
+				w._windowFaded ~= true
+				and w._minimized ~= true
+				and (w.TabContent == nil or w.TabContent.Visible ~= false)
+			)
+		)
+	if not allowed then
+		surface.Size = UDim2.fromScale(1, 1)
+		return
+	end
+	local from = if active then BOUNCE_ACTIVE_FROM else BOUNCE_INACTIVE_FROM
+	surface.Size = UDim2.fromScale(from, from)
+	Tween.Play(surface, if active then BOUNCE_ACTIVE_INFO else BOUNCE_INACTIVE_INFO, { Size = UDim2.fromScale(1, 1) })
+end
+
 function TabGroup:SetActiveTab(tab)
 	if tab == nil or (tab.IsLocked and tab:IsLocked()) then
 		return false
@@ -411,14 +464,22 @@ function TabGroup:SetActiveTab(tab)
 		self.Window:HidePopups()
 	end
 
-	local title = self.Window and self.Window.PageTitle
-
+	if previous and previous.ContentScroller then
+		SearchFilter.Clear(previous.ContentScroller)
+	end
 	local w = self.Window
+	if w and w.SearchBox and w.SearchBox.Text ~= "" then
+		SearchFilter.Apply(tab.ContentScroller, w.SearchBox.Text, w._theme)
+	end
+
+	local title = w and w.PageTitle
 	local instant = w ~= nil and w._windowFaded == true
 	if previous then
 		self:_applyTabVisuals(previous, false, instant)
+		self:_bounceTab(previous, false, instant)
 	end
 	self:_applyTabVisuals(tab, true, instant)
+	self:_bounceTab(tab, true, instant)
 
 	if self.Window and self.Window._windowFaded then
 		for _, other in ipairs(self.Tabs) do

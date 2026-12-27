@@ -2,7 +2,7 @@
 	Aetheris/example/Aetheris_Test.client.luau
 
 	Full feature demo: one window that exercises every Aetheris element, API,
-	lock state, search scope and benchmark across feature-oriented tabs.
+	lock state, page search and benchmark across feature-oriented tabs.
 	Drop it into StarterPlayerScripts or run it from the command bar.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
@@ -60,7 +60,7 @@ local window, windowError = Aetheris:CreateWindow({
 			AccentColor = Color3.fromRGB(149, 255, 188),
 		},
 	},
-	Theme = "Obsidian",
+	Theme = "Bordeaux",
 	Version = "1.17.0",
 	Changelog = {
 		{
@@ -179,16 +179,14 @@ local window, windowError = Aetheris:CreateWindow({
 		{
 			Name = "Locked Page",
 			Icon = ico("lock"),
-			Locked = true,
-			LockReason = "Unlock from the Settings tab",
 			Build = function(_window, tab)
-				local section = tab:Section({ Name = "Unlocked Settings Page" })
+				local section = tab:Section({ Name = "Locked Page" })
 				section:Paragraph({
-					Title = "Settings lock released",
-					Description = "This custom settings page was created with Locked = true and a LockReason. Open it from the Settings tab after unlocking it there.",
+					Title = "Settings page unlocked",
+					Description = "This custom settings page starts unlocked. Lock it from the Settings tab, then open it again after unlocking it there.",
 				})
 				section:Label({
-					Text = "Settings pages accept Locked, LockReason and Premium just like tabs.",
+					Text = "Settings pages accept Locked and LockReason just like tabs. Sections and components carry Premium = true.",
 					ShowContainer = false,
 					ShowStroke = false,
 				})
@@ -238,9 +236,9 @@ local settingsTab = window:Tab("Settings", ico("settings"))
 window:Divider()
 local locksTab = window:Tab("Locks", ico("lock"))
 local developerTab = window:Tab("Developer", ico("terminal"))
--- Premium = true follows window:SetPremiumMode(); the toggle below flips it.
-local premiumTab = window:Tab("Premium", ico("crown"), { Premium = true })
-local vaultTab = window:Tab("Vault", ico("shield-check"), { Locked = true, LockReason = "Unlock from the Locks tab" })
+-- Tabs stay manual-lock only; Premium = true lives on sections and components.
+local premiumTab = window:Tab("Premium", ico("crown"))
+local vaultTab = window:Tab("Vault", ico("shield-check"))
 
 -- Hub items come in three kinds: Plugin, Script and UIConfig. GameIds targets an
 -- item to specific games; the page compares them with its GameId option, which
@@ -417,11 +415,11 @@ heroSection:Label({
 
 heroSection:Divider({ Color = Color3.fromRGB(108, 140, 255) })
 
-local searchInfoSection = homeTab:Section({ Name = "Cross-page search", Side = "Left" })
+local searchInfoSection = homeTab:Section({ Name = "Page search", Side = "Left" })
 
 searchInfoSection:Paragraph({
-	Title = "One search, every page",
-	Description = "The search box filters every page in the active scope, not just the one on screen. Matches from other pages appear under 'Also found on other pages' with their page, section and label, and the title line reports the summary. Main tabs and the settings window keep separate queries.\nSearch 'Quantum Anchor' here to reach a collapsed section on Locks, or 'Increment' to land on the Controls sliders.",
+	Title = "Search the page on screen",
+	Description = "The search box filters only the page you are on. Type 'Quantum Anchor' on Locks to open its collapsed section, or 'Increment' on Controls to narrow the sliders. Switching tabs clears the page you leave and applies the same query to the tab you open.\nThe button below sets a query on Home; switch to Locks to watch the same query follow you.",
 })
 
 searchInfoSection:Button({
@@ -434,7 +432,7 @@ searchInfoSection:Button({
 })
 
 searchInfoSection:Label({
-	Text = "Clear the search box to restore every page and fold search-opened sections back.",
+	Text = "Clear the box to restore the current page and fold search-opened sections back.",
 	ShowContainer = false,
 	ShowStroke = false,
 })
@@ -443,11 +441,11 @@ local resizeSection = homeTab:Section({ Name = "Resize and compact", Side = "Lef
 
 resizeSection:Paragraph({
 	Title = "Drag-resize",
-	Description = "Drag the bottom-right corner to resize. Narrow the window past 672 px and the sidebar folds into the minimize pill; widen it back past 712 px and the sidebar returns on its own.",
+	Description = "Drag the bottom-right corner to resize. The frame follows the pointer directly, and narrowing past 672 px folds the sidebar into the minimize pill while you are still dragging; widening past 712 px brings it back.",
 })
 
 resizeSection:Label({
-	Text = "Auto compact uses separate enter and leave thresholds so a drag near the edge does not flicker.",
+	Text = "Compact switches mid-drag; separate enter and leave thresholds keep a drag near the edge from flickering.",
 	ShowContainer = false,
 	ShowStroke = false,
 })
@@ -679,7 +677,7 @@ local sliderControls = controlsTab:Section({ Name = "Slider API", Side = "Right"
 
 sliderControls:Paragraph({
 	Title = "Increment and spin",
-	Description = "Sliders snap to Increment and format the odometer with Precision. The fill carries a spinning gradient; SpinningEnabled chooses whether it starts spinning.",
+	Description = "Sliders snap to Increment and format the readout with Precision. The top-right field edits the value, the percentage follows the range and the reset button returns to Default. The fill carries a spinning gradient; SpinningEnabled chooses whether it starts spinning.",
 })
 
 sliderControls:Button({
@@ -1427,7 +1425,7 @@ settingsSection:Button({
 local customSettingsSection = settingsTab:Section({ Name = "Custom & Locked Pages", Side = "Left" })
 customSettingsSection:Paragraph({
 	Title = "Custom settings pages",
-	Description = "Keybinds and Macros come from the SettingsPages array. Locked Page was created with Locked = true and a LockReason, so NavigateTo refuses it until it is unlocked here.",
+	Description = "Keybinds and Macros come from the SettingsPages array. Locked Page starts unlocked; use Lock Locked Page to see NavigateTo refuse it until you unlock it again here.",
 })
 
 customSettingsSection:Button({
@@ -1571,7 +1569,7 @@ foldTarget:Label({
 local lockSection = locksTab:Section({ Name = "Lockable Components", Side = "Left" })
 lockSection:Paragraph({
 	Title = "Presentation locks",
-	Description = "Locking dims a row, covers it with a scrim and blocks pointer input. It is a visual convenience, not access control; check window:IsPremium() for anything that matters. Programmatic setters keep working while locked.",
+	Description = "Locking dims a row, covers it with a scrim and blocks pointer input; a locked section covers the whole card with a centred badge. It is a visual convenience, not access control; check window:IsPremium() for anything that matters. Programmatic setters keep working while locked.",
 })
 
 local lockables = {}
@@ -1579,7 +1577,7 @@ local lockStatus = lockSection:Status({
 	Name = "Lock status",
 	Entries = {
 		{ "locks", "Locked 0 / 0", "green" },
-		{ "vault", "Vault tab locked", "orange" },
+		{ "vault", "Vault tab unlocked", "green" },
 	},
 })
 
@@ -1693,6 +1691,22 @@ lockRadio:RadioButton({
 })
 registerLock("Radio group", lockRadio)
 
+local manualLockSection = locksTab:Section({ Name = "Lockable Section", Side = "Left" })
+
+manualLockSection:Paragraph({
+	Title = "Section lock",
+	Description = "This whole section is a lockable surface: Lock() covers the card with a centred badge and blocks pointer input inside it, and Unlock() brings it back.",
+})
+
+manualLockSection:Button({
+	Name = "Section action",
+	Callback = function()
+		print("[Demo] Lockable section action clicked")
+	end,
+})
+
+registerLock("Section", manualLockSection)
+
 local function refreshLockStatus()
 	local lockedCount = 0
 	for _, entry in ipairs(lockables) do
@@ -1716,7 +1730,7 @@ end
 local lockControls = locksTab:Section({ Name = "Lock controls", Side = "Right" })
 lockControls:Paragraph({
 	Title = "Lock all / unlock all",
-	Description = "Every control here is registered with registerLock and counted in Lock status. Locking blocks pointer input, while programmatic setters keep working.",
+	Description = "Every lockable component and the Lockable Section are registered with registerLock and counted in Lock status. Locking blocks pointer input, while programmatic setters keep working.",
 })
 lockControls:Button({
 	Name = "Lock all",
@@ -1813,7 +1827,7 @@ end
 local vaultSection = locksTab:Section({ Name = "Locked tab: Vault", Side = "Right" })
 vaultSection:Paragraph({
 	Title = "Locked tabs",
-	Description = "The Vault tab was created with Locked = true and a LockReason. It cannot be selected while locked, and NavigateTo('Vault') returns false. Unlock it here to visit the page.",
+	Description = "The Vault tab starts unlocked. Turn the switch off to lock it: it cannot be selected while locked, and NavigateTo('Vault') returns false. Turn it back on to visit the page.",
 })
 vaultSection:Button({
 	Name = "Try NavigateTo('Vault')",
@@ -1832,7 +1846,7 @@ vaultSection:Button({
 })
 vaultToggle = vaultSection:Toggle({
 	Name = "Vault tab unlocked",
-	Default = false,
+	Default = true,
 	Callback = function(on)
 		setVaultLocked(not on, true)
 	end,
@@ -1888,7 +1902,7 @@ local searchableFold = locksTab:Section({
 })
 searchableFold:Paragraph({
 	Title = "Quantum Anchor",
-	Description = "This section starts collapsed. Search 'quantum' from any page and the section opens by itself while the query matches; clear the query and it folds back.",
+	Description = "This section starts collapsed. Search 'quantum' on the Locks tab and the section opens by itself while the query matches; clear the query and it folds back.",
 })
 searchableFold:Label({
 	Text = "Quantum Anchor label inside a collapsed section",
@@ -2222,15 +2236,15 @@ executorSection:Button({
 runExecutorDetection(false)
 
 -- Premium -------------------------------------------------------------------
-local premiumSection = premiumTab:Section({ Name = "Premium tools", Side = "Left" })
+-- Tabs stay manual-lock only. Premium = true lives on sections and components.
+local premiumControls = premiumTab:Section({ Name = "Premium mode", Side = "Left" })
 
-premiumSection:Paragraph({
+premiumControls:Paragraph({
 	Title = "Premium mode",
-	Description = "This tab and the button below carry Premium = true. The switch is deliberately left unmarked so you can relock or unlock them without changing your key.",
+	Description = "Sections and individual components carry Premium = true and follow window:SetPremiumMode(). The switch below stays unmarked so you can always unlock them again.",
 })
 
--- Not premium-marked, so it stays clickable after premium mode locks everything else.
-premiumSection:Toggle({
+premiumControls:Toggle({
 	Name = "Premium mode",
 	Default = window:IsPremiumMode(),
 	Callback = function(on)
@@ -2243,7 +2257,28 @@ premiumSection:Toggle({
 	end,
 })
 
+local premiumSection = premiumTab:Section({ Name = "Premium section", Side = "Left", Premium = true })
+
+premiumSection:Paragraph({
+	Title = "Whole-section lock",
+	Description = "This card carries Premium = true, so premium mode covers the whole section with a centred lock badge. The action below has no mark of its own.",
+})
+
 premiumSection:Button({
+	Name = "Section action",
+	Callback = function()
+		print("[Aetheris Demo] premium section action ran")
+	end,
+})
+
+local premiumComponentSection = premiumTab:Section({ Name = "Premium component", Side = "Right" })
+
+premiumComponentSection:Paragraph({
+	Title = "Single-component lock",
+	Description = "Only the action below carries Premium = true; the paragraph and the always-available button stay usable while premium mode is off.",
+})
+
+premiumComponentSection:Button({
 	Name = "Premium action",
 	Premium = true,
 	Callback = function()
@@ -2260,22 +2295,28 @@ premiumSection:Button({
 	end,
 })
 
+premiumComponentSection:Button({
+	Name = "Always available",
+	Callback = function()
+		print("[Aetheris Demo] unmarked action ran")
+	end,
+})
+
 local premiumInfo = premiumTab:Section({ Name = "Access checks", Side = "Right" })
 
 premiumInfo:Paragraph({
 	Title = "Verified access",
 	Description = "window:IsPremium() only reports true when KeySystem.Premium.Check accepted the key. Client locks are a convenience and never access control.",
-	Premium = true,
 })
 
--- Vault (locked tab) --------------------------------------------------------
+-- Vault (manually lockable tab) ---------------------------------------------
 local vaultContent = vaultTab:Section({ Name = "Vault", Side = "Left" })
 vaultContent:Paragraph({
-	Title = "Unlocked Vault",
-	Description = "You reached the Vault tab after unlocking it from the Locks tab. Locked tabs refuse clicks and NavigateTo returns false while their lock is on.",
+	Title = "Vault",
+	Description = "The Vault tab starts unlocked. Lock it from the Locks tab and it refuses clicks while NavigateTo returns false; unlock it again to come back.",
 })
 vaultContent:Label({
-	Text = "Vault contents are only reachable while the tab is unlocked.",
+	Text = "Vault contents stay available while the tab is unlocked.",
 	ShowContainer = false,
 	ShowStroke = false,
 })
@@ -2771,8 +2812,8 @@ local function runBenchmark()
 		)
 	)
 
-	local originalTheme = window._themeName or "Obsidian"
-	local otherTheme = if originalTheme == "Obsidian" then "Basalt" else "Obsidian"
+	local originalTheme = window._themeName or "Bordeaux"
+	local otherTheme = if originalTheme == "Bordeaux" then "Basalt" else "Bordeaux"
 	before = benchStats()
 	local themeMs = benchElapsedMs(function()
 		window:SetTheme(otherTheme)
@@ -3684,7 +3725,7 @@ print(
 	"[Aetheris Demo] All components exercised: Toggle, Slider, Keybind, TextInput, Stepper, RadioButton(Group), Dropdown, ColorPicker, Status, ProgressBar, Button, Label, Paragraph, Divider, Video, Carousel, Viewport, LiveStat, Console, CodeView, DataTable, Graph."
 )
 print(
-	"[Aetheris Demo] Feature tabs: cross-page search and fold targets, lockable registrations with status counts, a locked Vault tab with NavigateTo checks, a locked custom settings page, executor detection and the benchmark suite."
+	"[Aetheris Demo] Feature tabs: current-page search and fold targets, lockable components and sections with status counts, premium section/component locks, a manually lockable Vault tab and custom settings page with NavigateTo checks, executor detection and the benchmark suite."
 )
 print(
 	"[Aetheris Demo] Secure mode off (AETHERIS_SECUREMODE = false); Component API: SetName, SetVisible/GetVisible, Destroy, Status:AddEntry."

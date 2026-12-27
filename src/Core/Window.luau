@@ -32,8 +32,6 @@ local ThemeManager = require("../Themes/ThemeManager")
 local CustomThemeManager = require("../Themes/CustomThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local SearchFilter = require("./SearchFilter")
-local SearchResults = require("./SearchResults")
-local SearchStore = require("./SearchStore")
 local SettingsTabGroup = require("./Settings/SettingsTabGroup")
 local SettingsSystem = require("./Settings/PageBuilder")
 local SettingsStore = require("./Settings/SettingsStore")
@@ -164,9 +162,7 @@ function Window.new(Settings)
 	local dragInputConnection
 	local dragStepConnection
 	local resizeInputConnection
-	local resizeStepConnection
 	local resizeEndedConnection
-	local resizeActive = false
 	local scheduleCompactResolve
 	local minimizeKeyConnection
 	local inputEndedConnection
@@ -834,7 +830,7 @@ function Window.new(Settings)
 	end)
 
 	SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-		if self and self.ApplySearch and not self._searchSyncing and SearchBox.Parent then
+		if self and self.ApplySearch and SearchBox.Parent then
 			self:ApplySearch()
 		end
 	end)
@@ -1382,26 +1378,6 @@ function Window.new(Settings)
 		local resizeStart
 		local resizeStartSize
 		local resizeScale = 1
-		local pendingResize
-
-		local function flushResize()
-			if not pendingResize or self._destroyed then
-				return
-			end
-			local size = pendingResize
-			pendingResize = nil
-			local nextSize = UDim2.fromOffset(size.X, size.Y)
-			if MainFrame.Size ~= nextSize then
-				MainFrame.Size = nextSize
-			end
-		end
-		local function stopResizeSteps()
-			if resizeStepConnection then
-				flushResize()
-				resizeStepConnection:Disconnect()
-				resizeStepConnection = nil
-			end
-		end
 
 		local function updateResizeVisual()
 			local target = 1
@@ -1433,7 +1409,6 @@ function Window.new(Settings)
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				resizing = true
-				resizeActive = true
 				updateResizeVisual()
 				resizeStart = input.Position
 				-- AbsoluteSize is post-UIScale, so dividing it back out stops a scaled window growing on every resize.
@@ -1452,9 +1427,7 @@ function Window.new(Settings)
 						or endInput.UserInputType == Enum.UserInputType.Touch
 					then
 						resizing = false
-						resizeActive = false
 						updateResizeVisual()
-						stopResizeSteps()
 						if resizeEndedConnection then
 							resizeEndedConnection:Disconnect()
 							resizeEndedConnection = nil
@@ -1481,12 +1454,11 @@ function Window.new(Settings)
 				local newWidth = math.max(minSize.X, resizeStartSize.X + delta.X / resizeScale)
 				local newHeight = math.max(minSize.Y, resizeStartSize.Y + delta.Y / resizeScale)
 				local nextSize = Vector2.new(newWidth, newHeight)
-				if pendingResize and pendingResize:FuzzyEq(nextSize, 0.25) then
-					return
-				end
-				pendingResize = nextSize
-				if not resizeStepConnection then
-					resizeStepConnection = RunService.RenderStepped:Connect(flushResize)
+				local target = UDim2.fromOffset(nextSize.X, nextSize.Y)
+				-- Write the size in the input event like Wind UI so the frame tracks
+				-- the pointer every move instead of waiting for RenderStepped.
+				if MainFrame.Size ~= target then
+					MainFrame.Size = target
 				end
 			end
 		end)
@@ -1853,22 +1825,19 @@ function Window.new(Settings)
 				end
 			end
 		end
-		-- AbsoluteSize updates after the resized frame commits, so wait a Heartbeat and never drop the final state mid-drag.
+		-- Compact resolves on the next Heartbeat while dragging so the layout can
+		-- switch before the pointer is released; coalesce requests in the meantime.
 		local function scheduleResolve()
 			if self._destroyed or resolveScheduled then
 				return
 			end
 			resolveScheduled = true
-			task.spawn(function()
+			task.defer(function()
 				RunService.Heartbeat:Wait()
-				while resizeActive and not self._destroyed do
-					RunService.Heartbeat:Wait()
-				end
 				resolveScheduled = false
-				if self._destroyed then
-					return
+				if not self._destroyed then
+					resolveNow()
 				end
-				resolveNow()
 			end)
 		end
 		scheduleCompactResolve = scheduleResolve
@@ -2362,15 +2331,10 @@ function Window.new(Settings)
 			resizeInputConnection:Disconnect()
 			resizeInputConnection = nil
 		end
-		if resizeStepConnection then
-			resizeStepConnection:Disconnect()
-			resizeStepConnection = nil
-		end
 		if resizeEndedConnection then
 			resizeEndedConnection:Disconnect()
 			resizeEndedConnection = nil
 		end
-		resizeActive = false
 		if minimizeKeyConnection then
 			minimizeKeyConnection:Disconnect()
 			minimizeKeyConnection = nil
@@ -2459,7 +2423,6 @@ function Window.new(Settings)
 				Active = page.Active,
 				Locked = page.Locked == true,
 				LockReason = page.LockReason,
-				Premium = page.Premium == true,
 			})
 			if type(page.Build) == "function" then
 				tab:Scroller()
@@ -2492,104 +2455,18 @@ function Window.new(Settings)
 		return tab and tab.ContentScroller or nil
 	end
 
-	self._search = SearchStore.new("main")
-	self._searchSyncing = false
-
-	local function searchPageFor(scope, tab)
-		if not tab then
-			return nil
-		end
-		if scope == "settings" then
-			return tab.Page
-		end
-		return tab.ContentScroller
-	end
-
-	local function searchMountFor(scope, tab)
-		if not tab then
-			return nil
-		end
-		if scope == "settings" then
-			return tab._contentParent or tab._scroller or tab.Page
-		end
-		if tab.FullWidth then
-			return tab.ContentScroller
-		end
-		return tab.ColumnLeft or tab.ContentScroller
-	end
-
-	local function refreshSearchTitle(me)
-		if not me or me._destroyed then
-			return
-		end
-		if me.SettingsPages and me.SettingsPages.Visible then
-			if me.SettingsTabGroup then
-				me.SettingsTabGroup:RefreshTitle()
-			end
-		elseif me.TabGroup then
-			me.TabGroup:SyncTitle()
-		end
-	end
-
-	local function applySearchScope(me, scope, text)
-		local group = if scope == "settings" then me.SettingsTabGroup else me.TabGroup
-		if not group then
-			return
-		end
-		local pages = {}
-		for _, tab in ipairs(group.Tabs) do
-			local page = searchPageFor(scope, tab)
-			if page then
-				if text == "" then
-					SearchFilter.Clear(page)
-				else
-					local matches = SearchFilter.Apply(page, text, me._theme) or {}
-					pages[#pages + 1] = {
-						Name = tab.Name,
-						Matches = matches,
-						Page = page,
-						Mount = searchMountFor(scope, tab),
-					}
-				end
-			end
-		end
-		if text ~= "" then
-			for _, entry in ipairs(pages) do
-				local others = SearchResults.Others(pages, entry.Name)
-				SearchFilter.SetOtherResults(entry.Page, others, text, me._theme, entry.Mount)
-			end
-		end
-		refreshSearchTitle(me)
-	end
-
 	self.ApplySearch = function(me)
 		local text = me.SearchBox and me.SearchBox.Text or ""
-		local scope = me._search:Scope()
-		me._search:Set(text, scope)
-		applySearchScope(me, scope, text)
-	end
-
-	self._syncSearchScope = function(me)
-		local target = if me.SettingsPages and me.SettingsPages.Visible then "settings" else "main"
-		local changed, stored = me._search:Switch(target)
-		if not changed and (not me.SearchBox or me.SearchBox.Text == stored) then
-			refreshSearchTitle(me)
+		if text == "" then
+			SearchFilter.ClearAll()
 			return
 		end
-		me._searchSyncing = true
-		if me.SearchBox then
-			me.SearchBox.Text = stored
-		end
-		me._searchSyncing = false
-		applySearchScope(me, target, stored)
-	end
-
-	SettingsPages:GetPropertyChangedSignal("Visible"):Connect(function()
-		if self._destroyed or not self._syncSearchScope then
+		local page = me:GetActivePage()
+		if not page then
 			return
 		end
-		self:_syncSearchScope()
-	end)
+		SearchFilter.Apply(page, text, me._theme)
+	end
 
 	ThemeManager.BindColor(MainFrame, "BackgroundColor3", "WindowColor")
 	ThemeManager.BindTransparency(MainFrame, "BackgroundTransparency", "WindowTransparency")
@@ -2689,7 +2566,7 @@ function Window.new(Settings)
 			end
 		end
 
-		-- Re-highlight every filtered page, then only re-apply if the active page missed the query.
+		-- Re-highlight the filtered page on a theme switch and reapply if it missed the query.
 		SearchFilter.RefreshTheme(t, me.Base)
 		if me.SearchBox and me.SearchBox.Text ~= "" and me.ApplySearch then
 			local page = me:GetActivePage()
@@ -2776,37 +2653,6 @@ function Window.new(Settings)
 	end)
 
 	return self
-end
-
-function Window:_searchHeaderText(scope, tab)
-	if not tab then
-		return ""
-	end
-	local escapedName = SearchResults.EscapeRich(tab.Name or "")
-	local base
-	if scope == "settings" then
-		base = '<font weight="500">Settings | </font>' .. escapedName
-	else
-		base = '<font weight="500">' .. escapedName .. "</font>"
-	end
-	if not self._search or not self._search.Get then
-		return base
-	end
-	local query = self._search:Get(scope) or ""
-	if query == "" then
-		return base
-	end
-	local page = if scope == "settings" then tab.Page else tab.ContentScroller
-	if not page then
-		return base
-	end
-	local ownCount = #SearchFilter.GetMatches(page)
-	local others = SearchFilter.GetOtherResults(page)
-	local status = SearchResults.Status(query, ownCount, others)
-	if not status then
-		return base
-	end
-	return base .. " | " .. SearchResults.EscapeRich(status)
 end
 
 function Window:SetTitle(text)
@@ -3104,7 +2950,6 @@ function Window:Plugins(name, icon, opts)
 		Name = tabName,
 		Icon = icon,
 		FullWidth = true,
-		Premium = options.Premium == true,
 	})
 	if self._refreshPill then
 		self._refreshPill()

@@ -6,9 +6,10 @@ Most components also share four methods: `:SetName(string)`, `:SetVisible(bool)`
 
 ## Locking
 
-Every component also has `:Lock(reason)`, `:Unlock()`, `:IsLocked()` and `:LockReason()`. A locked row dims, covers itself with a scrim and ignores pointer input; programmatic setters such as `UpdateValue`, `SetText`, `SetValue` and `SetBind` still work. Pass `Premium = true` in a component's options to tie it to `window:SetPremiumMode()`. A manually locked component stays locked when premium mode turns on or off, and tabs accept `Locked = true` with an optional `LockReason`.
+Every component and section also has `:Lock(reason)`, `:Unlock()`, `:IsLocked()` and `:LockReason()`. A locked row dims behind a scrim rounded to the target corners and ignores pointer input; its pill badge uses the same glass shell and golden corner gradient as popups, with no stroke. Programmatic setters such as `UpdateValue`, `SetText`, `SetValue` and `SetBind` still work. A locked section covers the whole card with a centred badge and blocks pointer input inside it. Pass `Premium = true` in a section's or component's options to tie it to `window:SetPremiumMode()`. A manually locked item stays locked when premium mode turns on or off, and tabs and settings pages accept `Locked = true` with an optional `LockReason`.
 
 ```lua
+local section = home:Section({ Name = "Premium", Premium = true })
 local button = section:Button({ Name = "Auto sell", Premium = true, Callback = function() end })
 button:Lock("Not available in this area") -- manual lock, with its own label
 ```
@@ -18,7 +19,7 @@ Locks are presentation only, never access control. The client can call `:Unlock(
 | Component | What it does |
 | --- | --- |
 | [Toggle](components/toggle.md) | On/off switch, with an optional confirm dialog. |
-| [Slider](components/slider.md) | Label, value readout and draggable pill track with a spinning gradient. |
+| [Slider](components/slider.md) | Label, value readout, percentage and reset button with a draggable pill track and spinning gradient. |
 | [Stepper](components/stepper.md) | Number with plus and minus buttons. |
 | [Keybind](components/keybind.md) | Captures a keyboard key. |
 | [Text Input](components/text-input.md) | Single-line text field. |

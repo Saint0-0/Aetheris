@@ -25,7 +25,7 @@ The three wrappers only change the style: `Toast` is the neutral one, `Alert` th
 | `BackgroundImage` | string | Image behind the body text; defaults to the theme wallpaper when `ShowBackground` is on. |
 | `ShowBackground` | boolean | Draw that backdrop behind the text. |
 
-The card is a 20 px-corner glass panel with a vertical sheen, a 40 px blur shadow offset `(0, 12)` resting at `0.28`, a full-size 35° corner wash gradient and a dark-tinted icon tile with its own sheen. There is no `UIStroke`. `Actions` entries are `{ Text = "...", Callback = function() end }`; each is a borderless pill that brightens on hover, bounces to 0.96 on press and flashes on click, then runs its callback and closes the toast. They stay clickable until the toast expires, so use them for "Undo" style prompts.
+The card is a 20 px-corner glass panel with a vertical sheen, a 40 px blur shadow offset `(0, 12)` resting at `0.28`, a full-size 35° corner wash gradient and a dark-tinted icon tile with its own sheen. There is no `UIStroke`. `Actions` entries are `{ Text = "...", Callback = function() end }`; each keeps its compact 60×20 rounded-rectangle style (radius 4, `NotificationActionButtonColor` at `NotificationActionButtonTransparency`, 0.15 by default). Hover brightens the fill, press bounces the button to 0.96, and click flashes it before the callback runs and the toast closes. They stay clickable until the toast expires, so use them for "Undo" style prompts.
 
 ## Modal
 

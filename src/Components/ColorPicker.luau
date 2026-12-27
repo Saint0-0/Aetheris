@@ -96,16 +96,38 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 	self._currentColor = defaultColor
 	self._alpha = defaultAlpha
 	self._isOpen = false
+	self._hovered = false
 	self.Callback = callback
 	self.ShowPopup = ShowPopup
 	self._popupId = name .. "ColorPicker"
-	-- PageFade can leave a UIShadow invisible, so re-assert it after a fade.
+	-- PageFade can leave a free component's shadow, swatch, chevron and label
+	-- transparent, so remember their rest and put them back on every refresh.
 	local SHADOW_TRANSPARENCY = 0.5
+	local CHEVRON_REST = 0.5
+	local CHEVRON_HOVER = 0
 	displayShadow:SetAttribute(UUID.Static("PageFadeBase"), SHADOW_TRANSPARENCY)
-	local function updateDisplay()
+	displayShadow:SetAttribute(UUID.Static("ThemeLive_Transparency"), SHADOW_TRANSPARENCY)
+	display:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), 0)
+	chevron:SetAttribute(UUID.Static("ThemeLive_ImageTransparency"), CHEVRON_REST)
+	local function reassert()
+		local t = self._theme or theme
+		display.BackgroundTransparency = 0
+		display:SetAttribute(UUID.Static("ThemeLive_BackgroundTransparency"), 0)
 		display.BackgroundColor3 = self._currentColor
 		displayShadow.Color = self._currentColor
 		displayShadow.Transparency = SHADOW_TRANSPARENCY
+		displayShadow:SetAttribute(UUID.Static("PageFadeBase"), SHADOW_TRANSPARENCY)
+		displayShadow:SetAttribute(UUID.Static("ThemeLive_Transparency"), SHADOW_TRANSPARENCY)
+		chevron.ImageTransparency = if self._hovered then CHEVRON_HOVER else CHEVRON_REST
+		chevron:SetAttribute(UUID.Static("ThemeLive_ImageTransparency"), CHEVRON_REST)
+		chevron.ImageColor3 = (t and t.AccentColor) or chevron.ImageColor3
+		local textTransparency = (t and t.PrimaryTextTransparency) or 0.45
+		label.TextColor3 = (t and t.PrimaryTextColor) or Color3.fromRGB(255, 255, 255)
+		label.TextTransparency = textTransparency
+		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
+	end
+	local function updateDisplay()
+		reassert()
 	end
 	row.MouseButton1Click:Connect(function()
 		if self:IsLocked() then
@@ -120,10 +142,12 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		self:TogglePopup()
 	end)
 	row.MouseEnter:Connect(function()
-		Tween.Play(chevron, ICON_IN, { ImageTransparency = 0 })
+		self._hovered = true
+		Tween.Play(chevron, ICON_IN, { ImageTransparency = CHEVRON_HOVER })
 	end)
 	row.MouseLeave:Connect(function()
-		Tween.Play(chevron, ICON_OUT, { ImageTransparency = 0.5 })
+		self._hovered = false
+		Tween.Play(chevron, ICON_OUT, { ImageTransparency = CHEVRON_REST })
 	end)
 	display.MouseButton1Down:Connect(function()
 		Tween.Play(displayScale, "PressIn", { Scale = 0.94 })
@@ -135,10 +159,11 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		Tween.Play(displayScale, "PressOut", { Scale = 1 })
 	end)
 	local function resetInteraction()
+		self._hovered = false
 		Tween.CancelAll(chevron)
 		Tween.CancelAll(displayScale)
-		chevron.ImageTransparency = 0.5
 		displayScale.Scale = 1
+		reassert()
 	end
 	local function applyTheme(newTheme)
 		local t = ThemeManager.GetTheme(newTheme) or theme
@@ -147,11 +172,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 		end
 		theme = t
 		self._theme = t
-		label.TextColor3 = t.PrimaryTextColor or Color3.fromRGB(255, 255, 255)
-		local textTransparency = t.PrimaryTextTransparency or 0.45
-		label.TextTransparency = textTransparency
-		label:SetAttribute(UUID.Static("ThemeLive_TextTransparency"), textTransparency)
-		chevron.ImageColor3 = t.AccentColor or chevron.ImageColor3
+		reassert()
 	end
 	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
 	self.Destroy = function(me)
@@ -241,6 +262,9 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 						OnCancel = function()
 							me:ClosePopup()
 						end,
+						OnClose = function()
+							me:ClosePopup()
+						end,
 					})
 				elseif me._popup and me._popup.Close then
 					me._popup:Close()
@@ -249,6 +273,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 			ClosePopup = function(me)
 				me._isOpen = false
 				Tween.Play(me.Chevron, "Smooth", { Rotation = 0 })
+				reassert()
 			end,
 			ApplyTheme = function(_, newTheme)
 				applyTheme(newTheme)
