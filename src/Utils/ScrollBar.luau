@@ -357,7 +357,7 @@ function ScrollBar.Attach(scroller, theme, options)
 	end
 
 	local function scheduleUpdate()
-		LayoutBatch.Enqueue(handle, measure, apply)
+		LayoutBatch.Enqueue(handle, measure, apply, true)
 	end
 
 	local function markActive()

@@ -739,7 +739,7 @@ function Window.new(Settings, AccessGrant)
 		if self and self._destroyed then
 			return
 		end
-		LayoutBatch.Enqueue(TabList, measureTabListCanvas, applyTabListCanvas)
+		LayoutBatch.Enqueue(TabList, measureTabListCanvas, applyTabListCanvas, true)
 	end
 	TabListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncTabListCanvas)
 	TabList:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTabListCanvas)
@@ -914,7 +914,7 @@ function Window.new(Settings, AccessGrant)
 				self.SettingsTabGroup:RefreshTitle()
 			end
 		end
-		PageAwareness.Refresh()
+		PageAwareness.Refresh(self)
 	end)
 
 	local NameContainer = Instance.new("Frame")
@@ -1448,6 +1448,7 @@ function Window.new(Settings, AccessGrant)
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				resizing = true
+				LayoutBatch.Hold(self)
 				updateResizeVisual()
 				resizeStart = input.Position
 				-- AbsoluteSize is post-UIScale, so dividing it back out stops a scaled window growing on every resize.
@@ -1468,6 +1469,7 @@ function Window.new(Settings, AccessGrant)
 						resizing = false
 						updateResizeVisual()
 						flushResize()
+						LayoutBatch.Release(self)
 						if resizeEndedConnection then
 							resizeEndedConnection:Disconnect()
 							resizeEndedConnection = nil
@@ -1874,7 +1876,7 @@ function Window.new(Settings, AccessGrant)
 			if self._destroyed then
 				return
 			end
-			LayoutBatch.Enqueue(resolveToken, measureResolve, applyResolve)
+			LayoutBatch.Enqueue(resolveToken, measureResolve, applyResolve, true)
 		end
 		scheduleCompactResolve = scheduleResolve
 		self._ResolveCompact = resolveNow
@@ -2235,7 +2237,7 @@ function Window.new(Settings, AccessGrant)
 		PageFade.Hide(MainFrame, false, function()
 			MainFrame.Visible = false
 			-- Components retract after the window is invisible, so the collapse is never in plain sight.
-			PageAwareness.Refresh(true)
+			PageAwareness.Refresh(self, true)
 			pillHovered = false
 			pill.Visible = true
 			pill.BackgroundTransparency = 0.05
@@ -2262,7 +2264,7 @@ function Window.new(Settings, AccessGrant)
 		MainFrame.Visible = true
 		ScrollBar.RestoreAll()
 		-- Components settle before the fade starts so the opening fade restores a settled page.
-		PageAwareness.Refresh(true)
+		PageAwareness.Refresh(self, true)
 		for _, layer in ipairs(minimizedPageLayers) do
 			if layer.Parent then
 				PageFade.Show(layer, false, nil, windowFadePreset())
@@ -2375,6 +2377,7 @@ function Window.new(Settings, AccessGrant)
 			resizeStepConnection:Disconnect()
 			resizeStepConnection = nil
 		end
+		LayoutBatch.Release(self)
 		if minimizeKeyConnection then
 			minimizeKeyConnection:Disconnect()
 			minimizeKeyConnection = nil
@@ -2385,7 +2388,7 @@ function Window.new(Settings, AccessGrant)
 		end
 		clockStopped = true
 
-		PageAwareness.Detach()
+		PageAwareness.Detach(self)
 
 		SettingsStore.Flush()
 		if self.ConfigManager then
@@ -2840,7 +2843,7 @@ function Window:NavigateTo(name)
 		settingsGroup:SetActiveTab(settingsTab)
 		settingsGroup:RefreshTitle()
 		if fromMain and same then
-			PageAwareness.Refresh()
+			PageAwareness.Refresh(self)
 		end
 		return true
 	end
@@ -2875,7 +2878,7 @@ function Window:NavigateTo(name)
 		tabGroup:SetActiveTab(tab)
 		tabGroup:SyncTitle()
 		if wasSettings and same then
-			PageAwareness.Refresh()
+			PageAwareness.Refresh(self)
 		end
 		return true
 	end

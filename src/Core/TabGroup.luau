@@ -324,7 +324,7 @@ function TabGroup:Tab(Settings)
 		self.Window.SettingsPages.Visible = false
 		self.Window.TabContent.Visible = true
 		if wasSettings then
-			PageAwareness.Refresh(true)
+			PageAwareness.Refresh(self.Window, true)
 		end
 		self:SetActiveTab(tab)
 	end)
@@ -509,7 +509,7 @@ function TabGroup:SetActiveTab(tab)
 		if title then
 			setPageTitle(title, tab)
 		end
-		PageAwareness.QueueRefresh(true)
+		PageAwareness.QueueRefresh(self.Window, true)
 		return true
 	end
 
@@ -523,7 +523,7 @@ function TabGroup:SetActiveTab(tab)
 			setPageTitle(title, tab)
 			Tween.Play(title, "Fast", { TextTransparency = 0.4 })
 		end
-		PageAwareness.QueueRefresh(true)
+		PageAwareness.QueueRefresh(self.Window, true)
 		return true
 	end
 

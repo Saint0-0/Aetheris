@@ -73,6 +73,7 @@ local THEME_ORDER = {
 	"Blossom",
 	"Apricot",
 	"Mica",
+	"Celadon",
 }
 
 local THEME_DESCRIPTIONS = {
@@ -126,6 +127,7 @@ local THEME_DESCRIPTIONS = {
 	Blossom = "Cherry pink light",
 	Apricot = "Peach sunrise",
 	Mica = "Fluent x Material",
+	Celadon = "Pale sage ceramic",
 }
 
 local CARD_W, CARD_H, CARD_RADIUS = 145, 84, 10

@@ -944,6 +944,28 @@ ThemeDefinitions.Mica = makeTheme({
 	strokeTransparency = 0.82,
 })
 
+-- Celadon: pale sage ceramic light with forest greens and a copper contrast.
+ThemeDefinitions.Celadon = makeTheme({
+	window = { 223, 235, 226 },
+	sidebar = { 210, 227, 213 },
+	content = { 230, 240, 231 },
+	input = { 200, 220, 204 },
+	popup = { 227, 239, 229 },
+	primary = { 51, 111, 85 },
+	secondary = { 173, 206, 183 },
+	accent = { 92, 158, 124 },
+	text = { 24, 42, 32 },
+	muted = { 79, 104, 86 },
+	control = { 43, 70, 54 },
+	activeTab = { 196, 224, 204 },
+	contrast = { 196, 111, 64 },
+	windowTransparency = 0.14,
+	sidebarTransparency = 0.5,
+	contentTransparency = 0.04,
+	sectionOpacity = 0.5,
+	activeTabTransparency = 0.86,
+})
+
 -- Loden: midnight navy with ember-orange component cards and golden accents.
 ThemeDefinitions.Loden = makeTheme({
 	window = { 6, 16, 46 },
@@ -1397,6 +1419,7 @@ local THEME_WALLPAPERS = {
 	Blossom = "rbxassetid://86604477366669",
 	Apricot = "rbxassetid://103323953441583",
 	Mica = "rbxassetid://84410083508795",
+	Celadon = "rbxassetid://78546907572724", -- Juniper wallpaper
 }
 
 for name, wallpaper in pairs(THEME_WALLPAPERS) do

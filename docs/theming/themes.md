@@ -1,6 +1,6 @@
 # Themes
 
-Aetheris ships with 50 hand-tuned themes. Every component follows the active one automatically - you never theme a component by hand.
+Aetheris ships with 51 hand-tuned themes. Every component follows the active one automatically - you never theme a component by hand.
 
 ## The roster
 
@@ -16,7 +16,7 @@ Aetheris ships with 50 hand-tuned themes. Every component follows the active one
 
 **Transparency studies:** Mist (clear content), Haze (clear sidebar), Lucent (both clear), Plinth (solid surfaces).
 
-**Lights:** Alabaster, Wheat, Glacier, Blossom, Apricot, Mica.
+**Lights:** Alabaster, Wheat, Glacier, Blossom, Apricot, Mica, Celadon.
 
 `Basalt` is the default. `"Default"` in code always means the launch theme, whatever that ends up being.
 
@@ -53,6 +53,6 @@ Transparency varies per theme too: roughly a third ship an opaque-leaning sideba
 
 Every native theme in the original 40 carries its own Roblox wallpaper asset id, named for that theme. Nothing is downloaded at runtime. The gallery loads small `rbxthumb://` crops near the viewport, while the live shell and preview popup use the full asset; leaving the Themes page releases the card art. Base keeps the neutral slate fallback because it has no dedicated art.
 
-The ten newer themes have dedicated 3840x2160 layered-wave JPGs under `assets/wallpapers/`, generated in the style of `Obsidian.jpg` by `assets/wallpapers/generate_wallpapers.ps1`. Cobalt, Mirage, Juniper, Harbor, Zinc, Iron, Nickel and Ink use their own uploaded asset ids; Loden and Lichen reuse the existing Cinder and Saffron wallpaper assets in `THEME_WALLPAPERS` to match their navy-and-ember palettes. That script is a PowerShell 5.1 + inline C# `System.Drawing` renderer; running it without arguments rewrites the ten files, and `-Themes` / `-OutDir` target a subset or a test folder. The uploaded Roblox asset ids are wired into the same `THEME_WALLPAPERS` table as the original forty, and local `Aetheris/Wallpapers/<Name>.jpg` copies still override them when present.
+The ten newer themes have dedicated 3840x2160 layered-wave JPGs under `assets/wallpapers/`, generated in the style of `Obsidian.jpg` by `assets/wallpapers/generate_wallpapers.ps1`. Cobalt, Mirage, Juniper, Harbor, Zinc, Iron, Nickel and Ink use their own uploaded asset ids; Loden and Lichen reuse the existing Cinder and Saffron wallpaper assets in `THEME_WALLPAPERS` to match their navy-and-ember palettes. Celadon, added after them, reuses the Juniper wallpaper asset to match its sage palette. That script is a PowerShell 5.1 + inline C# `System.Drawing` renderer; running it without arguments rewrites the ten files, and `-Themes` / `-OutDir` target a subset or a test folder. The uploaded Roblox asset ids are wired into the same `THEME_WALLPAPERS` table as the original forty, and local `Aetheris/Wallpapers/<Name>.jpg` copies still override them when present.
 
 Set `Wallpaper` to a local file in `Aetheris/Wallpapers/`, an asset id, or another theme name to override the art. `WallpaperEnabled = false` hides the wallpaper without changing the palette. The JPGs under `assets/wallpapers/` are kept as source art only — builds no longer read them.
