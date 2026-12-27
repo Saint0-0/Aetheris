@@ -14,6 +14,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 local Dropdown = {}
 Dropdown.__index = Dropdown
@@ -171,7 +172,7 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 				end
 				selectedItems = selected
 				refreshValues()
-				if callback then
+				if callback and Lockable.CanNotify(self) then
 					callback(selectedItems)
 				end
 				popupInstance = nil
@@ -349,7 +350,7 @@ function Dropdown.new(parent, Settings, ShowPopup, theme)
 					end
 				end
 				refreshValues()
-				if not silent and callback then
+				if not silent and callback and Lockable.CanNotify(self) then
 					callback(selectedItems)
 				end
 			end,

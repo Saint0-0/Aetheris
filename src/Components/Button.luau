@@ -14,6 +14,7 @@ local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 local Button = {}
 Button.__index = Button
@@ -121,7 +122,7 @@ function Button.new(parent, Settings, theme)
 		})
 	end)
 	local function performClick()
-		if self:IsLocked() then
+		if not Lockable.CanNotify(self) then
 			return
 		end
 		bounceToken += 1

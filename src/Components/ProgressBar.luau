@@ -14,6 +14,7 @@ local WallpaperManager = require("../Utils/WallpaperManager")
 local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 local ProgressBar = {}
 ProgressBar.__index = ProgressBar
@@ -214,7 +215,7 @@ function ProgressBar.new(parent, Settings, theme)
 					me.Visual.Size = targetSize
 				end
 				updateStats(value)
-				if Settings.Callback then
+				if Settings.Callback and Lockable.CanNotify(me) then
 					Settings.Callback(value)
 				end
 			end,

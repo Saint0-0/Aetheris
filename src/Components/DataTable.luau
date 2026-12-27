@@ -10,6 +10,7 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local Tween = require("../Utils/Tween")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
@@ -403,14 +404,14 @@ function DataTable.new(parent, Settings, theme, window)
 			return false
 		end
 		self._selectedId = id
-		if type(self._onSelectionChanged) == "function" then
+		if type(self._onSelectionChanged) == "function" and Lockable.CanNotify(self) then
 			self._onSelectionChanged(id, row and copyRow(row) or nil)
 		end
 		return true
 	end
 
 	local function handleRowClick(row)
-		if type(self._onRowClick) == "function" then
+		if type(self._onRowClick) == "function" and Lockable.CanNotify(self) then
 			self._onRowClick(row._id, copyRow(row))
 		end
 		if self._selectable and self._rowsById[row._id] == row and self._selectedId ~= row._id then
@@ -445,6 +446,9 @@ function DataTable.new(parent, Settings, theme, window)
 	end
 
 	local function openPopup()
+		if not Lockable.CanNotify(self) then
+			return
+		end
 		local instance = ensurePopup()
 		instance:SetContent(popupContent())
 		if window and window._claimPopup then

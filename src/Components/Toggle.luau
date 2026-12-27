@@ -11,6 +11,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 local Toggle = {}
 Toggle.__index = Toggle
@@ -176,7 +177,7 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 			thumb.BackgroundTransparency = targetBgTransparency
 			label.TextTransparency = targetLabelTransparency
 		end
-		if fireCallback and Settings.Callback then
+		if fireCallback and Settings.Callback and Lockable.CanNotify(self) then
 			Settings.Callback(state)
 		end
 	end
@@ -263,6 +264,16 @@ function Toggle.new(parent, Settings, ShowNotification, theme)
 		Name = name,
 		Flag = Settings.Flag,
 		Reset = resetInteraction,
+		OnLockChanged = function(_, locked)
+			-- A confirmation toast must not fire after the toggle becomes locked.
+			if locked and pendingNotification then
+				local pending = pendingNotification
+				pendingNotification = nil
+				if type(pending.Close) == "function" then
+					pcall(pending.Close, pending)
+				end
+			end
+		end,
 		Methods = {
 			UpdateState = function(_self, newState)
 				if typeof(newState) ~= "boolean" then

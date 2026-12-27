@@ -11,6 +11,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Tween = require("../Utils/Tween")
 local Sound = require("../Utils/Sound")
 local ScrollBar = require("../Utils/ScrollBar")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local Constants = require("../Constants")
 local IconProvider = require("../Utils/IconProvider")
 local UUID = require("../Utils/UUID")
@@ -372,17 +373,33 @@ function Changelog.new(parent, Settings)
 	scroll.Parent = content
 	ScrollBar.Attach(scroll, theme)
 
-	local function fitContent()
+	-- The shell height follows the parent's laid-out height; batch the measure
+	-- before writing sizes so the parent resize cannot force a nested layout.
+	local function measureContent()
+		if not self.Popup then
+			return nil
+		end
 		local area = parent and parent.AbsoluteSize.Y or 0
 		local nextHeight = if area > 0
 			then math.clamp(math.floor(area * HEIGHT_RATIO), CONTENT_MIN_H, CONTENT_MAX_H)
 			else CONTENT_FALLBACK_H
 		if nextHeight == contentHeight then
+			return nil
+		end
+		return nextHeight
+	end
+	local function applyContent(nextHeight)
+		if not self.Popup or nextHeight == contentHeight then
 			return
 		end
 		contentHeight = nextHeight
 		content.Size = UDim2.new(1, 0, 0, contentHeight)
 		scroll.Size = UDim2.new(1, -SIDE_PAD * 2, 0, contentHeight - SCROLL_TOP - SIDE_PAD)
+	end
+	local function fitContent()
+		if self.Popup then
+			LayoutBatch.Enqueue(content, measureContent, applyContent)
+		end
 	end
 	self._heightConn = parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitContent)
 

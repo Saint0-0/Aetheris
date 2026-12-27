@@ -14,9 +14,11 @@ local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
 local SyntaxHighlight = require("../Utils/SyntaxHighlight")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
 local UUID = require("../Utils/UUID")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local ScrollBar = require("../Utils/ScrollBar")
 
 local TextService = game:GetService("TextService")
@@ -258,6 +260,9 @@ function CodeView:_build()
 	table.insert(
 		self._conns,
 		copyBtn.MouseButton1Click:Connect(function()
+			if self._destroyed or not Lockable.CanNotify(self) then
+				return
+			end
 			Tween.CancelAll(copyFlash)
 			Tween.Play(copyFlash, "Click", { BackgroundTransparency = 0.15 })
 			task.delay(0.12, function()
@@ -415,7 +420,7 @@ function CodeView:_build()
 	table.insert(
 		self._conns,
 		scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-			self:_syncGutterPosition()
+			self:_scheduleGutterPosition()
 		end)
 	)
 	table.insert(
@@ -608,6 +613,23 @@ end
 
 function CodeView:_syncGutterPosition()
 	self._gutterInner.Position = UDim2.fromOffset(0, -math.floor(self._scroll.CanvasPosition.Y))
+end
+
+function CodeView:_scheduleGutterPosition()
+	LayoutBatch.Enqueue(self, function()
+		if self._destroyed or not self._scroll or not self._gutterInner or not self._gutterInner.Parent then
+			return nil
+		end
+		return math.floor(self._scroll.CanvasPosition.Y)
+	end, function(y)
+		if self._destroyed or not self._gutterInner or not self._gutterInner.Parent then
+			return
+		end
+		local nextPos = UDim2.fromOffset(0, -y)
+		if self._gutterInner.Position ~= nextPos then
+			self._gutterInner.Position = nextPos
+		end
+	end)
 end
 
 function CodeView:_applyTheme(liveTheme)

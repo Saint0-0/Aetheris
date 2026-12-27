@@ -9,6 +9,7 @@
 ]]
 
 local ThemeManager = require("../Themes/ThemeManager")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
@@ -824,8 +825,7 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 		stampChecker(tiles, theme)
 	end
 
-	local function applyWidth()
-		local width = popup.AbsoluteSize.X
+	local function applyWidth(width)
 		if width <= 0 or width == popupWidth then
 			return
 		end
@@ -912,8 +912,25 @@ function ColorPickerPopUp.new(parent, Settings, cleanupCallback)
 	self._sat = 0
 	self._val = 1
 	self._glideToken = 0
-	self._widthConn = popup:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyWidth)
-	applyWidth()
+	-- Width comes from the popup layout; read it before any batched writes.
+	local function scheduleWidth()
+		LayoutBatch.Enqueue(self, function()
+			if not popup.Parent then
+				return nil
+			end
+			local width = popup.AbsoluteSize.X
+			if width <= 0 or width == popupWidth then
+				return nil
+			end
+			return width
+		end, function(width)
+			if popup.Parent then
+				applyWidth(width)
+			end
+		end)
+	end
+	self._widthConn = popup:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleWidth)
+	applyWidth(popup.AbsoluteSize.X)
 
 	local function refreshVisuals()
 		local h, s, v = self._hue, self._sat, self._val

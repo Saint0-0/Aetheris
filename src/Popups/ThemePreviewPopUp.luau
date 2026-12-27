@@ -12,6 +12,7 @@
 --# selene: allow(undefined_variable)
 
 local ThemeManager = require("../Themes/ThemeManager")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
 local UUID = require("../Utils/UUID")
@@ -209,22 +210,40 @@ function ThemePreviewPopUp.new(parent, window)
 	mockScale.Scale = 1
 	mockScale.Parent = mock
 
-	local function fitMock()
+	local function measureMock()
+		if not shell.Parent then
+			return nil
+		end
 		local shellWidth = shell.AbsoluteSize.X
 		if shellWidth <= 2 then
-			return
+			return nil
 		end
 		local scale = (shellWidth - 2) / (POPUP_W - 2)
-		if mockScale.Scale ~= scale then
-			mockScale.Scale = scale
-		end
 		local height = math.ceil((POPUP_H - 2) * scale) + 1
-		if contentLayer.Size.Y.Offset ~= height then
-			contentLayer.Size = UDim2.new(1, -2, 0, height)
+		if mockScale.Scale == scale and contentLayer.Size.Y.Offset == height then
+			return nil
+		end
+		return { scale = scale, height = height }
+	end
+	local function applyMock(plan)
+		if not shell.Parent then
+			return
+		end
+		if mockScale.Scale ~= plan.scale then
+			mockScale.Scale = plan.scale
+		end
+		if contentLayer.Size.Y.Offset ~= plan.height then
+			contentLayer.Size = UDim2.new(1, -2, 0, plan.height)
 		end
 	end
+	local function fitMock()
+		LayoutBatch.Enqueue(self, measureMock, applyMock)
+	end
 	self._scaleConn = shell:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitMock)
-	fitMock()
+	local initial = measureMock()
+	if initial then
+		applyMock(initial)
+	end
 
 	local sidebar = makeFrame(mock, "MiniSidebar", UDim2.fromOffset(0, 0), UDim2.new(0, SIDEBAR_W, 1, 0))
 	sidebar.Active = true

@@ -15,6 +15,7 @@ local KeybindDispatcher = require("../Utils/KeybindDispatcher")
 local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 local Keybind = {}
 Keybind.__index = Keybind
@@ -188,7 +189,7 @@ function Keybind.new(parent, Settings, theme)
 		if updatePressRegistration then
 			updatePressRegistration()
 		end
-		if Settings.OnRebind then
+		if Settings.OnRebind and Lockable.CanNotify(self) then
 			Settings.OnRebind(currentKey)
 		end
 	end
@@ -200,7 +201,7 @@ function Keybind.new(parent, Settings, theme)
 		end
 		if currentKey and currentKey ~= "" then
 			pressToken = KeybindDispatcher.Register(currentKey, function()
-				if isBinding or self:IsLocked() then
+				if isBinding or not Lockable.CanNotify(self) then
 					return
 				end
 				if Settings.Callback then

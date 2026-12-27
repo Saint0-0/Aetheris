@@ -13,6 +13,7 @@ local IconProvider = require("../Utils/IconProvider")
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 local ColorPicker = {}
 ColorPicker.__index = ColorPicker
@@ -218,7 +219,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 				end
 				me._currentColor = newColor
 				updateDisplay()
-				if not noCallback then
+				if not noCallback and Lockable.CanNotify(me) then
 					me.Callback(newColor, me._alpha)
 				end
 			end,
@@ -232,7 +233,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 				end
 				me._alpha = alpha
 				updateDisplay()
-				if not noCallback then
+				if not noCallback and Lockable.CanNotify(me) then
 					me.Callback(me._currentColor, alpha)
 				end
 			end,
@@ -249,7 +250,7 @@ function ColorPicker.new(parent, Settings, ShowPopup, theme)
 						CurrentColor = me._currentColor,
 						CurrentAlpha = me._alpha,
 						OnConfirm = function(newColor, newAlpha)
-							if me:IsLocked() then
+							if not Lockable.CanNotify(me) then
 								me:ClosePopup()
 								return
 							end

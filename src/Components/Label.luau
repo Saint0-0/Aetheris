@@ -11,6 +11,7 @@
 local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local Hyperlinks = require("../Utils/Hyperlinks")
 local UUID = require("../Utils/UUID")
 local Label = {}
@@ -133,7 +134,7 @@ function Label.new(parent, Settings, theme, window)
 			LinkThemeKey = "AccentColor",
 			TransparencyThemeKey = customTextTransparency == nil and "PrimaryTextTransparency" or nil,
 			OnAction = function(action, target, linkLabel)
-				if not window then
+				if not window or not Lockable.CanNotify(self) then
 					return
 				end
 				if action == "copy" then

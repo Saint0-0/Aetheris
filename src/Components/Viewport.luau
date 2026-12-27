@@ -357,11 +357,18 @@ function Viewport.new(parent, Settings, theme)
 		end)
 	end
 
-	if rotating then
+	local function stopRender()
+		if renderConn then
+			renderConn:Disconnect()
+			renderConn = nil
+		end
+	end
+
+	local function startRender()
+		if renderConn or not rotating or not self._pageActive then
+			return
+		end
 		renderConn = RunService.RenderStepped:Connect(function(deltaTime)
-			if not self._pageActive then
-				return
-			end
 			if not frame.Visible then
 				return
 			end
@@ -373,13 +380,26 @@ function Viewport.new(parent, Settings, theme)
 	PageAwareness.Register(frame, {
 		OnInactive = function()
 			self._pageActive = false
+			stopRender()
 		end,
 		OnActive = function()
 			self._pageActive = true
+			startRender()
+		end,
+		OnSleep = function()
+			self._pageActive = false
+			stopRender()
+		end,
+		OnWake = function()
+			self._pageActive = true
+			startRender()
 		end,
 	})
 	if not PageAwareness.IsActive(frame) then
 		self._pageActive = false
+	end
+	if rotating and self._pageActive then
+		startRender()
 	end
 
 	local function applyTheme(newTheme)
@@ -443,20 +463,10 @@ function Viewport.new(parent, Settings, theme)
 			end,
 			SetRotate = function(_, enabled)
 				rotating = enabled == true
-				if rotating and not renderConn then
-					renderConn = RunService.RenderStepped:Connect(function(deltaTime)
-						if not self._pageActive then
-							return
-						end
-						if not frame.Visible then
-							return
-						end
-						yaw += deltaTime * ORBIT_SPEED
-						applyCamera()
-					end)
-				elseif not rotating and renderConn then
-					renderConn:Disconnect()
-					renderConn = nil
+				if rotating then
+					startRender()
+				else
+					stopRender()
 				end
 			end,
 			SetFraming = function(_, mode)

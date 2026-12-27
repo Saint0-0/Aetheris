@@ -24,6 +24,7 @@ local ThemeDefinitions = require("../Themes/ThemeDefinitions")
 local Tween = require("../Utils/Tween")
 local PopupSurface = require("../Utils/PopupSurface")
 local Sound = require("../Utils/Sound")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local ScrollBar = require("../Utils/ScrollBar")
 local SettingsStore = require("../Core/Settings/SettingsStore")
 local UUID = require("../Utils/UUID")
@@ -514,9 +515,21 @@ function HubUI.new(window, tab, opts)
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 	})
+	-- Size signals can repeat while the page lays out; read the root width in the
+	-- batch measure phase before applying the card layout.
+	local function queueSyncLayout()
+		if self._destroyed or self._building then
+			return
+		end
+		LayoutBatch.Enqueue(self, function()
+			return self:_measureLayout()
+		end, function(width)
+			self:_applyLayout(width)
+		end)
+	end
 	self._sizeConn = self._root:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		if not self._destroyed and not self._building then
-			self:_syncLayout()
+			queueSyncLayout()
 		end
 	end)
 	self._themeDisconnect = ThemeManager.OnThemeApplied(function(newTheme)
@@ -1720,13 +1733,29 @@ function HubUI:_buildFilterPopup()
 		VerticalAlignment = Enum.VerticalAlignment.Top,
 		Padding = UDim.new(0, 8),
 	})
-	local function syncCanvas()
-		if body.Parent then
-			body.CanvasSize = UDim2.fromOffset(0, inner.AbsoluteSize.Y + 14)
+	local function measureCanvas()
+		if not body.Parent then
+			return nil
+		end
+		return inner.AbsoluteSize.Y + 14
+	end
+	local function applyCanvas(height)
+		if not body.Parent then
+			return
+		end
+		local canvasSize = UDim2.fromOffset(0, height)
+		if body.CanvasSize ~= canvasSize then
+			body.CanvasSize = canvasSize
 		end
 	end
+	local function syncCanvas()
+		LayoutBatch.Enqueue(inner, measureCanvas, applyCanvas)
+	end
 	inner:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncCanvas)
-	syncCanvas()
+	local initialCanvas = measureCanvas()
+	if initialCanvas then
+		applyCanvas(initialCanvas)
+	end
 
 	self:_railHeading(inner, "Type")
 	local _, setKind = self:_makeSegmented(
@@ -2160,12 +2189,19 @@ function HubUI:_toggleFilterPopup()
 	end
 end
 
-function HubUI:_syncLayout()
-	if not self._root or not self._content then
-		return
+function HubUI:_measureLayout()
+	if self._destroyed or not self._root or not self._content then
+		return nil
 	end
 	local width = self._root.AbsoluteSize.X
 	if width <= 1 then
+		return nil
+	end
+	return width
+end
+
+function HubUI:_applyLayout(width)
+	if self._destroyed or not self._root or not self._content then
 		return
 	end
 	local gridWidth = math.max(120, width - 12)
@@ -2187,6 +2223,13 @@ function HubUI:_syncLayout()
 			end
 			self:_renderGrid()
 		end)
+	end
+end
+
+function HubUI:_syncLayout()
+	local width = self:_measureLayout()
+	if width then
+		self:_applyLayout(width)
 	end
 end
 

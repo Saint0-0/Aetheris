@@ -12,6 +12,7 @@ local Tween = require("../Utils/Tween")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 local RadioButton = {}
 RadioButton.__index = RadioButton
@@ -305,7 +306,7 @@ function RadioButton.new(parent, group, Settings, theme)
 				me.Button:SetAttribute(UUID.Static("IsSelected"), selected)
 				if selected then
 					playOn()
-					if callback then
+					if callback and Lockable.CanNotify(me) then
 						callback(me)
 					end
 				else

@@ -20,6 +20,7 @@ local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ValueReadout = require("./ValueReadout")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 
 local Slider = {}
@@ -316,7 +317,7 @@ function Slider.new(parent, Settings, theme)
 			renderProgress(FOLLOW_INFO)
 			readout:SetValue(formatValue(value), up)
 			percentLabel.Text = math.round(ratio * 100) .. "%"
-			if Settings.Callback then
+			if Settings.Callback and Lockable.CanNotify(self) then
 				Settings.Callback(value)
 			end
 		end
@@ -416,7 +417,7 @@ function Slider.new(parent, Settings, theme)
 		renderProgress(snapSmooth and TWEEN_INFO or nil)
 		percentLabel.Text = math.round(ratio * 100) .. "%"
 		readout:SetValue(formatValue(value), snapSmooth and up or nil)
-		if Settings.Callback then
+		if Settings.Callback and Lockable.CanNotify(self) then
 			Settings.Callback(value)
 		end
 	end

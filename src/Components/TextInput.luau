@@ -14,10 +14,12 @@
 local TextService = game:GetService("TextService")
 
 local Tween = require("../Utils/Tween")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
 local ComponentRow = require("./ComponentRow")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local UUID = require("../Utils/UUID")
 
 local TextInput = {}
@@ -159,26 +161,10 @@ function TextInput.new(parent, Settings, theme)
 
 	local hovered = false
 	local focused = false
+	local lastWidth = nil
 	local flashToken = 0
-
-	local function maxWidth()
-		local rowW = row.AbsoluteSize.X
-		if rowW <= 0 then
-			return FIELD_MAX_W
-		end
-		local cap = rowW - label.AbsoluteSize.X - LABEL_GAP
-		return math.max(FIELD_MIN_W, math.min(FIELD_MAX_W, cap))
-	end
-
-	local function sizeBox(animate)
-		local shown = (field.Text ~= "" and field.Text) or placeholder
-		local w = math.clamp(measure(font, TEXT_SIZE, shown) + PAD_X * 2, FIELD_MIN_W, maxWidth())
-		if animate then
-			Tween.Play(field, RESIZE_INFO, { Size = UDim2.fromOffset(w, FIELD_HEIGHT) })
-		else
-			field.Size = UDim2.fromOffset(w, FIELD_HEIGHT)
-		end
-	end
+	local resizeAnimate = false
+	local scheduleResize
 
 	local function applyVisual(animate)
 		local rest = restFieldTransparency(theme)
@@ -246,7 +232,7 @@ function TextInput.new(parent, Settings, theme)
 				return
 			end
 		end
-		sizeBox(true)
+		scheduleResize(true)
 	end)
 
 	field.Focused:Connect(function()
@@ -285,7 +271,7 @@ function TextInput.new(parent, Settings, theme)
 			field.Text = text
 		end
 
-		if Settings.Callback then
+		if Settings.Callback and Lockable.CanNotify(self) then
 			Settings.Callback(text)
 		end
 	end)
@@ -315,11 +301,47 @@ function TextInput.new(parent, Settings, theme)
 		applyVisual(false)
 	end
 
+	-- Width depends on the row and label layout, so defer it into the shared
+	-- two-phase batch instead of reading geometry inside a layout callback.
+	local function measureSize()
+		local animate = resizeAnimate
+		resizeAnimate = false
+		local shown = (field.Text ~= "" and field.Text) or placeholder
+		local maxW = FIELD_MAX_W
+		local rowW = row.AbsoluteSize.X
+		if rowW > 0 then
+			local cap = rowW - label.AbsoluteSize.X - LABEL_GAP
+			maxW = math.max(FIELD_MIN_W, math.min(FIELD_MAX_W, cap))
+		end
+		local w = math.clamp(measure(font, TEXT_SIZE, shown) + PAD_X * 2, FIELD_MIN_W, maxW)
+		if w == lastWidth then
+			return nil
+		end
+		return { width = w, animate = animate }
+	end
+	local function applySize(plan)
+		local w = plan.width
+		if lastWidth ~= w then
+			lastWidth = w
+			local size = UDim2.fromOffset(w, FIELD_HEIGHT)
+			if plan.animate then
+				Tween.Play(field, RESIZE_INFO, { Size = size })
+			else
+				field.Size = size
+			end
+		end
+	end
+	scheduleResize = function(animate)
+		if animate then
+			resizeAnimate = true
+		end
+		LayoutBatch.Enqueue(self, measureSize, applySize)
+	end
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		sizeBox(false)
+		scheduleResize(false)
 	end)
 	label:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		sizeBox(false)
+		scheduleResize(false)
 	end)
 
 	local function applyTheme(newTheme)
@@ -343,11 +365,11 @@ function TextInput.new(parent, Settings, theme)
 	end
 	local unregisterTheme = ThemeManager.OnThemeApplied(applyTheme, row)
 
-	sizeBox(false)
+	scheduleResize(false)
 	applyVisual(false)
 	task.defer(function()
 		if row.Parent then
-			sizeBox(false)
+			scheduleResize(false)
 		end
 	end)
 
@@ -359,7 +381,7 @@ function TextInput.new(parent, Settings, theme)
 		Reset = resetInteraction,
 		OnName = function(_, newName)
 			label.Text = newName
-			sizeBox(false)
+			scheduleResize(false)
 		end,
 		OnLockChanged = function(_, locked)
 			if locked and field:IsFocused() then
@@ -384,7 +406,7 @@ function TextInput.new(parent, Settings, theme)
 			SetPlaceholder = function(_, newPlaceholder)
 				placeholder = newPlaceholder
 				field.PlaceholderText = newPlaceholder
-				sizeBox(true)
+				scheduleResize(true)
 			end,
 			Flash = flash,
 			Destroy = function(_self)

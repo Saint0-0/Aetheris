@@ -15,6 +15,7 @@ local ComponentAPI = require("../Utils/ComponentAPI")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 local PageAwareness = require("../Utils/PageAwareness")
+local LayoutBatch = require("../Utils/LayoutBatch")
 
 local Graph = {}
 Graph.__index = Graph
@@ -101,6 +102,7 @@ function Graph.new(parent, Settings, theme)
 	self._rangeMax = Settings.MaxValue
 	self._lineColor = Settings.LineColor
 	self._thickness = math.max(tonumber(Settings.Thickness) or LINE_THICKNESS, 1)
+	self._destroyed = false
 
 	local root = Instance.new("Frame")
 	root.Name = UUID.Static("Graph")
@@ -270,11 +272,11 @@ function Graph.new(parent, Settings, theme)
 		return lowest - pad, highest + pad
 	end
 
-	local function redraw()
+	local function redraw(size)
 		if self._asleep then
 			return
 		end
-		local size = plot.AbsoluteSize
+		size = size or plot.AbsoluteSize
 		local width, plotHeight = size.X, size.Y
 		if width <= 0 or plotHeight <= 0 then
 			return
@@ -435,10 +437,12 @@ function Graph.new(parent, Settings, theme)
 				self._displayed[index] = start + (target - start) * eased
 			end
 		end
-		redraw()
+		-- Read the plot size once; the second redraw would force a layout after the first one wrote.
+		local size = plot.AbsoluteSize
+		redraw(size)
 		if progress >= 1 then
 			self._displayed = copyPoints(self._target)
-			redraw()
+			redraw(size)
 			stopAnimation()
 		end
 	end
@@ -473,10 +477,35 @@ function Graph.new(parent, Settings, theme)
 
 	self._animateTo = animateTo
 
-	plot:GetPropertyChangedSignal("AbsoluteSize"):Connect(redraw)
+	-- Layout and theme signals often arrive several times per frame; read the
+	-- plot size in the measure phase, then paint once all measures are done.
+	local function measureRedraw()
+		if self._destroyed or self._asleep then
+			return nil
+		end
+		local size = plot.AbsoluteSize
+		if size.X <= 0 or size.Y <= 0 then
+			return nil
+		end
+		return size
+	end
+	local function applyRedraw(size)
+		if not self._destroyed then
+			redraw(size)
+		end
+	end
+	local function scheduleRedraw()
+		if self._destroyed then
+			return
+		end
+		LayoutBatch.Enqueue(plot, measureRedraw, applyRedraw)
+	end
+	self._scheduleRedraw = scheduleRedraw
+
+	plot:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleRedraw)
 	plot:GetPropertyChangedSignal("Visible"):Connect(function()
 		if plot.Visible then
-			redraw()
+			scheduleRedraw()
 		end
 	end)
 
@@ -488,7 +517,7 @@ function Graph.new(parent, Settings, theme)
 				line.BackgroundColor3 = applied.TertiaryColor or gridColor
 			end
 		end
-		redraw()
+		scheduleRedraw()
 	end, root)
 
 	self.Frame = root
@@ -507,7 +536,7 @@ function Graph.new(parent, Settings, theme)
 	end
 	self._displayed = copyPoints(initial)
 	self._target = copyPoints(initial)
-	task.defer(redraw)
+	scheduleRedraw()
 
 	-- A graph on a sleeping page must not keep a RenderStepped connection.
 	PageAwareness.Register(plot, {
@@ -518,7 +547,7 @@ function Graph.new(parent, Settings, theme)
 		end,
 		OnWake = function()
 			self._asleep = false
-			redraw()
+			scheduleRedraw()
 		end,
 	})
 
@@ -597,6 +626,7 @@ function Graph.new(parent, Settings, theme)
 				return me
 			end,
 			Destroy = function(me)
+				me._destroyed = true
 				stopAnimation()
 				for _, descendant in ipairs(me.Frame:GetDescendants()) do
 					ThemeManager.UnbindInstance(descendant)

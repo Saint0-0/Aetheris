@@ -705,7 +705,6 @@ function ThemeManager.ApplyTheme(window, themeInput)
 	for _, entry in ipairs(bindings) do
 		local inst = entry.instance
 		if inst and (entry.scopeRoot == scopeRoot or inst == scopeRoot or inst:IsDescendantOf(scopeRoot)) then
-			entry.scopeRoot = scopeRoot
 			local ok, err = pcall(function()
 				applyEntry(entry, theme, shouldAnimate(inst, entry))
 			end)

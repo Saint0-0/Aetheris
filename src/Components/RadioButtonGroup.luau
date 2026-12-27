@@ -9,6 +9,7 @@
 
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local RadioButton = require("./RadioButton")
 local RadioButtonGroup = {}
 RadioButtonGroup.__index = RadioButtonGroup
@@ -25,23 +26,15 @@ function RadioButtonGroup.new(parent, theme, window)
 		Children = function(me)
 			return me.Buttons
 		end,
-		OnLockChanged = function(me, locked, reason)
-			for _, button in ipairs(me.Buttons) do
-				if type(button._SetLockSource) == "function" then
-					button:_SetLockSource("group", locked, reason)
-				end
-			end
-		end,
 	})
 	return self
 end
 function RadioButtonGroup:RadioButton(Settings)
 	Settings = Settings or {}
 	local button = RadioButton.new(self.Parent, self, Settings, self._theme)
+	-- Buttons inherit the group's lock node, which Section parents to the section.
+	Lockable.SetParent(button, self)
 	table.insert(self.Buttons, button)
-	if self:IsLocked() then
-		button:_SetLockSource("group", true, self:LockReason())
-	end
 	if Settings.Premium == true and self._window and self._window._registerPremium then
 		self._window:_registerPremium(button)
 	end

@@ -9,6 +9,7 @@
 
 local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local ScrollBar = require("../Utils/ScrollBar")
 local ThemeManager = require("../Themes/ThemeManager")
 local ActiveTheme = require("../Themes/ActiveTheme")
@@ -505,24 +506,44 @@ function DropdownPopUp.new(parent, Settings, cleanupCallback)
 	listPadding.PaddingRight = UDim.new(0, LIST_PAD_RIGHT)
 	listPadding.Parent = list
 
-	-- AutomaticCanvasSize can leave stale scroll extent, so size the canvas from the layout.
-	local function syncListCanvas()
-		local canvasHeight = math.ceil(listLayout.AbsoluteContentSize.Y + LIST_PAD_TOP + LIST_TRAILING_PAD)
-		local canvasSize = UDim2.fromOffset(0, canvasHeight)
-		if list.CanvasSize ~= canvasSize then
-			list.CanvasSize = canvasSize
+	-- AutomaticCanvasSize can leave stale scroll extent, so size the canvas
+	-- from the layout. Batch the measure before writing the canvas size.
+	local function measureListCanvas()
+		if not list.Parent then
+			return nil
 		end
+		local canvasHeight = math.ceil(listLayout.AbsoluteContentSize.Y + LIST_PAD_TOP + LIST_TRAILING_PAD)
 		local maxScroll = math.max(canvasHeight - list.AbsoluteSize.Y, 0)
 		local position = list.CanvasPosition
-		if position.Y > maxScroll then
-			list.CanvasPosition = Vector2.new(position.X, maxScroll)
+		return {
+			canvasSize = UDim2.fromOffset(0, canvasHeight),
+			clampY = position.Y > maxScroll,
+			x = position.X,
+			y = math.min(position.Y, maxScroll),
+		}
+	end
+	local function applyListCanvas(plan)
+		if not list.Parent then
+			return
 		end
+		if list.CanvasSize ~= plan.canvasSize then
+			list.CanvasSize = plan.canvasSize
+		end
+		if plan.clampY then
+			list.CanvasPosition = Vector2.new(plan.x, plan.y)
+		end
+	end
+	local function syncListCanvas()
+		LayoutBatch.Enqueue(list, measureListCanvas, applyListCanvas)
 	end
 	listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncListCanvas)
 	list:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncListCanvas)
 	list.ChildAdded:Connect(syncListCanvas)
 	list.ChildRemoved:Connect(syncListCanvas)
-	syncListCanvas()
+	local initialCanvas = measureListCanvas()
+	if initialCanvas then
+		applyListCanvas(initialCanvas)
+	end
 
 	local selectedText = Instance.new("TextLabel")
 	selectedText.Name = UUID.Static("SelectedItemsText")

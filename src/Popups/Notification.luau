@@ -7,6 +7,7 @@
 ]]
 
 local Tween = require("../Utils/Tween")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local UUID = require("../Utils/UUID")
 local ThemeManager = require("../Themes/ThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
@@ -132,18 +133,32 @@ local function shadowRestTransparency(theme)
 	return (theme and theme.NotificationShadowTransparency) or SHADOW_REST
 end
 
-function Notification:_syncHeight()
+function Notification:_measureHeight()
+	local root = self.Root
+	if not root or self._closing then
+		return nil
+	end
+	return math.max(TOAST_MIN_HEIGHT, self._row.AbsoluteSize.Y + ROW_TOP_INSET + TOAST_EXTRA_HEIGHT)
+end
+
+function Notification:_applyHeight(height)
 	local root = self.Root
 	if not root or self._closing then
 		return
 	end
-	local height = math.max(TOAST_MIN_HEIGHT, self._row.AbsoluteSize.Y + ROW_TOP_INSET + TOAST_EXTRA_HEIGHT)
 	local size = UDim2.fromOffset(TOAST_WIDTH, height)
 	self._content.Size = size
 	if self._openTweening then
 		Tween.Play(root, TweenInfo.new(OPEN_GROW, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = size })
 	else
 		root.Size = size
+	end
+end
+
+function Notification:_syncHeight()
+	local height = self:_measureHeight()
+	if height ~= nil then
+		self:_applyHeight(height)
 	end
 end
 
@@ -646,10 +661,21 @@ function Notification.new(container, Settings, theme)
 	end)
 
 	self:_syncHeight()
+	-- Row height is layout-driven; read it in the measure phase before writing the shell.
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		if root.Parent then
-			self:_syncHeight()
+		if not root.Parent then
+			return
 		end
+		LayoutBatch.Enqueue(self, function()
+			if not root.Parent then
+				return nil
+			end
+			return self:_measureHeight()
+		end, function(height)
+			if root.Parent then
+				self:_applyHeight(height)
+			end
+		end)
 	end)
 
 	return self

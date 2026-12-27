@@ -8,6 +8,7 @@
 ]]
 
 local ThemeManager = require("../Themes/ThemeManager")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
 local Constants = require("../Constants")
@@ -863,16 +864,26 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 	self._syncBodyCanvas = syncBodyCanvas
 
 	self._scrollConn = body:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		if self._syncingScroll then
+		if self._destroyed or self._syncingScroll then
 			return
 		end
-		local position = body.CanvasPosition
-		self._syncingScroll = true
-		columnBar.CanvasPosition = Vector2.new(position.X, 0)
-		self._syncingScroll = false
-		syncBodyCanvas()
-		self:_updateVisibleRows(false)
-		self:_updateScrollHints()
+		LayoutBatch.Enqueue(self, function()
+			if self._destroyed or self._syncingScroll or not body.Parent then
+				return nil
+			end
+			return { position = body.CanvasPosition, viewportX = body.AbsoluteSize.X }
+		end, function(plan)
+			if self._destroyed or self._syncingScroll then
+				return
+			end
+			local position = plan.position
+			self._syncingScroll = true
+			columnBar.CanvasPosition = Vector2.new(position.X, 0)
+			self._syncingScroll = false
+			syncBodyCanvas()
+			self:_updateVisibleRows(false)
+			self:_updateScrollHints(plan.viewportX)
+		end)
 	end)
 
 	local tapStart = nil
@@ -949,9 +960,25 @@ function DataTablePopUp.new(parent, Settings, _cleanupCallback)
 		end
 		self:_updateScrollHints()
 	end
-	self._widthConn = popup:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		applyPopupWidth(popup.AbsoluteSize.X)
-	end)
+	-- Width signals can repeat while the popup is laid out; batch the read and
+	-- apply the derived sizes once after every measure has finished.
+	local function schedulePopupWidth()
+		LayoutBatch.Enqueue(self, function()
+			if self._destroyed or not popup.Parent then
+				return nil
+			end
+			local width = popup.AbsoluteSize.X
+			if width <= 0 or width == self._popupWidth then
+				return nil
+			end
+			return width
+		end, function(width)
+			if not self._destroyed then
+				applyPopupWidth(width)
+			end
+		end)
+	end
+	self._widthConn = popup:GetPropertyChangedSignal("AbsoluteSize"):Connect(schedulePopupWidth)
 	applyPopupWidth(popup.AbsoluteSize.X)
 
 	local resetActionState
@@ -1545,7 +1572,7 @@ function DataTablePopUp:_refreshRows(force)
 	self:_updateScrollHints()
 end
 
-function DataTablePopUp:_updateScrollHints()
+function DataTablePopUp:_updateScrollHints(viewportOverride)
 	local left = self._scrollHintLeft
 	local right = self._scrollHintRight
 	if not left or not right or not self._body then
@@ -1560,7 +1587,7 @@ function DataTablePopUp:_updateScrollHints()
 		end
 		return
 	end
-	local viewport = self._body.AbsoluteSize.X
+	local viewport = viewportOverride or self._body.AbsoluteSize.X
 	if viewport <= 0 then
 		viewport = (self._popupWidth or POPUP_WIDTH) - SIDE_PAD * 2
 	end
@@ -2078,6 +2105,7 @@ end
 
 function DataTablePopUp:Destroy()
 	local me = self
+	me._destroyed = true
 	me:_disconnectOutsideClick()
 	if me._widthConn then
 		me._widthConn:Disconnect()

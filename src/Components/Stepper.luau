@@ -10,6 +10,7 @@
 local Tween = require("../Utils/Tween")
 local IconProvider = require("../Utils/IconProvider")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentRow = require("./ComponentRow")
 local ValueReadout = require("./ValueReadout")
@@ -198,7 +199,7 @@ function Stepper.new(parent, Settings, theme)
 				end
 				me._currentValue = clamped
 				updateDisplay(clamped, clamped > oldValue)
-				if not noCallback then
+				if not noCallback and Lockable.CanNotify(me) then
 					me.Callback(clamped)
 				end
 			end,

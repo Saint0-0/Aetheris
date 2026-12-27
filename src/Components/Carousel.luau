@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 
 local ThemeManager = require("../Themes/ThemeManager")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local PageAwareness = require("../Utils/PageAwareness")
 local Tween = require("../Utils/Tween")
 local UUID = require("../Utils/UUID")
@@ -368,6 +369,9 @@ function Carousel.new(parent, Settings, theme)
 	clickCatcher.ZIndex = 10
 	clickCatcher.Parent = viewport
 	clickCatcher.MouseButton1Click:Connect(function()
+		if not Lockable.CanNotify(self) then
+			return
+		end
 		if self._pageCount > 1 then
 			self:_goTo((self._index + 1) % self._pageCount)
 		end
@@ -477,6 +481,7 @@ function Carousel.new(parent, Settings, theme)
 	})
 
 	self.Destroy = function(me)
+		Lockable.Detach(me)
 		if unregisterTheme then
 			unregisterTheme()
 			unregisterTheme = nil

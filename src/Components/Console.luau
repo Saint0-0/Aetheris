@@ -13,6 +13,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local ComponentAPI = require("../Utils/ComponentAPI")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local ScrollBar = require("../Utils/ScrollBar")
 
 local Console = {}
@@ -248,29 +249,51 @@ local function rowText(line)
 end
 
 -- Roblox clamps past-the-end canvas positions, so no viewport maths is needed.
-function Console:_pin()
+function Console:_measurePin()
+	local scroll = self._scroll
+	if not scroll or not scroll.Parent then
+		return nil
+	end
+	return Vector2.new(0, scroll.AbsoluteCanvasSize.Y)
+end
+
+function Console:_applyPin(target)
 	local scroll = self._scroll
 	if not scroll or not scroll.Parent then
 		return
 	end
-	scroll.CanvasPosition = Vector2.new(0, scroll.AbsoluteCanvasSize.Y)
+	if scroll.CanvasPosition ~= target then
+		scroll.CanvasPosition = target
+	end
+end
+
+function Console:_pin()
+	local target = self:_measurePin()
+	if target then
+		self:_applyPin(target)
+	end
+end
+
+function Console:_schedulePin()
+	LayoutBatch.Enqueue(self, function()
+		return self:_measurePin()
+	end, function(target)
+		self:_applyPin(target)
+	end)
 end
 
 function Console:_followBottom()
 	if not self._follow then
 		return
 	end
-	self:_pin()
-	task.defer(function()
-		self:_pin()
-	end)
+	self:_schedulePin()
 end
 
--- The canvas settles a frame after rows change.
+-- The canvas settles after rows change; measure in the batch before writing the position.
 function Console:_watchCanvas()
 	self._canvasConn = self._scrollLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 		if self._follow then
-			self:_pin()
+			self:_schedulePin()
 		end
 	end)
 end

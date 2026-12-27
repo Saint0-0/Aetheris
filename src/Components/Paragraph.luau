@@ -11,6 +11,7 @@
 local ThemeManager = require("../Themes/ThemeManager")
 local Constants = require("../Constants")
 local ComponentAPI = require("../Utils/ComponentAPI")
+local Lockable = require("../Utils/Lockable")
 local Hyperlinks = require("../Utils/Hyperlinks")
 local UUID = require("../Utils/UUID")
 local Paragraph = {}
@@ -108,7 +109,7 @@ function Paragraph.new(parent, Settings, theme, window)
 			TransparencyThemeKey = "SecondaryTextTransparency",
 			BottomPadding = 15,
 			OnAction = function(action, target, label)
-				if not window then
+				if not window or not Lockable.CanNotify(self) then
 					return
 				end
 				if action == "copy" then
