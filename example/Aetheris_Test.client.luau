@@ -42,7 +42,7 @@ local window, windowError = Aetheris:CreateWindow({
 	BrandImage = 92458734285074,
 	Tags = {
 		{
-			Name = "v1.18.0",
+			Name = "v1.18.1",
 			BackgroundColor = Color3.fromRGB(217, 119, 6),
 			TextColor = Color3.fromRGB(255, 255, 255),
 			AccentColor = Color3.fromRGB(255, 221, 109),
@@ -61,7 +61,7 @@ local window, windowError = Aetheris:CreateWindow({
 		},
 	},
 	Theme = "Bordeaux",
-	Version = "1.18.0",
+	Version = "1.18.1",
 	Changelog = {
 		{
 			Title = "Example changelog",
@@ -1543,7 +1543,7 @@ windowSection:Button({
 windowSection:Button({
 	Name = "Copy sample (CopyToClipboard)",
 	Callback = function()
-		window:CopyToClipboard("Aetheris 1.18.0 demo", "Sample text")
+		window:CopyToClipboard("Aetheris 1.18.1 demo", "Sample text")
 	end,
 })
 
@@ -3091,10 +3091,10 @@ local function runStaticBenchmark()
 
 		iterations = 2000
 		local compareMs = timeLoop(iterations, function()
-			schema.CompareVersions("1.18.0", "1.17.0")
+			schema.CompareVersions("1.18.1", "1.18.0")
 		end)
 		reportLoop("CompareVersions", iterations, compareMs)
-		check(schema.CompareVersions("1.18.0", "1.17.0") > 0, "version compare")
+		check(schema.CompareVersions("1.18.1", "1.18.0") > 0, "version compare")
 
 		iterations = 1000
 		local slugMs = timeLoop(iterations, function()

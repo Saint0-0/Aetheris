@@ -40,7 +40,7 @@ section:Label({
 - `{label:copy}` copies the label text.
 - `{label:copy:value}` copies `value` instead.
 
-Links are drawn in the theme accent with an underline and show a toast after copying.
+Links are drawn in the theme accent with an underline and show a toast after copying. They re-wrap live while the window is resized.
 
 ## Methods
 

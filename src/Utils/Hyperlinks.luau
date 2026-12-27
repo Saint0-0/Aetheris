@@ -374,7 +374,8 @@ function Hyperlinks.render(parent, opts)
 		if not root then
 			return
 		end
-		LayoutBatch.Enqueue(root, measureRebuild, applyRebuild)
+		-- Reflow during resize drags too, matching native TextWrapped paragraphs.
+		LayoutBatch.Enqueue(root, measureRebuild, applyRebuild, true)
 	end
 
 	function renderer:SetText(text)

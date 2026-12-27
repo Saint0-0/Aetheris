@@ -33,7 +33,7 @@ section:Paragraph({
 - `{label:copy}` copies the label text.
 - `{label:copy:value}` copies `value` instead.
 
-Links are clickable inside wrapped text, styled with the theme accent, and copying shows a toast.
+Links are clickable inside wrapped text, styled with the theme accent, and copying shows a toast. They re-wrap live while the window is resized.
 
 ## Methods
 
