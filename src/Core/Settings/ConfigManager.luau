@@ -11,6 +11,7 @@
 
 local HttpService = game:GetService("HttpService")
 local SettingsStore = require("./SettingsStore")
+local Authorization = require("../Authorization")
 
 local ROOT = "Aetheris"
 local GAMES = ROOT .. "/Games"
@@ -221,7 +222,8 @@ function ConfigManager.new(window)
 	self.Active = nil
 	self._autoSave = SettingsStore.Get("AutoSaveConfigs") == true
 	self._autoLoad = SettingsStore.Get("AutoLoadConfig") == true
-	self._onAutoLoad = nil
+	self._onAutoLoad = {}
+	self._destroyed = false
 	self.Available = hasFileAPI
 
 	local title = window and window.ScriptName and window.ScriptName.Text or "Aetheris"
@@ -355,22 +357,31 @@ function ConfigManager:_applyData(data, name)
 		self.Active = name
 	end
 	self._loading = true
-	local themeName = data[THEME_KEY]
-	if type(themeName) == "string" and self._window and self._window.SetTheme then
-		pcall(function()
-			self._window:SetTheme(themeName)
+	-- Silent mode updates component state without firing user callbacks and
+	-- ignores presentation locks so saved values still restore.
+	local ok, err = pcall(function()
+		Authorization.Silent(function()
+			local themeName = data[THEME_KEY]
+			if type(themeName) == "string" and self._window and self._window.SetTheme then
+				pcall(function()
+					self._window:SetTheme(themeName)
+				end)
+			end
+			for _, entry in ipairs(self._entries) do
+				local value = data[entry.key]
+				if value == nil and entry.legacyKey ~= nil then
+					value = data[entry.legacyKey]
+				end
+				if value ~= nil then
+					pcall(entry.parser.Load, entry.comp, value)
+				end
+			end
 		end)
-	end
-	for _, entry in ipairs(self._entries) do
-		local value = data[entry.key]
-		if value == nil and entry.legacyKey ~= nil then
-			value = data[entry.legacyKey]
-		end
-		if value ~= nil then
-			pcall(entry.parser.Load, entry.comp, value)
-		end
-	end
+	end)
 	self._loading = false
+	if not ok then
+		warn("[Aetheris] config apply failed: " .. tostring(err))
+	end
 end
 
 function ConfigManager:Load(name)
@@ -486,7 +497,7 @@ function ConfigManager:Preview(name)
 end
 
 function ConfigManager:NotifyChanged()
-	if self._loading or not self._autoSave or not self.Active then
+	if self._destroyed or self._loading or not self._autoSave or not self.Active then
 		return
 	end
 	if self._pendingSave then
@@ -525,7 +536,20 @@ function ConfigManager:GetAutoLoad()
 end
 
 function ConfigManager:OnAutoLoad(callback)
-	self._onAutoLoad = callback
+	if type(callback) ~= "function" then
+		return function() end
+	end
+	self._onAutoLoad = self._onAutoLoad or {}
+	table.insert(self._onAutoLoad, callback)
+	local listed = self._onAutoLoad
+	return function()
+		for index, fn in ipairs(listed) do
+			if fn == callback then
+				table.remove(listed, index)
+				return
+			end
+		end
+	end
 end
 
 function ConfigManager:Select(name)
@@ -533,7 +557,7 @@ function ConfigManager:Select(name)
 end
 
 function ConfigManager:AutoLoad()
-	if not hasFileAPI or not self._autoLoad then
+	if self._destroyed or not hasFileAPI or not self._autoLoad then
 		return false
 	end
 	local map = SettingsStore.Get(SELECTION_KEY)
@@ -543,7 +567,12 @@ function ConfigManager:AutoLoad()
 	end
 	local ok = self:Load(name)
 	if ok and self._onAutoLoad then
-		self._onAutoLoad()
+		for _, callback in ipairs(table.clone(self._onAutoLoad)) do
+			local ran, err = pcall(callback)
+			if not ran then
+				warn("[Aetheris] OnAutoLoad callback errored: " .. tostring(err))
+			end
+		end
 	end
 	return ok
 end
@@ -557,6 +586,18 @@ function ConfigManager:Flush()
 			self:Save(name)
 		end
 	end
+end
+
+function ConfigManager:Destroy()
+	if self._destroyed then
+		return
+	end
+	self:Flush()
+	self._destroyed = true
+	self._entries = {}
+	self._usedKeys = {}
+	self._onAutoLoad = {}
+	self._window = nil
 end
 
 return ConfigManager

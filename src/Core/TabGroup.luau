@@ -41,7 +41,9 @@ function TabHandle:Section(Settings)
 	local side = Settings.Side or "Left"
 	local column = side == "Left" and self.ColumnLeft or self.ColumnRight
 	column = column or self.ColumnLeft or self.ColumnRight or self.ContentScroller
-	return Section.new(column, Settings, self._theme, self.Window)
+	local section = Section.new(column, Settings, self._theme, self.Window)
+	Lockable.SetParent(section, self)
+	return section
 end
 function TabGroup.new(window, theme)
 	theme = ThemeManager.GetTheme(theme)
@@ -292,7 +294,18 @@ function TabGroup:Tab(Settings)
 		{ state = "Inactive", duration = 0.2 }
 	)
 	ThemeManager.BindColor(SelectionStatus, "BackgroundColor3", "SecondaryColor")
-	Lockable.Attach(tab, { Root = Button, Style = "tab" })
+	Lockable.Attach(tab, {
+		Root = Button,
+		Style = "tab",
+		Parent = self.Window,
+		OnLockChanged = function(_, locked)
+			if locked and self.ActiveTab == tab then
+				if self.Window and self.Window._ensureUnlockedActiveTab then
+					self.Window:_ensureUnlockedActiveTab()
+				end
+			end
+		end,
+	})
 	if Settings.Locked == true then
 		tab:Lock(Settings.LockReason)
 	end
@@ -447,7 +460,7 @@ function TabGroup:_bounceTab(tab, active, instant)
 end
 
 function TabGroup:SetActiveTab(tab)
-	if tab == nil or (tab.IsLocked and tab:IsLocked()) then
+	if self._destroyed or tab == nil or (tab.IsLocked and tab:IsLocked()) then
 		return false
 	end
 	local previous = self.ActiveTab
@@ -566,6 +579,18 @@ function TabGroup:ApplyTheme(newTheme)
 			child.BackgroundTransparency = theme.SectionDividerTransparency or child.BackgroundTransparency
 		end
 	end
+end
+
+function TabGroup:Destroy()
+	if self._destroyed then
+		return
+	end
+	self._destroyed = true
+	for _, tab in ipairs(self.Tabs or {}) do
+		Lockable.Detach(tab)
+	end
+	self.Tabs = {}
+	self.ActiveTab = nil
 end
 
 return TabGroup

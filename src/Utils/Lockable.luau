@@ -9,7 +9,8 @@
 	Copyright (c) 2026 Saint0-0
 ]]
 
-local PremiumMode = require("../Core/PremiumMode")
+local Authorization = require("../Core/Authorization")
+local LayoutBatch = require("./LayoutBatch")
 local ThemeManager = require("../Themes/ThemeManager")
 local IconProvider = require("./IconProvider")
 local Constants = require("../Constants")
@@ -198,12 +199,28 @@ local function buildBadge(me, overlay, centered)
 	end, badge)
 
 	-- The wash is a full-size sibling, so AutomaticSize stays on the content
-	-- frame and the outer badge tracks its measured width directly.
-	local function syncWidth()
-		local width = content.AbsoluteSize.X
-		if width > 0 then
-			badge.Size = UDim2.fromOffset(math.ceil(width), PILL_HEIGHT)
+	-- frame and the outer badge tracks its measured width directly. The width
+	-- comes from layout, so batch the read before writing the badge size.
+	local lastWidth = 0
+	local function measureWidth()
+		if not badge.Parent then
+			return nil
 		end
+		local width = math.ceil(content.AbsoluteSize.X)
+		if width <= 0 or width == lastWidth then
+			return nil
+		end
+		return width
+	end
+	local function applyWidth(width)
+		if not badge.Parent or width == lastWidth then
+			return
+		end
+		lastWidth = width
+		badge.Size = UDim2.fromOffset(width, PILL_HEIGHT)
+	end
+	local function syncWidth()
+		LayoutBatch.Enqueue(me, measureWidth, applyWidth)
 	end
 	content:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncWidth)
 
@@ -252,27 +269,36 @@ local function buildOverlay(me)
 end
 
 local function refreshLock(me)
-	local locks = me._locks
-	if not locks then
+	local node = me._authNode
+	if not node then
 		return
 	end
-	local locked = locks:IsLocked()
-	local reason = locks:Reason()
+	local locked = node:IsLocked()
+	local reason = node:Reason()
 	local overlay = me._lockOverlay
-	if locked then
-		if not overlay then
-			overlay = buildOverlay(me)
-		end
-		if overlay then
-			overlay.Visible = true
-			if me._lockLabel then
-				me._lockLabel.Text = shortReason(reason)
+	-- A locked section already paints one scrim over the whole card; child
+	-- components still block input and callbacks but skip their own badge.
+	if locked and not node:Covered() then
+		local root = me._lockRoot
+		if root and root.Parent then
+			if overlay and overlay.Parent ~= root then
+				overlay = nil
+				me._lockOverlay = nil
 			end
-			if me._syncLockBadgeWidth then
-				me._syncLockBadgeWidth()
+			if not overlay then
+				overlay = buildOverlay(me)
+			end
+			if overlay then
+				overlay.Visible = true
+				if me._lockLabel then
+					me._lockLabel.Text = shortReason(reason)
+				end
+				if me._syncLockBadgeWidth then
+					me._syncLockBadgeWidth()
+				end
 			end
 		end
-	elseif overlay then
+	elseif overlay and overlay.Parent then
 		overlay.Visible = false
 	end
 	local hook = me._lockChanged
@@ -284,32 +310,53 @@ local function refreshLock(me)
 	end
 end
 
+local function parentNodeOf(value)
+	if type(value) == "table" then
+		if type(value.SetParent) == "function" and type(value.IsLocked) == "function" then
+			return value
+		end
+		return value._authNode
+	end
+	return nil
+end
+
 -- opts: Root instance (optional), Style ("component" | "section" | "tab" | "iconTab"),
--- OnLockChanged(component, locked, reason).
+-- Parent lock node or item with a lock node, OnLockChanged(component, locked, reason),
+-- CoversDescendants paints one scrim over child components and skips theirs.
 function Lockable.Attach(component, opts)
 	if type(component) ~= "table" then
 		return component
 	end
-	if component._locks ~= nil then
+	if component._authNode ~= nil then
 		return component
 	end
 	opts = opts or {}
 	component._lockRoot = opts.Root
 	component._lockStyle = opts.Style or "component"
 	component._lockChanged = opts.OnLockChanged
-	component._locks = PremiumMode.NewLocks()
+	component._authNode = Authorization.NewNode(parentNodeOf(opts.Parent))
+	component._authNode:SetCoversDescendants(opts.CoversDescendants == true)
+	component._unsubscribeLock = component._authNode:AddListener(function()
+		if component._authNode then
+			refreshLock(component)
+		end
+	end)
+	if typeof(opts.Root) == "Instance" then
+		component._lockRootDestroy = opts.Root.Destroying:Connect(function()
+			Lockable.Detach(component)
+		end)
+	end
+	Authorization.SyncBaseline(component._authNode)
+	if component._authNode:IsLocked() then
+		refreshLock(component)
+	end
 
 	component._SetLockSource = function(me, source, locked, reason)
-		local locks = me._locks
-		if not locks then
+		local node = me._authNode
+		if not node then
 			return me
 		end
-		if locked then
-			locks:Lock(source, reason)
-		else
-			locks:Unlock(source)
-		end
-		refreshLock(me)
+		node:SetSource(source, locked, reason)
 		return me
 	end
 
@@ -322,14 +369,61 @@ function Lockable.Attach(component, opts)
 	end
 
 	component.IsLocked = function(me)
-		return me._locks ~= nil and me._locks:IsLocked()
+		return me._authNode ~= nil and me._authNode:IsLocked()
 	end
 
 	component.LockReason = function(me)
-		return me._locks ~= nil and me._locks:Reason() or nil
+		local node = me._authNode
+		return node and node:Reason() or nil
 	end
 
 	return component
+end
+
+-- Re-parents an item's lock node so a locked section, tab or page locks it too.
+function Lockable.SetParent(component, parent)
+	local node = component and component._authNode
+	if not node or component._lockDestroyed then
+		return component
+	end
+	node:SetParent(parentNodeOf(parent))
+	return component
+end
+
+function Lockable.Detach(component)
+	if type(component) ~= "table" then
+		return
+	end
+	component._lockDestroyed = true
+	if component._lockRootDestroy then
+		component._lockRootDestroy:Disconnect()
+		component._lockRootDestroy = nil
+	end
+	if component._unsubscribeLock then
+		component._unsubscribeLock()
+		component._unsubscribeLock = nil
+	end
+	if component._authNode then
+		component._authNode:Destroy()
+		component._authNode = nil
+	end
+end
+
+-- True when user callbacks should run: never while locked, destroyed or in a
+-- silent config load.
+function Lockable.CanNotify(component)
+	if type(component) ~= "table" or component._lockDestroyed then
+		return false
+	end
+	if Authorization.IsSilent() then
+		return false
+	end
+	local node = component._authNode
+	return node == nil or not node:IsLocked()
+end
+
+function Lockable.IsSilent()
+	return Authorization.IsSilent()
 end
 
 return Lockable

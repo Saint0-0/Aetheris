@@ -250,7 +250,7 @@ function Section.new(parent, Settings, theme, window, noSave)
 		self._destroyed = true
 		self:_abandonFold()
 	end)
-	Lockable.Attach(self, { Root = frame, Style = "section" })
+	Lockable.Attach(self, { Root = frame, Style = "section", CoversDescendants = true })
 	if Settings.Locked == true then
 		self:Lock(Settings.LockReason)
 	end
@@ -531,17 +531,20 @@ function Section:_wrapCallback(kind, Settings)
 	return Settings
 end
 
--- Premium marks register with the owning window so SetPremiumMode can relock
--- them. Like every client-side lock, this is presentation only.
+-- Every component inherits the section lock, and Premium marks register with
+-- the owning window so entitlement changes relock them. Like every
+-- client-side lock, this is presentation only.
 function Section:_premium(Settings, component)
-	if
-		type(Settings) == "table"
-		and Settings.Premium == true
-		and component
-		and self._window
-		and self._window._registerPremium
-	then
-		self._window:_registerPremium(component)
+	if component then
+		Lockable.SetParent(component, self)
+		if
+			type(Settings) == "table"
+			and Settings.Premium == true
+			and self._window
+			and self._window._registerPremium
+		then
+			self._window:_registerPremium(component)
+		end
 	end
 	return component
 end

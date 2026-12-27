@@ -12,6 +12,7 @@ local ThemeManager = require("../../Themes/ThemeManager")
 local CustomThemeManager = require("../../Themes/CustomThemeManager")
 local WallpaperManager = require("../../Utils/WallpaperManager")
 local PageAwareness = require("../../Utils/PageAwareness")
+local LayoutBatch = require("../../Utils/LayoutBatch")
 local ScrollBar = require("../../Utils/ScrollBar")
 local Tween = require("../../Utils/Tween")
 local Interaction = require("../../Utils/Interaction")
@@ -802,7 +803,7 @@ function Themes.Build(window, tab)
 	chipName.Text = tab._activeThemeName
 
 	local pageActive = false
-	local function syncCardWallpapers()
+	local function measureCardWallpapers()
 		if
 			not pageActive
 			or not page.Parent
@@ -810,22 +811,42 @@ function Themes.Build(window, tab)
 			or not page.Visible
 			or pageHolder.AbsoluteSize.Y <= 0
 		then
-			return
+			return nil
 		end
 		local top = pageHolder.AbsolutePosition.Y
 		local bottom = top + pageHolder.AbsoluteSize.Y
+		local plans = {}
 		for _, state in ipairs(cardStates) do
 			local card = state.card
 			if card and card.Parent and card.AbsoluteSize.Y > 0 then
 				local cardTop = card.AbsolutePosition.Y
 				local cardBottom = cardTop + card.AbsoluteSize.Y
-				state.setWallpaperVisible(cardBottom >= top - CARD_H and cardTop <= bottom + CARD_H)
+				plans[#plans + 1] = {
+					state = state,
+					visible = cardBottom >= top - CARD_H and cardTop <= bottom + CARD_H,
+				}
 			end
 		end
+		return plans
 	end
-	pageHolder:GetPropertyChangedSignal("CanvasPosition"):Connect(syncCardWallpapers)
-	pageHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncCardWallpapers)
-	grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncCardWallpapers)
+	local function applyCardWallpapers(plans)
+		if not plans then
+			return
+		end
+		for _, plan in ipairs(plans) do
+			plan.state.setWallpaperVisible(plan.visible)
+		end
+	end
+	local function syncCardWallpapers()
+		applyCardWallpapers(measureCardWallpapers())
+	end
+	-- Card bounds are layout-driven; batch the measures before toggling wallpapers.
+	local function scheduleCardWallpapers()
+		LayoutBatch.Enqueue(pageHolder, measureCardWallpapers, applyCardWallpapers)
+	end
+	pageHolder:GetPropertyChangedSignal("CanvasPosition"):Connect(scheduleCardWallpapers)
+	pageHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleCardWallpapers)
+	grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(scheduleCardWallpapers)
 
 	local cascadeToken = 0
 	PageAwareness.Register(page, {

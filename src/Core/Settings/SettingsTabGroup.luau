@@ -61,7 +61,9 @@ SettingsTabHandle.__index = SettingsTabHandle
 
 function SettingsTabHandle:Section(Settings)
 	Settings = Settings or {}
-	return Section.new(self._contentParent or self.Page, Settings, self._theme, self.Window, true)
+	local section = Section.new(self._contentParent or self.Page, Settings, self._theme, self.Window, true)
+	Lockable.SetParent(section, self)
+	return section
 end
 
 function SettingsTabHandle:Scroller()
@@ -366,7 +368,18 @@ function SettingsTabGroup:Tab(Settings)
 		Lift.BackgroundTransparency = 1
 	end)
 
-	Lockable.Attach(tab, { Root = Button, Style = "iconTab" })
+	Lockable.Attach(tab, {
+		Root = Button,
+		Style = "iconTab",
+		Parent = self.Window,
+		OnLockChanged = function(_, locked)
+			if locked and self.ActiveTab == tab then
+				if self.Window and self.Window._ensureUnlockedActiveTab then
+					self.Window:_ensureUnlockedActiveTab()
+				end
+			end
+		end,
+	})
 	if Settings.Locked == true then
 		tab:Lock(Settings.LockReason)
 	end
@@ -426,7 +439,7 @@ function SettingsTabGroup:RefreshTitle()
 end
 
 function SettingsTabGroup:SetActiveTab(tab)
-	if tab == nil or (tab.IsLocked and tab:IsLocked()) then
+	if self._destroyed or tab == nil or (tab.IsLocked and tab:IsLocked()) then
 		return false
 	end
 	local previous = self.ActiveTab
@@ -523,6 +536,18 @@ function SettingsTabGroup:ApplyTheme(newTheme)
 		WallpaperManager.ApplyThumb(t.BackImage, theme, "Base")
 		t.BackImage.Visible = theme.WallpaperEnabled ~= false
 	end
+end
+
+function SettingsTabGroup:Destroy()
+	if self._destroyed then
+		return
+	end
+	self._destroyed = true
+	for _, tab in ipairs(self.Tabs or {}) do
+		Lockable.Detach(tab)
+	end
+	self.Tabs = {}
+	self.ActiveTab = nil
 end
 
 return SettingsTabGroup

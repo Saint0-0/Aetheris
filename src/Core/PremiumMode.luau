@@ -57,10 +57,17 @@ end
 local Verifier = {}
 Verifier.__index = Verifier
 
-function PremiumMode.NewVerifier(config)
+function PremiumMode.NewVerifier(config, options)
+	local ttl = nil
+	if type(options) == "table" and type(options.TTL) == "number" and options.TTL > 0 then
+		ttl = options.TTL
+	elseif type(config) == "table" and type(config.TTL) == "number" and config.TTL > 0 then
+		ttl = config.TTL
+	end
 	return setmetatable({
 		_config = PremiumMode.NormalizeConfig(config),
 		_cache = {},
+		_ttl = ttl,
 	}, Verifier)
 end
 
@@ -112,7 +119,10 @@ function Verifier:Check(key)
 	end
 	local cached = self._cache[key]
 	if cached ~= nil then
-		return cached.valid, cached.reason
+		if cached.expires == nil or os.clock() < cached.expires then
+			return cached.valid, cached.reason
+		end
+		self._cache[key] = nil
 	end
 	local ok, valid, reason = pcall(fn, key)
 	if not ok then
@@ -124,6 +134,7 @@ function Verifier:Check(key)
 		reason = if accepted
 			then nil
 			else (type(reason) == "string" and reason ~= "" and reason or "premium access required."),
+		expires = if self._ttl ~= nil then os.clock() + self._ttl else nil,
 	}
 	self._cache[key] = entry
 	return entry.valid, entry.reason
@@ -135,7 +146,26 @@ function Verifier:Peek(key)
 	if entry == nil then
 		return nil, nil
 	end
+	if entry.expires ~= nil and os.clock() >= entry.expires then
+		self._cache[trim(key)] = nil
+		return nil, nil
+	end
 	return entry.valid, entry.reason
+end
+
+-- Drops one cached verdict so the next Check runs the backend again.
+function Verifier:Revoke(key)
+	self._cache[trim(key)] = nil
+	return self
+end
+
+function Verifier:SetTTL(seconds)
+	if type(seconds) == "number" and seconds > 0 then
+		self._ttl = seconds
+	else
+		self._ttl = nil
+	end
+	return self
 end
 
 function Verifier:Clear()
@@ -202,6 +232,33 @@ end
 
 function LockSet:Sources()
 	return table.clone(self._order)
+end
+
+local grants = setmetatable({}, { __mode = "k" })
+
+-- Opaque capability handed from the key screen to the window. A plain table
+-- claiming Premium = true is not accepted as proof.
+function PremiumMode.IssueGrant(premium, reason)
+	if premium ~= true then
+		return nil
+	end
+	local grant = {}
+	grants[grant] = {
+		premium = true,
+		reason = if type(reason) == "string" and reason ~= "" then reason else nil,
+	}
+	return grant
+end
+
+function PremiumMode.ReadGrant(grant)
+	if type(grant) ~= "table" then
+		return nil, nil
+	end
+	local entry = grants[grant]
+	if not entry then
+		return nil, nil
+	end
+	return entry.premium, entry.reason
 end
 
 return PremiumMode

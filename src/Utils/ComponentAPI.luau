@@ -85,6 +85,13 @@ function ComponentAPI.Apply(component, opts)
 		return target ~= nil and target.Visible or false
 	end
 
+	local methods = opts.Methods
+	if methods then
+		for key, fn in pairs(methods) do
+			component[key] = fn
+		end
+	end
+
 	if not component.Destroy then
 		component.Destroy = function(me)
 			local target = resolve(me, root)
@@ -93,18 +100,17 @@ function ComponentAPI.Apply(component, opts)
 			end
 		end
 	end
-
-	local methods = opts.Methods
-	if methods then
-		for key, fn in pairs(methods) do
-			component[key] = fn
-		end
+	local destroyComponent = component.Destroy
+	component.Destroy = function(me, ...)
+		Lockable.Detach(me)
+		return destroyComponent(me, ...)
 	end
 
 	if opts.Lock ~= false then
 		Lockable.Attach(component, {
 			Root = resolvedRoot,
 			Style = opts.LockStyle,
+			Parent = opts.Parent,
 			OnLockChanged = opts.OnLockChanged,
 		})
 	end

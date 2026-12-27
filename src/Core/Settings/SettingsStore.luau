@@ -52,6 +52,9 @@ SettingsStore.Defaults = {
 	WindowWallpaperEnabled = false,
 	ContentWallpaperEnabled = false,
 	WallpaperTransparency = 0.85,
+	AuroraEnabled = true,
+	AuroraTransparency = nil,
+	PlatoboostHost = nil,
 }
 
 SettingsStore.Data = {}
@@ -60,7 +63,15 @@ for k, v in pairs(SettingsStore.Defaults) do
 	SettingsStore.Data[k] = if type(v) == "table" then table.clone(v) else v
 end
 
-SettingsStore.NilDefaultKeys = { "Theme", "MinimizeKey", "Font", "ChangelogVersion", "UIChangeLogVersion" }
+SettingsStore.NilDefaultKeys = {
+	"Theme",
+	"MinimizeKey",
+	"Font",
+	"AuroraTransparency",
+	"PlatoboostHost",
+	"ChangelogVersion",
+	"UIChangeLogVersion",
+}
 
 function SettingsStore.Load()
 	if loaded or not hasFileAPI then

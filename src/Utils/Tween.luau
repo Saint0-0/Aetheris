@@ -65,6 +65,12 @@ local function removeHandle(instance, key, handle)
 			activeTweens[instance] = nil
 		end
 	end
+	-- Drop the Completed connection with the handle so cancelled or repeated
+	-- tweens do not leave closures attached to the Tween instance.
+	if handle.Completed then
+		handle.Completed:Disconnect()
+		handle.Completed = nil
+	end
 	local spin = spinHandles and spinHandles[instance]
 	if spin and spin.handle == handle then
 		spin.handle = nil
@@ -123,15 +129,8 @@ function TweenUtil.Play(instance, tweenInfoOrPresetName, properties, replace, ta
 		Tag = tag,
 		Paused = false,
 	}
-
-	tween.Completed:Connect(function()
-		local current = activeTweens[instance]
-		if current and current[key] == handle then
-			current[key] = nil
-			if next(current) == nil then
-				activeTweens[instance] = nil
-			end
-		end
+	handle.Completed = tween.Completed:Connect(function()
+		removeHandle(instance, key, handle)
 	end)
 
 	bucket = activeTweens[instance] or {}

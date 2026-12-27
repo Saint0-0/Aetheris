@@ -36,9 +36,12 @@ local SettingsTabGroup = require("./Settings/SettingsTabGroup")
 local SettingsSystem = require("./Settings/PageBuilder")
 local SettingsStore = require("./Settings/SettingsStore")
 local ConfigManager = require("./Settings/ConfigManager")
+local PremiumMode = require("./PremiumMode")
 local PageAwareness = require("../Utils/PageAwareness")
+local LayoutBatch = require("../Utils/LayoutBatch")
 local ScrollBar = require("../Utils/ScrollBar")
 local Hyperlinks = require("../Utils/Hyperlinks")
+local Lockable = require("../Utils/Lockable")
 local Constants = require("../Constants")
 local UUID = require("../Utils/UUID")
 
@@ -47,6 +50,11 @@ Window.__index = Window
 
 Window.AnimationStyle = "Smooth"
 Window.DragStyle = "Instant"
+
+-- Premium entitlement lives here, keyed by window, so no public window field or
+-- options table can grant access after construction.
+local premiumState = setmetatable({}, { __mode = "k" })
+local activeWindows = setmetatable({}, { __mode = "k" })
 
 local function isDark(color)
 	return (color.R * 0.299 + color.G * 0.587 + color.B * 0.114) < 0.5
@@ -122,7 +130,7 @@ local function clampToViewport(size)
 	return UDim2.fromOffset(math.floor(math.min(width, maxWidth)), math.floor(math.min(height, maxHeight)))
 end
 
-function Window.new(Settings)
+function Window.new(Settings, AccessGrant)
 	Settings = Settings or {}
 
 	local startSize = clampToViewport(resolveSize(Settings.Size, UDim2.fromScale(0.72026, 0.96995)))
@@ -163,6 +171,7 @@ function Window.new(Settings)
 	local dragStepConnection
 	local resizeInputConnection
 	local resizeEndedConnection
+	local resizeStepConnection
 	local scheduleCompactResolve
 	local minimizeKeyConnection
 	local inputEndedConnection
@@ -272,9 +281,15 @@ function Window.new(Settings)
 		-- InputChanged can fire several times per frame, so the newest target is written once per RenderStepped.
 		DragFrame.InputBegan:Connect(function(input)
 			if
-				input.UserInputType == Enum.UserInputType.MouseButton1
-				or input.UserInputType == Enum.UserInputType.Touch
+				self._destroyed
+				or not (
+					input.UserInputType == Enum.UserInputType.MouseButton1
+					or input.UserInputType == Enum.UserInputType.Touch
+				)
 			then
+				return
+			end
+			do
 				dragging = true
 				dragStart = input.Position
 				dragStartPosition = MainFrame.AbsolutePosition
@@ -310,6 +325,7 @@ function Window.new(Settings)
 		dragInputConnection = UserInputService.InputChanged:Connect(function(input)
 			if
 				dragging
+				and not (self and self._destroyed)
 				and (
 					input.UserInputType == Enum.UserInputType.MouseMovement
 					or input.UserInputType == Enum.UserInputType.Touch
@@ -670,12 +686,13 @@ function Window.new(Settings)
 	TabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	TabListLayout.Parent = TabList
 
-	-- AutomaticCanvasSize can leave stale scroll extent, so size the canvas from the layout.
+	-- AutomaticCanvasSize can leave stale scroll extent, so size the canvas from
+	-- the layout. Measure both scroll sizes before writing either.
 	local TAB_LIST_TRAILING_PAD = 8
-	local syncQueued = false
-	local syncRunning = false
-	local syncAgain = false
-	local function runTabListCanvasSync()
+	local function measureTabListCanvas()
+		if (self and self._destroyed) or not TabList.Parent then
+			return nil
+		end
 		local content = TabListLayout.AbsoluteContentSize
 		local compact = TabListLayout.FillDirection == Enum.FillDirection.Horizontal
 		local canvasWidth, canvasHeight
@@ -692,9 +709,6 @@ function Window.new(Settings)
 			canvasHeight = math.ceil(content.Y + TAB_LIST_TRAILING_PAD)
 		end
 		local canvasSize = if compact then UDim2.new(0, canvasWidth, 1, 0) else UDim2.fromOffset(0, canvasHeight)
-		if TabList.CanvasSize ~= canvasSize then
-			TabList.CanvasSize = canvasSize
-		end
 		local maxScroll = math.max(
 			(if compact then canvasWidth else canvasHeight)
 				- (if compact then TabList.AbsoluteSize.X else TabList.AbsoluteSize.Y),
@@ -703,32 +717,29 @@ function Window.new(Settings)
 		local position = TabList.CanvasPosition
 		local nextX = math.min(position.X, if compact then maxScroll else position.X)
 		local nextY = math.min(position.Y, if compact then position.Y else maxScroll)
-		if nextX ~= position.X or nextY ~= position.Y then
-			TabList.CanvasPosition = Vector2.new(nextX, nextY)
+		return {
+			canvasSize = canvasSize,
+			changed = canvasSize ~= TabList.CanvasSize,
+			position = Vector2.new(nextX, nextY),
+			reposition = nextX ~= position.X or nextY ~= position.Y,
+		}
+	end
+	local function applyTabListCanvas(plan)
+		if (self and self._destroyed) or not TabList.Parent then
+			return
+		end
+		if plan.changed then
+			TabList.CanvasSize = plan.canvasSize
+		end
+		if plan.reposition then
+			TabList.CanvasPosition = plan.position
 		end
 	end
-	-- Canvas writes re-fire AbsoluteContentSize/Size signals; defer and coalesce so a write cannot re-enter itself.
 	local function syncTabListCanvas()
-		if syncRunning then
-			syncAgain = true
+		if self and self._destroyed then
 			return
 		end
-		if syncQueued then
-			return
-		end
-		syncQueued = true
-		task.defer(function()
-			syncQueued = false
-			if self._destroyed then
-				return
-			end
-			repeat
-				syncRunning = true
-				syncAgain = false
-				runTabListCanvasSync()
-				syncRunning = false
-			until not syncAgain or self._destroyed
-		end)
+		LayoutBatch.Enqueue(TabList, measureTabListCanvas, applyTabListCanvas)
 	end
 	TabListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncTabListCanvas)
 	TabList:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTabListCanvas)
@@ -1318,14 +1329,13 @@ function Window.new(Settings)
 
 	self._theme = theme
 
-	local keyResult = Settings._KeySystemResult
-	self._premiumVerified = type(keyResult) == "table" and keyResult.Premium == true
-	self._premiumReason = type(keyResult) == "table"
-			and type(keyResult.Reason) == "string"
-			and keyResult.Reason ~= ""
-			and keyResult.Reason
-		or nil
-	self._premiumMode = self._premiumVerified
+	local granted, premiumReason = PremiumMode.ReadGrant(AccessGrant)
+	local verified = granted == true
+	premiumState[self] = {
+		verified = verified,
+		reason = premiumReason,
+		mode = verified,
+	}
 	self._premiumItems = {}
 
 	self.SetWindowWallpaper = function(_me, on)
@@ -1378,6 +1388,35 @@ function Window.new(Settings)
 		local resizeStart
 		local resizeStartSize
 		local resizeScale = 1
+		local pendingResize = nil
+
+		-- InputChanged can fire several times per frame; coalesce to one clamped
+		-- write per RenderStepped so the whole subtree lays out once.
+		local function stopResizeStep()
+			if resizeStepConnection then
+				resizeStepConnection:Disconnect()
+				resizeStepConnection = nil
+			end
+		end
+
+		local function flushResize()
+			stopResizeStep()
+			local target = pendingResize
+			pendingResize = nil
+			if not target or self._destroyed then
+				return
+			end
+			if MainFrame.Size ~= target then
+				MainFrame.Size = target
+			end
+		end
+
+		local function queueResize(target)
+			pendingResize = target
+			if not resizeStepConnection then
+				resizeStepConnection = RunService.RenderStepped:Connect(flushResize)
+			end
+		end
 
 		local function updateResizeVisual()
 			local target = 1
@@ -1401,7 +1440,7 @@ function Window.new(Settings)
 		end)
 
 		ResizeButton.InputBegan:Connect(function(input)
-			if resizing then
+			if self._destroyed or resizing then
 				return
 			end
 			if
@@ -1428,6 +1467,7 @@ function Window.new(Settings)
 					then
 						resizing = false
 						updateResizeVisual()
+						flushResize()
 						if resizeEndedConnection then
 							resizeEndedConnection:Disconnect()
 							resizeEndedConnection = nil
@@ -1453,12 +1493,9 @@ function Window.new(Settings)
 				local minSize = MainFrameSizeConstraint.MinSize
 				local newWidth = math.max(minSize.X, resizeStartSize.X + delta.X / resizeScale)
 				local newHeight = math.max(minSize.Y, resizeStartSize.Y + delta.Y / resizeScale)
-				local nextSize = Vector2.new(newWidth, newHeight)
-				local target = UDim2.fromOffset(nextSize.X, nextSize.Y)
-				-- Write the size in the input event like Wind UI so the frame tracks
-				-- the pointer every move instead of waiting for RenderStepped.
-				if MainFrame.Size ~= target then
-					MainFrame.Size = target
+				local target = UDim2.fromOffset(newWidth, newHeight)
+				if MainFrame.Size ~= target or pendingResize ~= nil then
+					queueResize(target)
 				end
 			end
 		end)
@@ -1795,50 +1832,49 @@ function Window.new(Settings)
 			applyCompact(want)
 		end
 
-		local resolveScheduled = false
-		local function resolveNow()
+		local resolveToken = {}
+		local function measureResolve()
 			if self._destroyed then
-				return
+				return nil
 			end
 			local mode = SettingsStore.Get("CompactMode") or "auto"
 			if mode == "always" then
-				if not compact then
-					compact = true
-					applyCompact(true)
-				end
+				return if compact then nil else true
 			elseif mode == "never" then
-				if compact then
-					compact = false
-					applyCompact(false)
-				end
-			else
-				if not initialized then
-					return
-				end
-				local w = MainFrame.AbsoluteSize.X
-				if not compact and w < COMPACT_ENTER then
-					compact = true
-					applyCompact(true)
-				elseif compact and w > COMPACT_EXIT then
-					compact = false
-					applyCompact(false)
-				end
+				return if compact then false else nil
 			end
+			if not initialized then
+				return nil
+			end
+			local w = MainFrame.AbsoluteSize.X
+			if not compact and w < COMPACT_ENTER then
+				return true
+			end
+			if compact and w > COMPACT_EXIT then
+				return false
+			end
+			return nil
 		end
-		-- Compact resolves on the next Heartbeat while dragging so the layout can
-		-- switch before the pointer is released; coalesce requests in the meantime.
-		local function scheduleResolve()
-			if self._destroyed or resolveScheduled then
+		local function applyResolve(wantCompact)
+			if self._destroyed or wantCompact == compact then
 				return
 			end
-			resolveScheduled = true
-			task.defer(function()
-				RunService.Heartbeat:Wait()
-				resolveScheduled = false
-				if not self._destroyed then
-					resolveNow()
-				end
-			end)
+			compact = wantCompact
+			applyCompact(wantCompact)
+		end
+		local function resolveNow()
+			local plan = measureResolve()
+			if plan ~= nil then
+				applyResolve(plan)
+			end
+		end
+		-- Width reads stay in the measure phase so a resize frame does not force
+		-- a synchronous layout from this deferred callback.
+		local function scheduleResolve()
+			if self._destroyed then
+				return
+			end
+			LayoutBatch.Enqueue(resolveToken, measureResolve, applyResolve)
 		end
 		scheduleCompactResolve = scheduleResolve
 		self._ResolveCompact = resolveNow
@@ -2335,6 +2371,10 @@ function Window.new(Settings)
 			resizeEndedConnection:Disconnect()
 			resizeEndedConnection = nil
 		end
+		if resizeStepConnection then
+			resizeStepConnection:Disconnect()
+			resizeStepConnection = nil
+		end
 		if minimizeKeyConnection then
 			minimizeKeyConnection:Disconnect()
 			minimizeKeyConnection = nil
@@ -2350,7 +2390,27 @@ function Window.new(Settings)
 		SettingsStore.Flush()
 		if self.ConfigManager then
 			self.ConfigManager:Flush()
+			self.ConfigManager:Destroy()
+			self.ConfigManager = nil
 		end
+		if self.TabGroup and self.TabGroup.Destroy then
+			self.TabGroup:Destroy()
+		end
+		if self.SettingsTabGroup and self.SettingsTabGroup.Destroy then
+			self.SettingsTabGroup:Destroy()
+		end
+		if self._premiumItems then
+			for _, item in ipairs(self._premiumItems) do
+				if type(item) == "table" then
+					if item._premiumOwner == self then
+						item._premiumOwner = nil
+					end
+					Lockable.Detach(item)
+				end
+			end
+			self._premiumItems = nil
+		end
+		premiumState[self] = nil
 
 		Tween.StopSpinsUnder(ScreenGui)
 		Tween.CancelAllUnder(ScreenGui)
@@ -2385,6 +2445,8 @@ function Window.new(Settings)
 			end
 			self._toasts = nil
 		end
+		self._activePopUp = nil
+		self._popover = nil
 	end
 
 	local function doClose()
@@ -2652,6 +2714,7 @@ function Window.new(Settings)
 		end
 	end)
 
+	activeWindows[self] = true
 	return self
 end
 
@@ -2660,15 +2723,18 @@ function Window:SetTitle(text)
 end
 
 function Window:IsPremium()
-	return self._premiumVerified == true
+	local state = premiumState[self]
+	return state ~= nil and state.verified == true
 end
 
 function Window:IsPremiumMode()
-	return self._premiumMode == true
+	local state = premiumState[self]
+	return state ~= nil and state.mode == true
 end
 
 function Window:_premiumLockReason()
-	return self._premiumReason or "Requires premium access"
+	local state = premiumState[self]
+	return (state and state.reason) or "Requires premium access"
 end
 
 -- Premium marks are presentation locks. A client-side lock is a convenience,
@@ -2683,7 +2749,8 @@ function Window:_registerPremium(item)
 	item._premiumOwner = self
 	self._premiumItems = self._premiumItems or {}
 	table.insert(self._premiumItems, item)
-	item:_SetLockSource("premium", self._premiumMode ~= true, self:_premiumLockReason())
+	local state = premiumState[self]
+	item:_SetLockSource("premium", not (state and state.mode), self:_premiumLockReason())
 	return item
 end
 
@@ -2709,8 +2776,17 @@ function Window:_ensureUnlockedActiveTab()
 end
 
 function Window:SetPremiumMode(enabled)
-	self._premiumMode = enabled == true
-	local locked = not self._premiumMode
+	local state = premiumState[self]
+	if not state then
+		return false
+	end
+	-- Turning premium mode on needs the verified key result; turning it off is
+	-- always allowed. This only hides or shows presentation locks.
+	if enabled == true and not state.verified then
+		return false
+	end
+	state.mode = enabled == true
+	local locked = not state.mode
 	local reason = self:_premiumLockReason()
 	self._premiumItems = self._premiumItems or {}
 	for _, item in ipairs(self._premiumItems) do
@@ -2722,7 +2798,7 @@ function Window:SetPremiumMode(enabled)
 	if self._refreshPill then
 		self._refreshPill()
 	end
-	return self._premiumMode
+	return state.mode
 end
 
 function Window:Close()
@@ -2825,7 +2901,9 @@ function Window:CopyToClipboard(text, label)
 end
 
 function Window:SetTheme(themeInput)
-	Sound.Play("ThemeChange")
+	if not Lockable.IsSilent() then
+		Sound.Play("ThemeChange")
+	end
 	if type(themeInput) == "string" then
 		self._themeName = themeInput
 		SettingsStore.Set("Theme", themeInput)
@@ -2872,8 +2950,20 @@ function Window:OnDestroy(callback)
 end
 
 function Window:Destroy()
-	if self._destroyed then
+	if self._destroyed or self._destroying then
 		return
+	end
+	self._destroying = true
+
+	if self._destroyCallbacks then
+		local callbacks = self._destroyCallbacks
+		self._destroyCallbacks = nil
+		for _, callback in ipairs(callbacks) do
+			local ok, err = pcall(callback)
+			if not ok then
+				warn("[Aetheris] OnDestroy callback errored: " .. tostring(err))
+			end
+		end
 	end
 
 	local closePreset = self.AnimationStyle == "Snappy" and "FadeOut" or "WindowFade"
@@ -2904,31 +2994,41 @@ function Window:Destroy()
 		self._teardown()
 	end
 
-	if self._destroyCallbacks then
-		for _, callback in ipairs(self._destroyCallbacks) do
-			local ok, err = pcall(callback)
-			if not ok then
-				warn("[Aetheris] OnDestroy callback errored: " .. tostring(err))
-			end
-		end
-		table.clear(self._destroyCallbacks)
-		self._destroyCallbacks = nil
-	end
-
 	self.MainFrame:SetAttribute(UUID.Static("SkipFadeRoots"), false)
 	if self.MainFrameShadow then
 		Tween.Play(self.MainFrameShadow, closePreset, { Transparency = 1 })
 	end
 	local closed = false
-	PageFade.Hide(self.MainFrame, false, function()
+	local signalAlive = true
+	local closeSignal = Instance.new("BindableEvent")
+	local closeConn = closeSignal.Event:Connect(function()
 		closed = true
-	end, closePreset)
-	while not closed do
-		task.wait()
+	end)
+	local function settle()
+		if not signalAlive or closed then
+			return
+		end
+		closeSignal:Fire()
 	end
-
+	PageFade.Hide(self.MainFrame, false, settle, closePreset)
+	-- Bounded wait: finish immediately, or at most 1.5 s if the fade callback never runs.
+	local timeout = task.delay(1.5, settle)
+	if not closed then
+		closeSignal.Event:Wait()
+	end
+	pcall(task.cancel, timeout)
+	signalAlive = false
+	closeConn:Disconnect()
+	closeSignal:Destroy()
 	Tween.CancelAll(self.MainFrame)
-	self.Base:Destroy()
+	if self.Base then
+		self.Base:Destroy()
+	end
+	self.Base = nil
+	activeWindows[self] = nil
+	if next(activeWindows) == nil then
+		Sound.ReleaseAll()
+	end
 end
 
 function Window:Tab(name, icon, opts)

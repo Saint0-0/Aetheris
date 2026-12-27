@@ -11,6 +11,7 @@
 
 local Tween = require("./Tween")
 local UUID = require("./UUID")
+local LayoutBatch = require("./LayoutBatch")
 local ThemeManager = require("../Themes/ThemeManager")
 
 local ScrollBar = {}
@@ -28,7 +29,7 @@ ScrollBar.Z_INDEX = 20
 
 local handles = setmetatable({}, { __mode = "k" })
 
-local function fadeThumb(handle)
+local function fadeThumb(handle, force)
 	if not handle or handle.destroyed or handle.holderDestroyed then
 		return
 	end
@@ -40,13 +41,15 @@ local function fadeThumb(handle)
 			target = ScrollBar.ACTIVE_TRANSPARENCY
 		end
 	end
+	if not force and handle.fadeTarget == target then
+		return
+	end
 	local thumb = handle.Thumb
 	if not thumb or not thumb.Parent then
 		return
 	end
-	pcall(function()
-		Tween.Play(thumb, "Fast", { BackgroundTransparency = target })
-	end)
+	handle.fadeTarget = target
+	pcall(Tween.Play, thumb, "Fast", { BackgroundTransparency = target })
 end
 
 function ScrollBar.Attach(scroller, theme, options)
@@ -130,9 +133,7 @@ function ScrollBar.Attach(scroller, theme, options)
 	local function clearDrag()
 		handle.dragging = false
 		for _, connection in ipairs(dragConnections) do
-			pcall(function()
-				connection:Disconnect()
-			end)
+			connection:Disconnect()
 		end
 		table.clear(dragConnections)
 	end
@@ -158,10 +159,9 @@ function ScrollBar.Attach(scroller, theme, options)
 		handle.active = false
 		handle.hovering = false
 		handle.dismissed = false
+		handle.fadeTarget = nil
 		for _, connection in ipairs(connections) do
-			pcall(function()
-				connection:Disconnect()
-			end)
+			connection:Disconnect()
 		end
 		table.clear(connections)
 		handle.Update = nil
@@ -170,64 +170,89 @@ function ScrollBar.Attach(scroller, theme, options)
 		handle.Cleanup = nil
 		if destroyHolder then
 			handle.holderDestroyed = true
-			pcall(function()
-				holder:Destroy()
-			end)
+			pcall(holder.Destroy, holder)
 		end
+	end
+
+	local function readParent()
+		return scroller.Parent
+	end
+
+	local function readScroller()
+		return scroller.AbsoluteSize, scroller.AbsoluteCanvasSize, scroller.CanvasPosition
+	end
+
+	local function applyMirror(plan)
+		if holder.Parent ~= plan.parent then
+			holder.Parent = plan.parent
+		end
+		if not plan.parent then
+			return
+		end
+		if holder.AnchorPoint ~= plan.anchor then
+			holder.AnchorPoint = plan.anchor
+		end
+		if holder.Position ~= plan.position then
+			holder.Position = plan.position
+		end
+		if holder.Size ~= plan.size then
+			holder.Size = plan.size
+		end
+		if holder.ZIndex ~= plan.zIndex then
+			holder.ZIndex = plan.zIndex
+			track.ZIndex = plan.zIndex
+			thumb.ZIndex = plan.zIndex + 1
+		end
+	end
+
+	local function measureMirror()
+		if handle.destroyed or handle.holderDestroyed then
+			return nil
+		end
+		local parentOk, parent = pcall(readParent)
+		if not parentOk then
+			teardown(true)
+			return nil
+		end
+		local plan = { parent = parent }
+		if parent then
+			local ok = pcall(function()
+				plan.anchor = scroller.AnchorPoint
+				plan.position = scroller.Position
+				plan.size = scroller.Size
+				plan.zIndex = math.max(scroller.ZIndex + 1, ScrollBar.Z_INDEX)
+			end)
+			if not ok then
+				teardown(true)
+				return nil
+			end
+		end
+		return plan
 	end
 
 	local function mirror()
-		if handle.destroyed or handle.holderDestroyed then
-			return
-		end
-		local parentOk, parent = pcall(function()
-			return scroller.Parent
-		end)
-		if not parentOk then
-			teardown(true)
-			return
-		end
-		if holder.Parent ~= parent then
-			local assigned = pcall(function()
-				holder.Parent = parent
-			end)
-			if not assigned then
-				teardown(true)
-				return
-			end
-		end
-		if not parent then
-			return
-		end
-		local ok = pcall(function()
-			holder.AnchorPoint = scroller.AnchorPoint
-			holder.Position = scroller.Position
-			holder.Size = scroller.Size
-			holder.ZIndex = math.max(scroller.ZIndex + 1, ScrollBar.Z_INDEX)
-			track.ZIndex = holder.ZIndex
-			thumb.ZIndex = holder.ZIndex + 1
-		end)
-		if not ok then
-			teardown(true)
+		local plan = measureMirror()
+		if plan then
+			applyMirror(plan)
 		end
 	end
 
-	local function update()
-		if handle.destroyed or handle.holderDestroyed then
-			return
+	local function setHolderVisible(visible)
+		visible = visible == true
+		if handle.lastVisible ~= visible then
+			handle.lastVisible = visible
+			holder.Visible = visible
 		end
-		mirror()
-		if handle.destroyed or handle.holderDestroyed then
-			return
+	end
+
+	local function measure()
+		local mirrorPlan = measureMirror()
+		if not mirrorPlan or not mirrorPlan.parent then
+			return nil
 		end
-		if not holder.Parent then
-			return
-		end
-		local ok, view, canvas, offset = pcall(function()
-			return scroller.AbsoluteSize, scroller.AbsoluteCanvasSize, scroller.CanvasPosition
-		end)
+		local ok, view, canvas, offset = pcall(readScroller)
 		if not ok then
-			return
+			return nil
 		end
 		local horizontal = canvas.X > view.X + 1 and canvas.X - view.X > canvas.Y - view.Y
 		if canvas.Y > view.Y + 1 then
@@ -237,15 +262,50 @@ function ScrollBar.Attach(scroller, theme, options)
 		local content = horizontal and canvas.X or canvas.Y
 		offset = horizontal and offset.X or offset.Y
 		local scrollable = span > 0 and content > span + 1
-
-		holder.Visible = (not handle.suppressed) and scrollable and scroller.Visible
+		local plan = {
+			mirror = mirrorPlan,
+			horizontal = horizontal,
+			scrollable = scrollable,
+			visible = (not handle.suppressed) and scrollable and scroller.Visible,
+			usable = 0,
+		}
 		if not scrollable then
+			return plan
+		end
+		local usable = span - inset * 2
+		if usable <= 0 then
+			plan.visible = false
+			return plan
+		end
+		local maxLength = math.max(ScrollBar.MIN_THUMB, math.floor(usable * ScrollBar.MAX_THUMB_RATIO))
+		local thumbLength = math.clamp(math.floor(usable * (span / content)), ScrollBar.MIN_THUMB, maxLength)
+		local travel = math.max(usable - thumbLength, 1)
+		local maxScroll = math.max(content - span, 1)
+		local progress = math.clamp(offset / maxScroll, 0, 1)
+		plan.usable = usable
+		plan.thumbLength = thumbLength
+		plan.thumbOffset = math.floor(travel * progress)
+		return plan
+	end
+
+	local function apply(plan)
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		applyMirror(plan.mirror)
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		setHolderVisible(plan.visible)
+		if not plan.scrollable then
 			handle.usable = 0
 			return
 		end
-
+		local horizontal = plan.horizontal
 		if horizontal ~= handle.horizontal then
 			handle.horizontal = horizontal
+			handle.lastThumbLength = nil
+			handle.lastThumbOffset = nil
 			if horizontal then
 				track.AnchorPoint = Vector2.new(0, 1)
 				track.Position = UDim2.new(0, inset, 1, -inset)
@@ -260,47 +320,71 @@ function ScrollBar.Attach(scroller, theme, options)
 				track.Size = UDim2.new(0, hit, 1, -inset * 2)
 			end
 		end
-
-		local usable = (horizontal and view.X or view.Y) - inset * 2
-		if usable <= 0 then
-			holder.Visible = false
+		if plan.usable <= 0 then
+			setHolderVisible(false)
 			handle.usable = 0
 			return
 		end
-		local maxLength = math.max(ScrollBar.MIN_THUMB, math.floor(usable * ScrollBar.MAX_THUMB_RATIO))
-		local thumbLength = math.clamp(math.floor(usable * (span / content)), ScrollBar.MIN_THUMB, maxLength)
-		local travel = math.max(usable - thumbLength, 1)
-		local maxScroll = math.max(content - span, 1)
-		local progress = math.clamp(offset / maxScroll, 0, 1)
+		local thumbLength = plan.thumbLength
+		local thumbOffset = plan.thumbOffset
 
-		handle.usable = usable
+		handle.usable = plan.usable
 		handle.thumbLength = thumbLength
-		if horizontal then
-			thumb.AnchorPoint = Vector2.new(0, 1)
-			thumb.Size = UDim2.fromOffset(thumbLength, thickness)
-			thumb.Position = UDim2.new(0, math.floor(travel * progress), 1, 0)
-		else
-			thumb.AnchorPoint = Vector2.new(side == "Left" and 0 or 1, 0)
-			thumb.Size = UDim2.fromOffset(thickness, thumbLength)
-			thumb.Position = UDim2.new(side == "Left" and 0 or 1, 0, 0, math.floor(travel * progress))
+		if handle.lastHorizontal ~= horizontal then
+			handle.lastHorizontal = horizontal
+			local anchor = if horizontal then Vector2.new(0, 1) else Vector2.new(side == "Left" and 0 or 1, 0)
+			thumb.AnchorPoint = anchor
 		end
+		if horizontal then
+			if handle.lastThumbLength ~= thumbLength then
+				handle.lastThumbLength = thumbLength
+				thumb.Size = UDim2.fromOffset(thumbLength, thickness)
+			end
+			if handle.lastThumbOffset ~= thumbOffset then
+				handle.lastThumbOffset = thumbOffset
+				thumb.Position = UDim2.new(0, thumbOffset, 1, 0)
+			end
+		else
+			if handle.lastThumbLength ~= thumbLength then
+				handle.lastThumbLength = thumbLength
+				thumb.Size = UDim2.fromOffset(thickness, thumbLength)
+			end
+			if handle.lastThumbOffset ~= thumbOffset then
+				handle.lastThumbOffset = thumbOffset
+				thumb.Position = UDim2.new(side == "Left" and 0 or 1, 0, 0, thumbOffset)
+			end
+		end
+	end
+
+	local function scheduleUpdate()
+		LayoutBatch.Enqueue(handle, measure, apply)
 	end
 
 	local function markActive()
 		if handle.destroyed or handle.holderDestroyed or handle.dismissed then
 			return
 		end
+		handle.lastActiveAt = os.clock()
 		handle.active = true
 		fadeThumb(handle)
-		cancelLinger()
-		handle.linger = task.delay(1.1, function()
-			handle.linger = nil
+		if handle.linger then
+			return
+		end
+		local function settle()
 			if handle.destroyed or handle.holderDestroyed then
+				handle.linger = nil
 				return
 			end
+			local elapsed = os.clock() - (handle.lastActiveAt or 0)
+			if elapsed < 1.1 then
+				handle.linger = task.delay(1.1 - elapsed, settle)
+				return
+			end
+			handle.linger = nil
 			handle.active = false
 			fadeThumb(handle)
-		end)
+		end
+		handle.linger = task.delay(1.1, settle)
 	end
 
 	local function dismiss()
@@ -323,7 +407,7 @@ function ScrollBar.Attach(scroller, theme, options)
 		handle.dragging = false
 		handle.hovering = false
 		handle.active = false
-		update()
+		scheduleUpdate()
 		fadeThumb(handle)
 	end
 
@@ -473,29 +557,45 @@ function ScrollBar.Attach(scroller, theme, options)
 		if handle.destroyed or handle.holderDestroyed then
 			return
 		end
-		update()
+		-- Canvas scrolling is layout-driven; measure with the rest of the frame's batch.
+		scheduleUpdate()
 		markActive()
 	end))
 	trackConn(scroller:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function()
 		if handle.destroyed or handle.holderDestroyed then
 			return
 		end
-		update()
+		scheduleUpdate()
 	end))
 	trackConn(scroller:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		if handle.destroyed or handle.holderDestroyed then
 			return
 		end
-		update()
+		scheduleUpdate()
 	end))
-	trackConn(scroller:GetPropertyChangedSignal("Position"):Connect(mirror))
-	trackConn(scroller:GetPropertyChangedSignal("Size"):Connect(mirror))
-	trackConn(scroller:GetPropertyChangedSignal("AnchorPoint"):Connect(mirror))
+	trackConn(scroller:GetPropertyChangedSignal("Position"):Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		scheduleUpdate()
+	end))
+	trackConn(scroller:GetPropertyChangedSignal("Size"):Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		scheduleUpdate()
+	end))
+	trackConn(scroller:GetPropertyChangedSignal("AnchorPoint"):Connect(function()
+		if handle.destroyed or handle.holderDestroyed then
+			return
+		end
+		scheduleUpdate()
+	end))
 	trackConn(scroller:GetPropertyChangedSignal("Visible"):Connect(function()
 		if handle.destroyed or handle.holderDestroyed then
 			return
 		end
-		update()
+		scheduleUpdate()
 	end))
 	trackConn(scroller.AncestryChanged:Connect(function()
 		if handle.destroyed or handle.holderDestroyed then
@@ -512,7 +612,7 @@ function ScrollBar.Attach(scroller, theme, options)
 	end))
 
 	handles[scroller] = handle
-	handle.Update = update
+	handle.Update = scheduleUpdate
 	handle.Dismiss = dismiss
 	handle.Restore = restore
 	handle.Cleanup = function()
@@ -520,11 +620,7 @@ function ScrollBar.Attach(scroller, theme, options)
 	end
 	mirror()
 	if not handle.destroyed then
-		task.defer(function()
-			if not handle.destroyed then
-				update()
-			end
-		end)
+		scheduleUpdate()
 	end
 	return handle
 end

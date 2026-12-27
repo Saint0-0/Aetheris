@@ -56,6 +56,7 @@ function Aetheris:CreateWindow(Settings)
 	-- Register saved custom themes before anything resolves the saved theme name.
 	CustomThemeManager.LoadAll()
 
+	local keyResult = nil
 	if type(keyConfig) == "table" then
 		local passed, result = KeyScreen.Run(keyConfig, {
 			Theme = options.Theme,
@@ -68,7 +69,7 @@ function Aetheris:CreateWindow(Settings)
 		if not passed then
 			return nil, "key system closed before a key was accepted."
 		end
-		options._KeySystemResult = result
+		keyResult = result
 	elseif keyConfig ~= false and options.LoadingScreen ~= false then
 		-- Without a key system the branded loader still runs to warm the assets.
 		KeyScreen.Run({}, {
@@ -82,7 +83,7 @@ function Aetheris:CreateWindow(Settings)
 		})
 	end
 
-	return Window.new(options)
+	return Window.new(options, keyResult)
 end
 
 return Aetheris

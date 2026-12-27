@@ -26,6 +26,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local CustomThemeManager = require("../Themes/CustomThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local KeyServices = require("../Core/KeyServices")
+local PremiumMode = require("../Core/PremiumMode")
 local SettingsStore = require("../Core/Settings/SettingsStore")
 local Notification = require("./Notification")
 local Constants = require("../Constants")
@@ -3209,9 +3210,11 @@ function KeyScreen.Run(keyConfig, opts)
 	self._premiumReason = nil
 
 	local function accessResult()
+		local premium = self._premium == true
 		return {
-			Premium = self._premium == true,
+			Premium = premium,
 			Reason = self._premiumReason,
+			Grant = if premium then PremiumMode.IssueGrant(true, self._premiumReason) else nil,
 		}
 	end
 

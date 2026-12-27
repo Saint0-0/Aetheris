@@ -8,6 +8,7 @@
 	Copyright (c) 2026 Saint0-0
 ]]
 
+local LayoutBatch = require("./LayoutBatch")
 local Tween = require("./Tween")
 local TextMetrics = require("./TextMetrics")
 local ThemeManager = require("../Themes/ThemeManager")
@@ -329,15 +330,23 @@ function Hyperlinks.render(parent, opts)
 		end
 	end
 
-	local function rebuild()
+	-- Width comes from layout, so read it in the measure phase before any writes.
+	local function measureRebuild()
 		if not root or not root.Parent then
-			return
+			return nil
 		end
 		local available = root.AbsoluteSize.X
 		if available <= 0 then
 			available = 300
 		end
 		if math.abs(available - renderer._lastWidth) < 0.5 then
+			return nil
+		end
+		return available
+	end
+
+	local function applyRebuild(available)
+		if not root or not root.Parent then
 			return
 		end
 		renderer._lastWidth = available
@@ -361,10 +370,17 @@ function Hyperlinks.render(parent, opts)
 		end)
 	end
 
+	local function scheduleRebuild()
+		if not root then
+			return
+		end
+		LayoutBatch.Enqueue(root, measureRebuild, applyRebuild)
+	end
+
 	function renderer:SetText(text)
 		renderer._source = text or ""
 		renderer._lastWidth = -1
-		rebuild()
+		scheduleRebuild()
 	end
 
 	function renderer:SetTransparency(transparency)
@@ -377,7 +393,7 @@ function Hyperlinks.render(parent, opts)
 		if font then
 			renderer._font = font
 			renderer._lastWidth = -1
-			rebuild()
+			scheduleRebuild()
 		end
 	end
 
@@ -388,17 +404,16 @@ function Hyperlinks.render(parent, opts)
 		end
 	end
 
-	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		if math.abs(root.AbsoluteSize.X - renderer._lastWidth) >= 0.5 then
-			rebuild()
-		end
-	end)
-	task.defer(rebuild)
+	local absoluteConn = root:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleRebuild)
+	scheduleRebuild()
 
 	local unsubscribe = ThemeManager.OnThemeApplied(function(applied)
 		applyColors(renderer, applied)
 	end, root)
-	root.Destroying:Connect(unsubscribe)
+	root.Destroying:Connect(function()
+		absoluteConn:Disconnect()
+		unsubscribe()
+	end)
 
 	liveRenderers[root] = renderer
 	root.Destroying:Connect(function()
