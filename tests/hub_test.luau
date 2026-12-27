@@ -10,6 +10,7 @@ local IconProvider = require("../src/Utils/IconProvider")
 local SearchStore = require("../src/Core/SearchStore")
 local SearchResults = require("../src/Core/SearchResults")
 local PremiumMode = require("../src/Core/PremiumMode")
+local Authorization = require("../src/Core/Authorization")
 
 local passed, failed = 0, 0
 local failures = {}
@@ -1921,6 +1922,240 @@ test("premium lock set picks first source with a reason and defaults manual", fu
 	eq(locks:Reason(), "Group locked", "a reasonless manual lock yields to a reasoned source")
 	locks:Lock("manual", "Manual wins")
 	eq(locks:Reason(), "Manual wins")
+end)
+
+test("premium verifier expires cached checks and revokes single keys", function()
+	local calls = 0
+	local verifier = PremiumMode.NewVerifier({
+		Check = function(key)
+			calls += 1
+			return key == "good" or key == "other"
+		end,
+		TTL = 5,
+	}, { TTL = 0.04 })
+	local valid = verifier:Check("good")
+	eq(valid, true)
+	eq(verifier:Check("other"), true)
+	eq(calls, 2)
+	verifier:Revoke(" good ")
+	eq(verifier:Peek("good"), nil, "revoked verdict is dropped")
+	eq(verifier:Peek("other"), true, "revoking one key leaves others cached")
+	eq(verifier:Check("good"), true)
+	eq(calls, 3)
+	local deadline = os.clock() + 0.08
+	while os.clock() < deadline do
+	end
+	eq(verifier:Peek("good"), nil, "expired verdict is dropped")
+	verifier:SetTTL(nil)
+	eq(verifier:Check("good"), true)
+	eq(calls, 4)
+	eq(verifier:Check("good"), true)
+	eq(calls, 4, "a verdict cached with no TTL stays cached")
+	local deadline2 = os.clock() + 0.05
+	while os.clock() < deadline2 do
+	end
+	eq(verifier:Peek("good"), true)
+	verifier:SetTTL(0.03)
+	verifier:Check("other")
+	local deadline3 = os.clock() + 0.05
+	while os.clock() < deadline3 do
+	end
+	eq(verifier:Check("other"), true, "a fresh check uses the new TTL")
+	eq(calls, 6, "Peek after SetTTL expires the old entry and Check reruns")
+end)
+
+test("premium grants only accept capabilities issued by the key screen", function()
+	local forged = { Premium = true, Reason = "forged" }
+	local forgedPremium, forgedReason = PremiumMode.ReadGrant(forged)
+	eq(forgedPremium, nil, "a plain result table must not grant premium")
+	eq(forgedReason, nil)
+	eq(PremiumMode.IssueGrant(false, "nope"), nil)
+	local grant = PremiumMode.IssueGrant(true, "Server unlocked")
+	eq(type(grant), "table")
+	local premium, reason = PremiumMode.ReadGrant(grant)
+	eq(premium, true)
+	eq(reason, "Server unlocked")
+	eq(PremiumMode.ReadGrant({ Premium = true }), nil)
+	eq(PremiumMode.ReadGrant(nil), nil)
+end)
+
+test("authorization tree propagates ancestor locks and keeps sources separate", function()
+	local page = Authorization.NewNode()
+	local tab = Authorization.NewNode(page)
+	local section = Authorization.NewNode(tab)
+	local item = Authorization.NewNode(section)
+	local sibling = Authorization.NewNode(section)
+
+	eq(page:IsLocked(), false)
+	eq(item:IsLocked(), false)
+	tab:SetSource("premium", true, "Premium access required")
+	eq(page:IsLocked(), false, "child locks must not lock ancestors")
+	eq(tab:IsLocked(), true)
+	eq(section:IsLocked(), true)
+	eq(item:IsLocked(), true)
+	eq(sibling:IsLocked(), true)
+	eq(item:Reason(), "Premium access required")
+	eq(item:HasSource("premium"), false, "inherited sources stay on the owner node")
+	local inherited = item:EffectiveSources()
+	eq(#inherited, 1)
+	eq(inherited[1], "premium")
+
+	section:SetSource("manual", true, "Section locked")
+	eq(page:IsLocked(), false)
+	eq(item:Reason(), "Section locked", "nearest manual reason wins over ancestor")
+	tab:Unlock()
+	eq(tab:HasSource("premium"), true, "manual unlock must not clear a premium source")
+	eq(item:IsLocked(), true)
+	section:Unlock()
+	eq(item:IsLocked(), true, "ancestor premium still locks the item")
+	eq(item:Reason(), "Premium access required")
+	tab:SetSource("premium", false)
+	eq(item:IsLocked(), false)
+	eq(item:Reason(), nil)
+	eq(#item:EffectiveSources(), 0)
+
+	-- Manual reasons outrank other sources even from a farther ancestor.
+	page:SetSource("manual", true, "Page hold")
+	tab:SetSource("premium", true, "Premium access required")
+	eq(item:Reason(), "Page hold")
+	eq(page:SetSource("premium", false), false, "removing a missing source reports no change")
+	eq(Authorization.Snapshot(item).reason, "Page hold")
+	eq(#Authorization.Snapshot(item).sources, 2)
+end)
+
+test("authorization listeners fire only when the effective lock or reason changes", function()
+	local page = Authorization.NewNode()
+	local section = Authorization.NewNode(page)
+	local item = Authorization.NewNode(section)
+	local calls = {}
+	item:AddListener(function(_, locked, reason)
+		calls[#calls + 1] = { locked = locked, reason = reason }
+	end)
+
+	section:Lock("Hold")
+	eq(#calls, 1)
+	eq(calls[1].locked, true)
+	eq(calls[1].reason, "Hold")
+	section:Lock("Hold")
+	eq(#calls, 1, "repeating the same source and reason must not notify")
+	section:Lock("New reason")
+	eq(#calls, 2)
+	eq(calls[2].reason, "New reason")
+	page:SetSource("premium", true)
+	eq(#calls, 2, "hidden source changes must not notify")
+	section:Unlock()
+	eq(#calls, 3)
+	eq(calls[3].locked, true)
+	eq(calls[3].reason, nil)
+	page:SetSource("premium", false)
+	eq(#calls, 4)
+	eq(calls[4].locked, false)
+	eq(calls[4].reason, nil)
+
+	local baselineCalls = 0
+	local other = Authorization.NewNode()
+	other:AddListener(function()
+		baselineCalls += 1
+	end)
+	other:Lock()
+	Authorization.SyncBaseline(other)
+	eq(baselineCalls, 1, "SyncBaseline must not fire listeners")
+	other:Unlock()
+	eq(baselineCalls, 2)
+end)
+
+test("covering ancestor changes notify already locked children", function()
+	local tab = Authorization.NewNode()
+	local section = Authorization.NewNode(tab)
+	section:SetCoversDescendants(true)
+	local item = Authorization.NewNode(section)
+	local events = {}
+	item:AddListener(function(node, locked, reason)
+		events[#events + 1] = {
+			locked = locked,
+			reason = reason,
+			covered = node:Covered(),
+		}
+	end)
+
+	item:Lock("Item hold")
+	eq(#events, 1)
+	eq(events[1].locked, true)
+	eq(events[1].reason, "Item hold")
+	eq(events[1].covered, false)
+
+	section:Lock("Section hold")
+	eq(#events, 2, "locking a covering section must notify a locked child")
+	eq(events[2].locked, true)
+	eq(events[2].reason, "Item hold", "the child keeps its own manual reason")
+	eq(events[2].covered, true)
+	eq(item:Covered(), true)
+	eq(Authorization.Snapshot(item).covered, true)
+
+	section:Unlock()
+	eq(#events, 3)
+	eq(events[3].locked, true)
+	eq(events[3].reason, "Item hold")
+	eq(events[3].covered, false)
+	eq(item:Covered(), false)
+end)
+
+test("authorization reparent, destroy and silent scope unwind cleanly", function()
+	local root = Authorization.NewNode()
+	root:Lock("Root")
+	local middle = Authorization.NewNode(root)
+	local leaf = Authorization.NewNode(middle)
+	local events = {}
+	leaf:AddListener(function(_, locked, reason)
+		events[#events + 1] = tostring(locked) .. ":" .. tostring(reason)
+	end)
+
+	local other = Authorization.NewNode()
+	leaf:SetParent(other)
+	eq(leaf:IsLocked(), false, "reparenting clears the inherited lock")
+	eq(#events, 1)
+	eq(events[1], "false:nil")
+
+	other:SetParent(leaf)
+	eq(other:Parent(), nil, "cycles must be rejected")
+	leaf:SetParent(leaf)
+	eq(leaf:Parent(), other, "self-parenting must be ignored")
+
+	middle:Destroy()
+	eq(middle:Parent(), nil)
+	local lonely = Authorization.NewNode(root)
+	local destroyed = false
+	lonely:AddListener(function()
+		destroyed = true
+	end)
+	root:Destroy()
+	eq(lonely:Parent(), nil)
+	eq(lonely:IsLocked(), false)
+	eq(destroyed, true, "destroying a parent releases and notifies children")
+
+	eq(Authorization.IsSilent(), false)
+	eq(
+		Authorization.Silent(function()
+			return Authorization.Silent(function()
+				return Authorization.IsSilent()
+			end)
+		end),
+		true
+	)
+	eq(Authorization.IsSilent(), false)
+	eq(
+		Authorization.Silent(function(a, b)
+			return a + b
+		end, 2, 3),
+		5
+	)
+	local ok = pcall(Authorization.Silent, function()
+		error("boom")
+	end)
+	eq(ok, false)
+	eq(Authorization.IsSilent(), false, "a throwing silent block must unwind its depth")
+	Authorization.EndSilent()
+	eq(Authorization.IsSilent(), false, "EndSilent must not underflow")
 end)
 
 test("search results matches plain text case insensitively", function()
