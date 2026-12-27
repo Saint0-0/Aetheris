@@ -2241,17 +2241,35 @@ local premiumControls = premiumTab:Section({ Name = "Premium mode", Side = "Left
 
 premiumControls:Paragraph({
 	Title = "Premium mode",
-	Description = "Sections and individual components carry Premium = true and follow window:SetPremiumMode(). The switch below stays unmarked so you can always unlock them again.",
+	Description = "Sections and individual components carry Premium = true and follow window:SetPremiumMode(). Premium mode only turns on after Premium.Check accepts the key, and SetPremiumMode(false) always locks them again.",
 })
 
-premiumControls:Toggle({
+local revertingPremiumToggle = false
+local premiumToggle
+premiumToggle = premiumControls:Toggle({
 	Name = "Premium mode",
 	Default = window:IsPremiumMode(),
 	Callback = function(on)
-		window:SetPremiumMode(on)
+		if revertingPremiumToggle then
+			revertingPremiumToggle = false
+			return
+		end
+		if on and not window:IsPremium() then
+			-- SetPremiumMode cannot unlock without a verified key result.
+			revertingPremiumToggle = true
+			premiumToggle:UpdateState(false)
+			window:SetPremiumMode(false)
+			window:Toast({
+				Title = "Premium key required",
+				Description = "This key did not pass the premium check.",
+				Duration = 4,
+			})
+			return
+		end
+		local applied = window:SetPremiumMode(on)
 		window:Toast({
-			Title = on and "Premium mode on" or "Premium mode off",
-			Description = on and "Premium items are unlocked." or "Premium items are locked.",
+			Title = applied and "Premium mode on" or "Premium mode off",
+			Description = applied and "Premium items are unlocked." or "Premium items are locked.",
 			Duration = 3,
 		})
 	end,

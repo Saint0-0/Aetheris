@@ -26,7 +26,7 @@ If the card is closed without a valid key, `CreateWindow` returns `nil` and your
 | `Discord` | string or table | Invite the Discord card copies. A table can add `Id` for live member counts and `Image` for a logo shown in the card's tile. |
 | `SaveKey` | boolean | Remember an accepted key and skip the prompt next launch. |
 | `Background` | string or number | Artwork that fades from the left edge across the card, cropped to the full height and drawn untinted (white) so its colours stay as uploaded. Must be an Image asset id (not a Decal id). Without it the left half keeps the brand mark from `CreateWindow`'s `BrandImage`. |
-| `Premium` | string or table | Purchase card under the key column, plus optional premium verification. A string is the link; a table can add `Title`, `Description`, `Check` and `Init`. See [Premium access](#premium-access). |
+| `Premium` | string or table | Purchase card under the key column, plus optional premium verification. A string is the link; a table can add `Title`, `Description`, `Check`, `Init` and an optional `TTL` in seconds for cached verdicts. See [Premium access](#premium-access). |
 
 `Background`, `Discord.Image` and `Premium` accept a numeric asset id or a full `rbxassetid://` string. Artwork fields need an Image asset id, not a Decal id.
 
@@ -90,13 +90,13 @@ KeySystem = {
 }
 ```
 
-`Check(key)` runs only after the key system accepts the key, and receives the trimmed key. Return `true` for a premium key, or `false` plus a reason string used as the lock label. Verdicts are cached for the session, rejections included; a check that throws is not cached, so a flaky backend gets another try next time. A passing check changes the card's finish message to `"Premium active"` and makes `window:IsPremium()` return `true`.
+`Check(key)` runs only after the key system accepts the key, and receives the trimmed key. Return `true` for a premium key, or `false` plus a reason string used as the lock label. Verdicts are cached for the session, rejections included, unless you set `TTL` (seconds) on the `Premium` table to expire them; a check that throws is not cached, so a flaky backend gets another try next time. A passing check changes the card's finish message to `"Premium active"` and makes `window:IsPremium()` return `true`. The key screen hands the window an opaque grant for that verified result, so the window does not accept a plain table or edited option as proof.
 
 `Init()` is optional and runs during the loading phase as a "Starting premium services" step. If it throws, Aetheris logs a warning and keeps loading instead of rejecting the key. Non-function `Check` and `Init` values are ignored.
 
-`window:IsPremiumMode()` starts as `window:IsPremium()`. `window:SetPremiumMode(enabled)` relocks or unlocks every section and component marked `Premium = true`. See [Window](window.md#premium-mode) and [Components](components.md#locking) for those marks.
+`window:IsPremiumMode()` starts as `window:IsPremium()`. `window:SetPremiumMode(enabled)` relocks or unlocks every section and component marked `Premium = true`, and returns `false` when asked to turn on without a verified premium key. See [Window](window.md#premium-mode) and [Components](components.md#locking) for those marks.
 
-Premium marks and `:Lock()` are presentation conveniences, not access control: the client owns the UI and can flip its own locks. Gate real behaviour with `window:IsPremium()` inside your own callbacks, and never keep paid secrets or logic behind a client lock alone.
+Premium marks and `:Lock()` are presentation conveniences, not access control: the client owns the UI and can flip its own locks, and the key check runs on the client. Gate real behaviour with `window:IsPremium()` inside your own callbacks, and never keep paid secrets or logic behind a client lock alone; enforce it on the server.
 
 ## Saved keys
 

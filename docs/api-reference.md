@@ -64,11 +64,11 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `:Popover(settings)` | Open a non-modal anchored menu. See [Popover](popups-and-notifications/popover.md). |
 | `:HidePopups()` | Close the open dialog, both popup types and any popover. |
 | `:NavigateTo(name)` | Open a settings page by name first, then a sidebar tab. Returns `true` on a hit. Locked tabs are skipped. |
-| `:IsPremium()` | Whether the accepted key passed `KeySystem.Premium.Check`. |
+| `:IsPremium()` | Whether the accepted key passed `KeySystem.Premium.Check`. The window only accepts an opaque grant issued by the key screen. |
 | `:IsPremiumMode()` | Whether the client premium locks are open. |
-| `:SetPremiumMode(enabled)` | Lock or unlock every section and component marked `Premium = true`. |
+| `:SetPremiumMode(enabled)` | Lock or unlock every section and component marked `Premium = true`. Returns the new state, or `false` when enabling without a verified premium key. |
 | `:CopyToClipboard(text, label)` | Copy `text` and show a confirmation toast. Returns whether the clipboard write worked. |
-| `:OnDestroy(callback)` | Register cleanup that runs when the window closes. Several callbacks can be registered. |
+| `:OnDestroy(callback)` | Register cleanup that runs when the window closes, before the window tears down its tabs and state. Several callbacks can be registered. |
 | `:Close()` | Close the window from code, the same teardown as the title-bar button. |
 | `:Destroy()` | Run teardown hooks, fade the window out and destroy it. |
 

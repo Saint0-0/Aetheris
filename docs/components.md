@@ -6,7 +6,11 @@ Most components also share four methods: `:SetName(string)`, `:SetVisible(bool)`
 
 ## Locking
 
-Every component and section also has `:Lock(reason)`, `:Unlock()`, `:IsLocked()` and `:LockReason()`. A locked row dims behind a scrim rounded to the target corners and ignores pointer input; its pill badge uses the same glass shell and golden corner gradient as popups, with no stroke. Programmatic setters such as `UpdateValue`, `SetText`, `SetValue` and `SetBind` still work. A locked section covers the whole card with a centred badge and blocks pointer input inside it. Pass `Premium = true` in a section's or component's options to tie it to `window:SetPremiumMode()`. A manually locked item stays locked when premium mode turns on or off, and tabs and settings pages accept `Locked = true` with an optional `LockReason`.
+Every component and section also has `:Lock(reason)`, `:Unlock()`, `:IsLocked()` and `:LockReason()`. A locked row dims behind a scrim rounded to the target corners and ignores pointer input; its pill badge uses the same glass shell and golden corner gradient as popups, with no stroke. Programmatic setters such as `UpdateValue`, `SetText`, `SetValue` and `SetBind` still update the value while locked, but their callbacks stay quiet. Loading a saved config does the same: values restore without firing callbacks, and a lock does not reject them.
+
+Locks follow the tree. Locking a tab, settings page, section or radio group locks everything under it too; a section paints one scrim over its card and its children skip their own overlays. `Unlock()` clears only the manual lock, so a premium or ancestor lock stays in place, and a manual `LockReason` wins over other lock reasons. Locking an item cancels interactions in progress, such as a slider drag, an open dropdown or a pending confirm.
+
+Pass `Premium = true` in a section's or component's options to tie it to `window:SetPremiumMode()`. A manually locked item stays locked when premium mode turns on or off, and tabs and settings pages accept `Locked = true` with an optional `LockReason`.
 
 ```lua
 local section = home:Section({ Name = "Premium", Premium = true })
@@ -14,7 +18,7 @@ local button = section:Button({ Name = "Auto sell", Premium = true, Callback = f
 button:Lock("Not available in this area") -- manual lock, with its own label
 ```
 
-Locks are presentation only, never access control. The client can call `:Unlock()` or flip its own state, so check `window:IsPremium()` or your own conditions inside callbacks instead of trusting a lock to protect anything.
+Locks are presentation only, never access control. The client can call `:Unlock()` or edit its own state, so check `window:IsPremium()` or your own conditions inside callbacks instead of trusting a lock to protect anything, and keep real gating on the server.
 
 | Component | What it does |
 | --- | --- |

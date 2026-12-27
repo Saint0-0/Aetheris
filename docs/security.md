@@ -24,4 +24,6 @@ Everything is wrapped in `pcall`, so in a Studio session secure mode simply does
 
 It won't hide the UI from a determined local attacker, and it won't stop screenshots.
 
+Locks and premium marks are client-side checks too. The window accepts premium entitlement only as an opaque grant issued by the key screen after a passing `Premium.Check`, so editing options, passing a plain result table to `Window.new`, or calling `window:SetPremiumMode(true)` cannot grant it; `SetPremiumMode(true)` returns `false` instead. Unlocking a component, running `:Unlock()`, editing the library source or changing the UI still happens on the client, and the key check itself runs on the client. Never put paid logic, secrets or server authority behind a UI lock: check `window:IsPremium()` inside callbacks if you need a convenience gate, and enforce anything real on the server.
+
 Settings and configs still live under the `Aetheris/` workspace folder (renaming it would lose them whenever the flag flips), and theme wallpapers keep their fixed asset ids, since that's how theming works.
