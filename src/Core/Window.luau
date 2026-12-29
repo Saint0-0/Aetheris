@@ -171,7 +171,8 @@ function Window.new(Settings, AccessGrant)
 	local dragStepConnection
 	local resizeInputConnection
 	local resizeEndedConnection
-	local resizeStepConnection
+	local cancelResize
+	local resizeBusy
 	local scheduleCompactResolve
 	local minimizeKeyConnection
 	local inputEndedConnection
@@ -739,7 +740,9 @@ function Window.new(Settings, AccessGrant)
 		if self and self._destroyed then
 			return
 		end
-		LayoutBatch.Enqueue(TabList, measureTabListCanvas, applyTabListCanvas, true)
+		-- Normal queue: canvas extent waits out a resize drag with the other
+		-- sidebar layout work.
+		LayoutBatch.Enqueue(TabList, measureTabListCanvas, applyTabListCanvas)
 	end
 	TabListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncTabListCanvas)
 	TabList:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTabListCanvas)
@@ -1383,39 +1386,95 @@ function Window.new(Settings, AccessGrant)
 	self.WindowControls = WindowControls
 
 	do
+		-- Retargeted short tween per pointer move, like WindUI: the frame eases
+		-- toward the latest pointer position instead of jumping every frame.
+		local RESIZE_INFO = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		local resizing = false
 		local resizeHovered = false
 		local resizeStart
 		local resizeStartSize
 		local resizeScale = 1
-		local pendingResize = nil
+		local resizeTarget = nil
+		local resizeTween = nil
+		local resizeDoneConnection = nil
+		local resizeHoldActive = false
 
-		-- InputChanged can fire several times per frame; coalesce to one clamped
-		-- write per RenderStepped so the whole subtree lays out once.
-		local function stopResizeStep()
-			if resizeStepConnection then
-				resizeStepConnection:Disconnect()
-				resizeStepConnection = nil
+		local function releaseResizeHold()
+			if resizeHoldActive then
+				resizeHoldActive = false
+				LayoutBatch.Release(self)
 			end
 		end
 
-		local function flushResize()
-			stopResizeStep()
-			local target = pendingResize
-			pendingResize = nil
-			if not target or self._destroyed then
+		local function settleResize()
+			if resizing or resizeTween then
 				return
 			end
-			if MainFrame.Size ~= target then
-				MainFrame.Size = target
+			releaseResizeHold()
+			if scheduleCompactResolve then
+				scheduleCompactResolve()
 			end
 		end
 
-		local function queueResize(target)
-			pendingResize = target
-			if not resizeStepConnection then
-				resizeStepConnection = RunService.RenderStepped:Connect(flushResize)
+		local function clearResizeTween(cancel)
+			if resizeDoneConnection then
+				resizeDoneConnection:Disconnect()
+				resizeDoneConnection = nil
 			end
+			local handle = resizeTween
+			resizeTween = nil
+			if handle and cancel then
+				Tween.Cancel(handle)
+			end
+		end
+
+		local function retargetResize(target)
+			if self._destroyed or resizeTarget == target then
+				return
+			end
+			resizeTarget = target
+			if not resizeHoldActive then
+				resizeHoldActive = true
+				LayoutBatch.Hold(self)
+			end
+			clearResizeTween(true)
+			if MainFrame.Size == target then
+				settleResize()
+				return
+			end
+			local handle = Tween.Play(MainFrame, RESIZE_INFO, { Size = target })
+			resizeTween = handle
+			resizeDoneConnection = handle.Tween.Completed:Connect(function(state)
+				if resizeTween ~= handle then
+					return
+				end
+				if resizeDoneConnection then
+					resizeDoneConnection:Disconnect()
+					resizeDoneConnection = nil
+				end
+				resizeTween = nil
+				if state == Enum.PlaybackState.Completed then
+					settleResize()
+				elseif not resizing then
+					resizeTarget = nil
+					releaseResizeHold()
+				end
+			end)
+		end
+
+		resizeBusy = function()
+			return resizing or resizeTween ~= nil
+		end
+
+		cancelResize = function()
+			resizing = false
+			if resizeEndedConnection then
+				resizeEndedConnection:Disconnect()
+				resizeEndedConnection = nil
+			end
+			clearResizeTween(true)
+			resizeTarget = nil
+			releaseResizeHold()
 		end
 
 		local function updateResizeVisual()
@@ -1448,7 +1507,16 @@ function Window.new(Settings, AccessGrant)
 				or input.UserInputType == Enum.UserInputType.Touch
 			then
 				resizing = true
-				LayoutBatch.Hold(self)
+				if not resizeHoldActive then
+					resizeHoldActive = true
+					LayoutBatch.Hold(self)
+				end
+				if resizeTween then
+					-- A settle tween from the last release is still moving; freeze
+					-- at the visible size so the new drag starts where it looks.
+					resizeTarget = nil
+					clearResizeTween(true)
+				end
 				updateResizeVisual()
 				resizeStart = input.Position
 				-- AbsoluteSize is post-UIScale, so dividing it back out stops a scaled window growing on every resize.
@@ -1468,15 +1536,11 @@ function Window.new(Settings, AccessGrant)
 					then
 						resizing = false
 						updateResizeVisual()
-						flushResize()
-						LayoutBatch.Release(self)
 						if resizeEndedConnection then
 							resizeEndedConnection:Disconnect()
 							resizeEndedConnection = nil
 						end
-						if scheduleCompactResolve then
-							scheduleCompactResolve()
-						end
+						settleResize()
 					end
 				end)
 			end
@@ -1495,10 +1559,7 @@ function Window.new(Settings, AccessGrant)
 				local minSize = MainFrameSizeConstraint.MinSize
 				local newWidth = math.max(minSize.X, resizeStartSize.X + delta.X / resizeScale)
 				local newHeight = math.max(minSize.Y, resizeStartSize.Y + delta.Y / resizeScale)
-				local target = UDim2.fromOffset(newWidth, newHeight)
-				if MainFrame.Size ~= target or pendingResize ~= nil then
-					queueResize(target)
-				end
+				retargetResize(UDim2.fromOffset(newWidth, newHeight))
 			end
 		end)
 	end
@@ -1874,6 +1935,9 @@ function Window.new(Settings, AccessGrant)
 		-- a synchronous layout from this deferred callback.
 		local function scheduleResolve()
 			if self._destroyed then
+				return
+			end
+			if resizeBusy and resizeBusy() then
 				return
 			end
 			LayoutBatch.Enqueue(resolveToken, measureResolve, applyResolve, true)
@@ -2326,6 +2390,9 @@ function Window.new(Settings, AccessGrant)
 	end)
 
 	self.ResetLayout = function()
+		if cancelResize then
+			cancelResize()
+		end
 		Tween.Play(MainFrame, minimizePreset(), {
 			Size = startSize,
 			Position = startPosition,
@@ -2335,6 +2402,9 @@ function Window.new(Settings, AccessGrant)
 	local preMaxSize = MainFrame.Size
 	local preMaxPosition = MainFrame.Position
 	MaximizeButton.MouseButton1Click:Connect(function()
+		if cancelResize then
+			cancelResize()
+		end
 		local isFull = MainFrame.Size.X.Scale >= 0.999 and MainFrame.Size.Y.Scale >= 0.999
 		if isFull then
 			Tween.Play(MainFrame, "Fast", {
@@ -2369,13 +2439,8 @@ function Window.new(Settings, AccessGrant)
 			resizeInputConnection:Disconnect()
 			resizeInputConnection = nil
 		end
-		if resizeEndedConnection then
-			resizeEndedConnection:Disconnect()
-			resizeEndedConnection = nil
-		end
-		if resizeStepConnection then
-			resizeStepConnection:Disconnect()
-			resizeStepConnection = nil
+		if cancelResize then
+			cancelResize()
 		end
 		LayoutBatch.Release(self)
 		if minimizeKeyConnection then

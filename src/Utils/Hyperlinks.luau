@@ -205,8 +205,10 @@ local function applyColors(renderer, theme)
 		record.instance.TextColor3 = color
 		record.instance.TextTransparency = transparency
 		if record.underline then
+			local underlineTransparency = math.min(transparency + 0.35, 1)
+			record.baseUnderlineTransparency = underlineTransparency
 			record.underline.BackgroundColor3 = link
-			record.underline.BackgroundTransparency = math.min(transparency + 0.35, 1)
+			record.underline.BackgroundTransparency = underlineTransparency
 		end
 	end
 end
@@ -226,6 +228,8 @@ function Hyperlinks.render(parent, opts)
 		_defaultTransparencyThemeKey = opts.TransparencyThemeKey,
 		_onAction = opts.OnAction,
 		_labels = {},
+		_textPool = {},
+		_linkPool = {},
 		_lastWidth = -1,
 	}
 
@@ -240,16 +244,8 @@ function Hyperlinks.render(parent, opts)
 	root.Parent = parent
 	renderer.Root = root
 
-	local lineHeight = lineHeightFor(renderer._textSize, renderer._font)
 	local bottomPadding = opts.BottomPadding or 0
 	local buildToken = 0
-
-	local function clear()
-		renderer._labels = {}
-		for _, child in ipairs(root:GetChildren()) do
-			child:Destroy()
-		end
-	end
 
 	local function fire(action, target, label)
 		if type(renderer._onAction) == "function" then
@@ -257,77 +253,167 @@ function Hyperlinks.render(parent, opts)
 		end
 	end
 
-	local function buildLine(line, lineIndex, spaceWidth)
-		local y = (lineIndex - 1) * lineHeight
-		local groups = groupLine(line)
-		local cursor = 0
-		for index, group in ipairs(groups) do
-			local groupWidth = measure(group.text, renderer._textSize, renderer._font)
-			if index > 1 then
-				local minimum = cursor + (group.spaceBefore and spaceWidth or 0)
-				if group.x < minimum then
-					group.x = minimum
+	local function resetRecordHover(record)
+		if not record.dirtyHover then
+			return
+		end
+		record.dirtyHover = false
+		Tween.CancelProperty(record.instance, "TextColor3")
+		if record.underline then
+			Tween.CancelProperty(record.underline, "BackgroundTransparency")
+		end
+	end
+
+	local function makeRecord(isLink)
+		local instance
+		if isLink then
+			instance = Instance.new("TextButton")
+			instance.AutoButtonColor = false
+		else
+			instance = Instance.new("TextLabel")
+		end
+		instance.Name = UUID.Generate(isLink and "Hyperlink" or "HyperlinkText")
+		instance.BackgroundTransparency = 1
+		instance.BorderSizePixel = 0
+		instance.TextSize = renderer._textSize
+		instance.FontFace = renderer._font
+		instance.TextXAlignment = Enum.TextXAlignment.Left
+		instance.TextYAlignment = Enum.TextYAlignment.Top
+		instance.TextTruncate = Enum.TextTruncate.None
+		instance.ClipsDescendants = false
+		instance.Parent = root
+
+		local record = {
+			instance = instance,
+			link = isLink,
+			text = nil,
+			action = nil,
+			target = nil,
+			label = nil,
+			x = nil,
+			y = nil,
+			width = nil,
+			height = nil,
+			textSize = renderer._textSize,
+			font = renderer._font,
+			baseColor = if isLink then renderer._linkColor else renderer._textColor,
+		}
+		if isLink then
+			instance.TextColor3 = renderer._linkColor
+			local underline = Instance.new("Frame")
+			underline.Name = UUID.Static("HyperlinkUnderline")
+			underline.BorderSizePixel = 0
+			underline.BackgroundColor3 = renderer._linkColor
+			underline.BackgroundTransparency = 0.55
+			underline.AnchorPoint = Vector2.new(0, 1)
+			underline.Position = UDim2.fromScale(0, 1)
+			underline.Size = UDim2.new(1, 0, 0, 1)
+			underline.Parent = instance
+			record.underline = underline
+			record.baseUnderlineTransparency = 0.55
+
+			instance.MouseEnter:Connect(function()
+				record.dirtyHover = true
+				local base = record.baseColor or renderer._linkColor
+				Tween.Play(instance, HOVER, { TextColor3 = base:Lerp(Color3.new(1, 1, 1), 0.35) })
+				Tween.Play(underline, HOVER, { BackgroundTransparency = 0.2 })
+			end)
+			instance.MouseLeave:Connect(function()
+				record.dirtyHover = true
+				Tween.Play(instance, HOVER, { TextColor3 = record.baseColor or renderer._linkColor })
+				Tween.Play(underline, HOVER, {
+					BackgroundTransparency = record.baseUnderlineTransparency or 0.55,
+				})
+			end)
+			instance.MouseButton1Click:Connect(function()
+				if record.action ~= nil then
+					fire(record.action, record.target, record.label)
 				end
-			end
-			group.width = groupWidth
-			cursor = group.x + groupWidth
+			end)
+		else
+			instance.TextColor3 = renderer._textColor
 		end
-		for _, group in ipairs(groups) do
-			local isLink = group.action ~= nil
-			local instance
-			if isLink then
-				instance = Instance.new("TextButton")
-				instance.AutoButtonColor = false
-			else
-				instance = Instance.new("TextLabel")
-			end
-			instance.Name = UUID.Generate(isLink and "Hyperlink" or "HyperlinkText")
-			instance.BackgroundTransparency = 1
-			instance.BorderSizePixel = 0
-			instance.Text = group.text
-			instance.TextSize = renderer._textSize
-			instance.FontFace = renderer._font
-			instance.TextXAlignment = Enum.TextXAlignment.Left
-			instance.TextYAlignment = Enum.TextYAlignment.Top
-			instance.TextTruncate = Enum.TextTruncate.None
-			instance.ClipsDescendants = false
-			instance.Size = UDim2.fromOffset(math.ceil(group.width) + 1, lineHeight)
-			instance.Position = UDim2.fromOffset(group.x, y)
-			instance.Parent = root
+		instance.TextTransparency = renderer._textTransparency or 0
+		return record
+	end
 
-			local record = { instance = instance, link = isLink }
-			if isLink then
-				instance.TextColor3 = renderer._linkColor
-				local underline = Instance.new("Frame")
-				underline.Name = UUID.Static("HyperlinkUnderline")
-				underline.BorderSizePixel = 0
-				underline.BackgroundColor3 = renderer._linkColor
-				underline.BackgroundTransparency = 0.55
-				underline.AnchorPoint = Vector2.new(0, 1)
-				underline.Position = UDim2.fromScale(0, 1)
-				underline.Size = UDim2.new(1, 0, 0, 1)
-				underline.Parent = instance
-				record.underline = underline
-
-				local baseColor = renderer._linkColor
-				instance.MouseEnter:Connect(function()
-					local bright = (record.baseColor or baseColor):Lerp(Color3.new(1, 1, 1), 0.35)
-					Tween.Play(instance, HOVER, { TextColor3 = bright })
-					Tween.Play(underline, HOVER, { BackgroundTransparency = 0.2 })
-				end)
-				instance.MouseLeave:Connect(function()
-					Tween.Play(instance, HOVER, { TextColor3 = record.baseColor or baseColor })
-					Tween.Play(underline, HOVER, { BackgroundTransparency = 0.55 })
-				end)
-				instance.MouseButton1Click:Connect(function()
-					fire(group.action, group.target, group.label)
-				end)
-			else
-				instance.TextColor3 = renderer._textColor
+	local function hideUnused(pool, used)
+		for index = used + 1, #pool do
+			local record = pool[index]
+			resetRecordHover(record)
+			record.action = nil
+			record.target = nil
+			record.label = nil
+			if record.instance.Visible then
+				record.instance.Visible = false
 			end
-			instance.TextTransparency = renderer._textTransparency or 0
-			renderer._labels[#renderer._labels + 1] = record
 		end
+	end
+
+	-- Applying a plan writes only; every text measurement happens before this.
+	local function applyPlan(items, lineHeight, height)
+		if not root or not root.Parent then
+			return
+		end
+		local active = {}
+		local textIndex = 0
+		local linkIndex = 0
+		for _, item in ipairs(items) do
+			local pool
+			local index
+			if item.link then
+				pool = renderer._linkPool
+				linkIndex += 1
+				index = linkIndex
+			else
+				pool = renderer._textPool
+				textIndex += 1
+				index = textIndex
+			end
+			local record = pool[index]
+			if record then
+				resetRecordHover(record)
+			else
+				record = makeRecord(item.link)
+				pool[index] = record
+			end
+			local instance = record.instance
+			if record.text ~= item.text then
+				record.text = item.text
+				instance.Text = item.text
+			end
+			record.action = item.action
+			record.target = item.target
+			record.label = item.label
+			if record.textSize ~= renderer._textSize then
+				record.textSize = renderer._textSize
+				instance.TextSize = renderer._textSize
+			end
+			if record.font ~= renderer._font then
+				record.font = renderer._font
+				instance.FontFace = renderer._font
+			end
+			if record.x ~= item.x or record.y ~= item.y then
+				record.x = item.x
+				record.y = item.y
+				instance.Position = UDim2.fromOffset(item.x, item.y)
+			end
+			local targetWidth = math.ceil(item.width) + 1
+			if record.width ~= targetWidth or record.height ~= lineHeight then
+				record.width = targetWidth
+				record.height = lineHeight
+				instance.Size = UDim2.fromOffset(targetWidth, lineHeight)
+			end
+			if not instance.Visible then
+				instance.Visible = true
+			end
+			active[#active + 1] = record
+		end
+		hideUnused(renderer._textPool, textIndex)
+		hideUnused(renderer._linkPool, linkIndex)
+		renderer._labels = active
+		root.Size = UDim2.new(width.X.Scale, width.X.Offset, 0, height)
+		applyColors(renderer, ThemeManager.GetCurrent())
 	end
 
 	-- Width comes from layout, so read it in the measure phase before any writes.
@@ -352,7 +438,9 @@ function Hyperlinks.render(parent, opts)
 		renderer._lastWidth = available
 		buildToken += 1
 		local token = buildToken
-		-- GetTextBoundsAsync yields, so drop this build if a newer one started.
+		-- GetTextBoundsAsync can yield on a first-time string or font, so build
+		-- the whole plan before touching the live labels. Old labels stay up
+		-- while measuring and the newest width wins.
 		task.spawn(function()
 			local text = renderer._source
 			local lines, spaceWidth =
@@ -360,13 +448,38 @@ function Hyperlinks.render(parent, opts)
 			if token ~= buildToken or not root or not root.Parent then
 				return
 			end
-			lineHeight = lineHeightFor(renderer._textSize, renderer._font)
-			clear()
-			for index, line in ipairs(lines) do
-				buildLine(line, index, spaceWidth)
+			local lineHeight = lineHeightFor(renderer._textSize, renderer._font)
+			local items = {}
+			for lineIndex, line in ipairs(lines) do
+				local y = (lineIndex - 1) * lineHeight
+				local groups = groupLine(line)
+				local cursor = 0
+				for index, group in ipairs(groups) do
+					local groupWidth = measure(group.text, renderer._textSize, renderer._font)
+					if index > 1 then
+						local minimum = cursor + (group.spaceBefore and spaceWidth or 0)
+						if group.x < minimum then
+							group.x = minimum
+						end
+					end
+					group.width = groupWidth
+					cursor = group.x + groupWidth
+					items[#items + 1] = {
+						text = group.text,
+						action = group.action,
+						target = group.target,
+						label = group.label,
+						link = group.action ~= nil,
+						x = group.x,
+						y = y,
+						width = groupWidth,
+					}
+				end
 			end
-			root.Size = UDim2.new(width.X.Scale, width.X.Offset, 0, #lines * lineHeight + bottomPadding)
-			applyColors(renderer, ThemeManager.GetCurrent())
+			if token ~= buildToken or not root or not root.Parent then
+				return
+			end
+			applyPlan(items, lineHeight, #lines * lineHeight + bottomPadding)
 		end)
 	end
 
@@ -403,6 +516,9 @@ function Hyperlinks.render(parent, opts)
 			root:Destroy()
 			root = nil
 		end
+		renderer._labels = {}
+		renderer._textPool = {}
+		renderer._linkPool = {}
 	end
 
 	local absoluteConn = root:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleRebuild)

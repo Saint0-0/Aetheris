@@ -42,7 +42,7 @@ local window, windowError = Aetheris:CreateWindow({
 	BrandImage = 92458734285074,
 	Tags = {
 		{
-			Name = "v1.18.2",
+			Name = "v1.18.4",
 			BackgroundColor = Color3.fromRGB(217, 119, 6),
 			TextColor = Color3.fromRGB(255, 255, 255),
 			AccentColor = Color3.fromRGB(255, 221, 109),
@@ -61,7 +61,7 @@ local window, windowError = Aetheris:CreateWindow({
 		},
 	},
 	Theme = "Bordeaux",
-	Version = "1.18.2",
+	Version = "1.18.4",
 	Changelog = {
 		{
 			Title = "Example changelog",
@@ -1543,7 +1543,7 @@ windowSection:Button({
 windowSection:Button({
 	Name = "Copy sample (CopyToClipboard)",
 	Callback = function()
-		window:CopyToClipboard("Aetheris 1.18.2 demo", "Sample text")
+		window:CopyToClipboard("Aetheris 1.18.4 demo", "Sample text")
 	end,
 })
 
@@ -2849,7 +2849,7 @@ local function runBenchmark()
 		)
 	)
 
-	local themeSample = { "Verdant", "Lazuli", "Obsidian", "Glacier", "Basalt", "Marl", "Onyx", "Saffron" }
+	local themeSample = { "OneDark", "Lazuli", "Obsidian", "Glacier", "Basalt", "Marl", "CatppuccinMocha", "Saffron" }
 	local themeCycle = {}
 	for _, name in ipairs(themeSample) do
 		if Aetheris.ThemeDefinitions[name] ~= nil then
@@ -3091,10 +3091,10 @@ local function runStaticBenchmark()
 
 		iterations = 2000
 		local compareMs = timeLoop(iterations, function()
-			schema.CompareVersions("1.18.2", "1.18.1")
+			schema.CompareVersions("1.18.4", "1.18.3")
 		end)
 		reportLoop("CompareVersions", iterations, compareMs)
-		check(schema.CompareVersions("1.18.2", "1.18.1") > 0, "version compare")
+		check(schema.CompareVersions("1.18.4", "1.18.3") > 0, "version compare")
 
 		iterations = 1000
 		local slugMs = timeLoop(iterations, function()
@@ -3238,7 +3238,8 @@ local function runMemoryTest()
 		local destroyKb = collectHeapKb() - baselineKb
 		local destroyInstances = uiInstanceCount() - baselineInstances
 
-		local themeNames = { "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Obsidian" }
+		local themeNames =
+			{ "OneDark", "Lazuli", "Glacier", "Basalt", "Marl", "CatppuccinMocha", "Saffron", "Obsidian" }
 		local themes = {}
 		for _, name in ipairs(themeNames) do
 			if themeDefinitions[name] ~= nil then
@@ -3472,7 +3473,16 @@ local function runPageSwitchTest()
 		end
 
 		local themes = Aetheris.ThemeDefinitions or {}
-		for _, name in ipairs({ "Verdant", "Lazuli", "Glacier", "Basalt", "Marl", "Onyx", "Saffron", "Obsidian" }) do
+		for _, name in ipairs({
+			"OneDark",
+			"Lazuli",
+			"Glacier",
+			"Basalt",
+			"Marl",
+			"CatppuccinMocha",
+			"Saffron",
+			"Obsidian",
+		}) do
 			if name ~= originalTheme and themes[name] then
 				window:SetTheme(name)
 				break

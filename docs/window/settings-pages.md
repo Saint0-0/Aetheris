@@ -6,7 +6,7 @@ The settings window opens from the gear in the title bar. It always ships with f
 
 | Page | What it does |
 | --- | --- |
-| **Themes** | Browse and switch between the 51 built-in themes. |
+| **Themes** | Browse and switch between the 58 built-in themes. |
 | **Theme Creator** | Build a custom palette and wallpaper with live preview, then save it as JSON. |
 | **UI Settings** | Window scale, minimize key, pill position, compact mode, volume, font, confirm-on-close and automatic 10-minute Plugins page refreshes (on by default). |
 | **Configs** | Save and load per-game configs. See [Configs](../configs.md). |

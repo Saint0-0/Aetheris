@@ -177,18 +177,26 @@ function ThemeCreator.Build(window, tab)
 	local presetChoices = {
 		"Base",
 		"Basalt",
-		"Onyx",
 		"Graphite",
-		"Verdant",
 		"Solstice",
 		"Belladonna",
 		"Carmine",
-		"Kiln",
-		"Murex",
 		"Malachite",
 		"Glacier",
 		"Alabaster",
 		"Mica",
+		"AyuLight",
+		"AyuDark",
+		"MonokaiLight",
+		"MonokaiDark",
+		"OneLight",
+		"OneDark",
+		"CatppuccinLatte",
+		"CatppuccinMocha",
+		"TokyoNightLight",
+		"TokyoNightDark",
+		"GitHubLight",
+		"GitHubDark",
 	}
 	local presetItems = {}
 	for _, pName in ipairs(presetChoices) do
@@ -272,7 +280,7 @@ function ThemeCreator.Build(window, tab)
 
 	wpInput = wpSection:TextInput({
 		Name = "Wallpaper Name or Asset ID",
-		Placeholder = "filename.png, Murex, or rbxassetid://...",
+		Placeholder = "filename.png, Celadon, or rbxassetid://...",
 		Default = draft.Wallpaper,
 		NoSave = true,
 		Callback = function(val)

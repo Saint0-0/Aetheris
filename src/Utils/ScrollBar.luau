@@ -357,7 +357,9 @@ function ScrollBar.Attach(scroller, theme, options)
 	end
 
 	local function scheduleUpdate()
-		LayoutBatch.Enqueue(handle, measure, apply, true)
+		-- Normal queue: thumb geometry can wait out a resize drag like the rest
+		-- of the layout work instead of relaying out mid-tween.
+		LayoutBatch.Enqueue(handle, measure, apply)
 	end
 
 	local function markActive()

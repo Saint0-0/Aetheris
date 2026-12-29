@@ -9,30 +9,30 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.18.2"
+UIChangelog.Version = "1.18.4"
 
 UIChangelog.Entries = {
 	{
-		Title = "New Celadon theme",
-		Description = "Celadon is a pale sage light theme with deep forest greens and a copper contrast. It joins the roster as the 51st built-in theme and reuses the Juniper wallpaper.",
+		Title = "VS Code themes",
+		Description = "Twelve vibrant light and dark themes and Celadon join the roster.",
 		Icon = "palette",
-		Tint = "teal",
+		Tint = "blue",
 	},
 	{
-		Title = "Sections, search and theme cards",
-		Description = "Titled sections fold from their header, and search now filters only the page on screen. Theme cards keep the wallpaper preview behind a bottom fade, with an active ring and hover lift.",
+		Title = "Sections and search",
+		Description = "Foldable section headers, per-page search and reworked theme cards.",
 		Icon = "search",
 		Tint = "purple",
 	},
 	{
-		Title = "Refreshed toasts, key screen and slider",
-		Description = "Toasts are glass cards now, with tinted icon tiles, timer bars and compact action buttons. The theme preview and key screen were redesigned, the classic slider is back, and live theme switches repaint every component.",
+		Title = "Toasts, key screen and slider",
+		Description = "Glass toasts, a redesigned key screen, the classic slider and live theme repaints.",
 		Icon = "layout-template",
 		Tint = "orange",
 	},
 	{
-		Title = "Locks, premium mode and smoother resizing",
-		Description = "Sections and components can be locked or marked premium, with rounded scrims and a golden glass pill. Config loads fire callbacks again on unlocked controls. Resizing batches layout work and re-wraps linked text live, hidden pages pause their loops, and closed windows clean up timers and tweens.",
+		Title = "Locks, configs and resizing",
+		Description = "Lockable and premium parts, config callbacks fixed, eased resizing and live link wrapping.",
 		Icon = "shield-check",
 		Tint = "yellow",
 	},
