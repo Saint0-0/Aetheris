@@ -40,7 +40,7 @@ section:Toggle({ Name = "Auto farm", Flag = "autoFarm", Default = false })
 
 Loading a config written before `Flag` was added still works: the library falls back to the component's old display name when the flagged key is absent. A `Flag` only affects configs; it does not change the label, search text or callbacks.
 
-Loading pushes each saved value back through the component's setter and fires callbacks on unlocked controls, so your script can sync with the restored values. Locked controls still take the saved value but skip the callback until someone interacts. Colors are stored as RGB triplets, dropdown selections as their `value`s, radio groups as the selected button's name.
+Loading pushes each saved value back through the component's setter and fires callbacks on unlocked controls, so your script can sync with the restored values. Text inputs still restore their text without firing a callback. Locked controls still take the saved value but skip the callback until someone interacts. Colors are stored as RGB triplets, dropdown selections as their `value`s, radio groups as the selected button's name.
 
 The active theme rides along too: saving records the window's current theme, and loading a config switches to it before the component values go back.
 
