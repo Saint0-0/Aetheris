@@ -9,7 +9,7 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.18.1"
+UIChangelog.Version = "1.18.2"
 
 UIChangelog.Entries = {
 	{
@@ -32,7 +32,7 @@ UIChangelog.Entries = {
 	},
 	{
 		Title = "Locks, premium mode and smoother resizing",
-		Description = "Sections and components can be locked or marked premium, with rounded scrims and a golden glass pill. Resizing batches layout work and re-wraps linked text live, hidden pages pause their loops, and closed windows clean up timers and tweens.",
+		Description = "Sections and components can be locked or marked premium, with rounded scrims and a golden glass pill. Config loads fire callbacks again on unlocked controls. Resizing batches layout work and re-wraps linked text live, hidden pages pause their loops, and closed windows clean up timers and tweens.",
 		Icon = "shield-check",
 		Tint = "yellow",
 	},

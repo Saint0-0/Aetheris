@@ -349,8 +349,8 @@ function Authorization.EndSilent()
 	end
 end
 
--- Runs fn with user callbacks and lock rejection suppressed so config loads and
--- constructor-time setup can update state without firing callbacks.
+-- Runs fn with user callbacks and lock rejection suppressed so internal setup
+-- can update state without firing callbacks.
 function Authorization.Silent(fn, ...)
 	silentDepth += 1
 	local results = table.pack(pcall(fn, ...))

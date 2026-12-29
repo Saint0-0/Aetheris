@@ -409,8 +409,8 @@ function Lockable.Detach(component)
 	end
 end
 
--- True when user callbacks should run: never while locked, destroyed or in a
--- silent config load.
+-- True when user callbacks should run: never while locked, destroyed or inside
+-- an Authorization.Silent block.
 function Lockable.CanNotify(component)
 	if type(component) ~= "table" or component._lockDestroyed then
 		return false

@@ -2903,8 +2903,8 @@ function Window:CopyToClipboard(text, label)
 	return copied
 end
 
-function Window:SetTheme(themeInput)
-	if not Lockable.IsSilent() then
+function Window:SetTheme(themeInput, silent)
+	if not silent and not Lockable.IsSilent() then
 		Sound.Play("ThemeChange")
 	end
 	if type(themeInput) == "string" then

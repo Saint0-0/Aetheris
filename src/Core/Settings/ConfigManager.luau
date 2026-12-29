@@ -11,7 +11,6 @@
 
 local HttpService = game:GetService("HttpService")
 local SettingsStore = require("./SettingsStore")
-local Authorization = require("../Authorization")
 
 local ROOT = "Aetheris"
 local GAMES = ROOT .. "/Games"
@@ -357,26 +356,25 @@ function ConfigManager:_applyData(data, name)
 		self.Active = name
 	end
 	self._loading = true
-	-- Silent mode updates component state without firing user callbacks and
-	-- ignores presentation locks so saved values still restore.
+	-- Apply through component setters so unlocked callbacks run and scripts can
+	-- sync with the restored values. Locks still suppress those callbacks, and
+	-- _loading keeps the restore from scheduling an autosave.
 	local ok, err = pcall(function()
-		Authorization.Silent(function()
-			local themeName = data[THEME_KEY]
-			if type(themeName) == "string" and self._window and self._window.SetTheme then
-				pcall(function()
-					self._window:SetTheme(themeName)
-				end)
+		local themeName = data[THEME_KEY]
+		if type(themeName) == "string" and self._window and self._window.SetTheme then
+			pcall(function()
+				self._window:SetTheme(themeName, true)
+			end)
+		end
+		for _, entry in ipairs(self._entries) do
+			local value = data[entry.key]
+			if value == nil and entry.legacyKey ~= nil then
+				value = data[entry.legacyKey]
 			end
-			for _, entry in ipairs(self._entries) do
-				local value = data[entry.key]
-				if value == nil and entry.legacyKey ~= nil then
-					value = data[entry.legacyKey]
-				end
-				if value ~= nil then
-					pcall(entry.parser.Load, entry.comp, value)
-				end
+			if value ~= nil then
+				pcall(entry.parser.Load, entry.comp, value)
 			end
-		end)
+		end
 	end)
 	self._loading = false
 	if not ok then

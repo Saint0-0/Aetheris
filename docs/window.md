@@ -42,7 +42,7 @@ A saved setting always beats the value you pass here: if the player changed the 
 | `:Plugins(name, icon, opts)` | Add a full-width Plugins & Scripts catalog page. Returns its controller. See [Plugins & Scripts Hub](hub.md). |
 | `:Divider()` | Separator between tabs. |
 | `:SetTitle(string)` | Change the title text. |
-| `:SetTheme(string)` | Repaint everything to another theme. |
+| `:SetTheme(string, silent?)` | Repaint everything to another theme. Pass `true` to skip the switch sound. |
 | `:SetFont(asset)` | Swap the font family. |
 | `:SetCompact(bool)` | Collapse the sidebar into the pill row. |
 | `:SetPillPosition(...)` | Move the minimized pill. |

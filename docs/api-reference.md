@@ -54,7 +54,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | `:Divider()` | A sidebar divider between tabs. |
 | `:SetTitle(text)` | Change the window title. |
 | `:SetFont(asset)` | Swap the font family across the window and persist the choice. |
-| `:SetTheme(theme)` | Switch theme at runtime, by name or by theme table. Named themes are saved. |
+| `:SetTheme(theme, silent?)` | Switch theme at runtime, by name or by theme table. Named themes are saved. Pass `true` to skip the switch sound. |
 | `:UINotification(settings)` | Show a modal confirm dialog. One at a time, the previous one is closed first. |
 | `:Alert(settings)` | Neutral toast, same settings as `Toast`. |
 | `:Error(settings)` | Red error toast, same settings as `Toast`. |

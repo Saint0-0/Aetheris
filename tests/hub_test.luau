@@ -1,4 +1,5 @@
 -- Pure Lune tests for the Aetheris Plugins & Scripts Hub modules.
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
 
@@ -2242,6 +2243,31 @@ test("search results status reports own, single page and multi-page matches", fu
 		}),
 		'Search "Slider" - 1 result on Controls'
 	)
+end)
+
+test("config apply runs outside Authorization.Silent so callbacks fire", function()
+	-- ConfigManager needs Roblox services, so guard the source path in Lune.
+	local managerSource = fs.readFile("src/Core/Settings/ConfigManager.luau")
+	check(not string.find(managerSource, "Authorization.Silent", 1, true), "config apply must not force silent mode")
+	check(
+		not string.find(managerSource, 'require("../Authorization")', 1, true),
+		"ConfigManager should not need Authorization"
+	)
+	check(
+		string.find(managerSource, "SetTheme(themeName, true)", 1, true),
+		"config theme restore should skip the switch sound"
+	)
+	local applyStart = string.find(managerSource, "function ConfigManager:_applyData", 1, true)
+	local applyEnd = string.find(managerSource, "function ConfigManager:Load", 1, true)
+	check(applyStart and applyEnd and applyStart < applyEnd, "ConfigManager:_applyData block missing")
+	local applyBlock = string.sub(managerSource, applyStart, applyEnd - 1)
+	check(
+		string.find(applyBlock, "pcall(entry.parser.Load, entry.comp, value)", 1, true),
+		"config apply should still call entry loaders"
+	)
+	check(string.find(applyBlock, "self._loading = true", 1, true), "config apply should still mark loading")
+	local lockableSource = fs.readFile("src/Utils/Lockable.luau")
+	check(string.find(lockableSource, "node:IsLocked()", 1, true), "locks must still suppress callbacks")
 end)
 
 -- Summary -------------------------------------------------------------------

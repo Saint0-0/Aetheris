@@ -60,7 +60,7 @@ local DEF_INPUT = {
 local SAMPLE_DEF = assert(HubSchema.NormalizeDef(DEF_INPUT))
 
 local VERSION_PAIRS = {
-	{ "1.18.1", "1.18.0", 1 },
+	{ "1.18.2", "1.18.1", 1 },
 	{ "2.0.0", "1.99.99", 1 },
 	{ "1.2.3", "1.2.3", 0 },
 	{ "0.0.1", "0.0.0", 1 },
