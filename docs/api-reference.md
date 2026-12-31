@@ -31,7 +31,7 @@ Everything hangs off that one table, so day to day work never needs a deep requi
 | --- | --- | --- |
 | `Title` | string | Window title, also used to name the close prompt. |
 | `BrandImage` | string or number | Artwork used wherever the Aetheris brand mark appears (sidebar tile, loading/key card marks, theme preview). Must be an Image asset id (not a Decal id). The loading/key card draws it untinted (white). Defaults to the Aetheris logo. |
-| `Background` | string, number or `false` | Artwork for the loading/key card, centred and fitted in the left panel and drawn untinted (white). Works with or without a key system. Falls back to `KeySystem.Background` when nil; a non-nil value such as `false` or an empty string disables the legacy image. |
+| `Background` | string, number or `false` | Artwork for the loading/key card, covering the left panel and drawn untinted (white). Works with or without a key system. Falls back to `KeySystem.Background` when nil; a non-nil value such as `false` or an empty string disables the legacy image. |
 | `Theme` | string | Theme name, defaults to `Basalt`. A theme saved by the user wins over this. |
 | `AnimationStyle` | string | `"Smooth"` (default) or `"Snappy"`, chooses the minimize/restore, layout reset and close fade timing. |
 | `DragStyle` | string | `"Smooth"` or `"Instant"` (default). Smooth eases the window and the loading/key card behind the pointer instead of snapping. |

@@ -2,8 +2,8 @@
 	Aetheris/Core/KeyScreenLayout.luau
 
 	Pure layout and asset helpers for the loading/key card: background
-	resolution, card scaling, wallpaper fit rectangles and the centred
-	backdrop/art-mark specs. Roblox-free so Lune can test it.
+	resolution, card scaling, wallpaper fit rectangles and the full-bleed
+	backdrop/centred art-mark specs. Roblox-free so Lune can test it.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
@@ -80,10 +80,10 @@ function KeyScreenLayout.FitRect(boundsW, boundsH, imageW, imageH)
 end
 
 KeyScreenLayout.BackdropSpec = {
-	AnchorPoint = { X = 0.5, Y = 0.5 },
-	Position = { XScale = 0.5, YScale = 0.5, XOffset = 0, YOffset = 0 },
+	AnchorPoint = { X = 0, Y = 0 },
+	Position = { XScale = 0, YScale = 0, XOffset = 0, YOffset = 0 },
 	Size = { XScale = 1, YScale = 1, XOffset = 0, YOffset = 0 },
-	ScaleType = "Fit",
+	ScaleType = "Crop",
 }
 
 KeyScreenLayout.ArtMarkSpec = {

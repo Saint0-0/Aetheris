@@ -20,7 +20,7 @@ UIChangelog.Entries = {
 	},
 	{
 		Title = "Key screen background",
-		Description = "A background now sits on CreateWindow itself, and loading art is centred and fitted in the card.",
+		Description = "A background now sits on CreateWindow itself and fills the loading card panel edge to edge.",
 		Icon = "layout-template",
 		Tint = "purple",
 	},

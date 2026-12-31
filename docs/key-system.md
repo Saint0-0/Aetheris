@@ -26,7 +26,7 @@ If the card is closed without a valid key, `CreateWindow` returns `nil` and your
 | `URL` | string | Link the "Get a key" button copies when no service provides one. |
 | `Discord` | string or table | Invite the Discord card copies. A table can add `Id` for live member counts and `Image` for a logo shown in the card's tile. |
 | `SaveKey` | boolean | Remember an accepted key and skip the prompt next launch. |
-| `Background` | string or number or `false` | Legacy location (`KeySystem.Background`) for the loading-card artwork. `CreateWindow`'s top-level `Background` is preferred and wins when set; a non-nil top-level value also wins when it disables the image (`false` or empty). The artwork is centred and fitted in the left panel, and drawn untinted (white) so its colours stay as uploaded. Must be an Image asset id (not a Decal id). Without it the left half keeps the brand mark from `CreateWindow`'s `BrandImage`. |
+| `Background` | string or number or `false` | Legacy location (`KeySystem.Background`) for the loading-card artwork. `CreateWindow`'s top-level `Background` is preferred and wins when set; a non-nil top-level value also wins when it disables the image (`false` or empty). The artwork covers the left panel edge to edge with no right-side fade, and is drawn untinted (white) so its colours stay as uploaded. Must be an Image asset id (not a Decal id). Without it the left half keeps the brand mark from `CreateWindow`'s `BrandImage`. |
 | `Premium` | string or table | Purchase card under the key column, plus optional premium verification. A string is the link; a table can add `Title`, `Description`, `Check`, `Init` and an optional `TTL` in seconds for cached verdicts. See [Premium access](#premium-access). |
 
 `Background` can also be set directly on `CreateWindow`, and works for the loading-only card when no key system is configured:
@@ -126,6 +126,6 @@ The loading phase does real work and reports it on the progress bar:
 
 The card shows the running step in a status row (step icon, title, step counter and a solid accent high-contrast percent chip), a thin progress rail with a moving highlight, and a task list whose rows fill in as each step finishes: a tinted tile and `Working`, then a check and `Done`. The list is built from the same steps, so it always matches what is actually running.
 
-The left splash centers the window title with, when `Version` is set, a high-contrast accent version pill beneath it. When a `Background` is set, the artwork is centred and fitted inside the left panel; without one, the brand mark stays centred. The loading intro uses a thin rotating outline ring with no artwork in its centre.
+The left splash centers the window title with, when `Version` is set, a high-contrast accent version pill beneath it. When a `Background` is set, the artwork fills the left panel edge to edge; without one, the brand mark stays centred. The loading intro uses a thin rotating outline ring with no artwork in its centre.
 
 If you configured a `KeySystem` with nothing to validate against, the card runs the loading phase and then continues straight into the window.

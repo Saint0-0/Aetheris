@@ -540,7 +540,7 @@ local function buildCard(self)
 		Parent = artwork,
 	})
 	local backdropSpec = KeyScreenLayout.BackdropSpec
-	local bgImage = new("ImageLabel", {
+	new("ImageLabel", {
 		Name = UUID.Static("Backdrop"),
 		AnchorPoint = Vector2.new(backdropSpec.AnchorPoint.X, backdropSpec.AnchorPoint.Y),
 		Position = UDim2.new(
@@ -563,17 +563,6 @@ local function buildCard(self)
 		Visible = self._background ~= nil,
 		ZIndex = 1,
 		Parent = artwork,
-	})
-	new("UIGradient", {
-		Name = UUID.Static("BackdropFade"),
-		Rotation = 0,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(0.42, 0.04),
-			NumberSequenceKeypoint.new(0.72, 0.52),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		Parent = bgImage,
 	})
 	local topScrim = new("Frame", {
 		Name = UUID.Static("TopScrim"),
