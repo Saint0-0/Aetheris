@@ -26,6 +26,7 @@ local ThemeManager = require("../Themes/ThemeManager")
 local CustomThemeManager = require("../Themes/CustomThemeManager")
 local WallpaperManager = require("../Utils/WallpaperManager")
 local KeyServices = require("../Core/KeyServices")
+local KeyScreenLayout = require("../Core/KeyScreenLayout")
 local PremiumMode = require("../Core/PremiumMode")
 local SettingsStore = require("../Core/Settings/SettingsStore")
 local Notification = require("./Notification")
@@ -35,8 +36,8 @@ local IconProvider = require("../Utils/IconProvider")
 local KeyScreen = {}
 KeyScreen.__index = KeyScreen
 
-local CARD_WIDTH = 780
-local KEY_HEIGHT = 400
+local CARD_WIDTH = KeyScreenLayout.CARD_WIDTH
+local KEY_HEIGHT = KeyScreenLayout.KEY_HEIGHT
 local SPLIT_X = 390
 local FADE_IN = 0.25
 local FADE_OUT = 0.2
@@ -391,18 +392,6 @@ local function bindHover(self, button, hoverProps, restProps, icon, iconHoverPro
 	end
 end
 
-local function cardScaleFor(size, uiScale)
-	local x = size and size.X or 1200
-	local y = size and size.Y or 800
-	local compact = x < 1000
-	local widthShare = compact and 0.92 or 0.62
-	local heightShare = compact and 0.8 or 0.78
-	local raw = math.min(x * widthShare / CARD_WIDTH, y * heightShare / KEY_HEIGHT)
-	local base = math.min(raw, 1.28)
-	local fit = math.min((x - 32) / CARD_WIDTH, (y - 32) / KEY_HEIGHT)
-	return math.clamp(base * uiScale, 0.55, math.max(0.55, fit))
-end
-
 local function buildCard(self)
 	local theme = self._theme
 
@@ -428,7 +417,7 @@ local function buildCard(self)
 	local camera = workspace.CurrentCamera
 	local viewport = camera and camera.ViewportSize
 	local uiScale = tonumber(SettingsStore.Get("UIScale")) or 1
-	local cardScale = cardScaleFor(viewport, uiScale)
+	local cardScale = KeyScreenLayout.cardScaleFor(viewport, uiScale)
 	local loadingHeight = loadingCardHeight(#self._steps)
 
 	local card = new("CanvasGroup", {
@@ -448,7 +437,7 @@ local function buildCard(self)
 	if camera then
 		self._viewportConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
 			if card.Parent then
-				cardScaleObject.Scale = cardScaleFor(camera.ViewportSize, uiScale)
+				cardScaleObject.Scale = KeyScreenLayout.cardScaleFor(camera.ViewportSize, uiScale)
 			end
 		end)
 	end
@@ -531,26 +520,46 @@ local function buildCard(self)
 		}),
 		Parent = artwork,
 	})
+	local artSpec = KeyScreenLayout.ArtMarkSpec
 	local artMark = new("ImageLabel", {
 		Name = UUID.Static("ArtMark"),
-		Position = UDim2.fromOffset(-44, 86),
-		Size = UDim2.fromOffset(300, 300),
+		AnchorPoint = Vector2.new(artSpec.AnchorPoint.X, artSpec.AnchorPoint.Y),
+		Position = UDim2.new(
+			artSpec.Position.XScale,
+			artSpec.Position.XOffset,
+			artSpec.Position.YScale,
+			artSpec.Position.YOffset
+		),
+		Size = UDim2.fromScale(artSpec.SizeScale, artSpec.SizeScale),
 		BackgroundTransparency = 1,
 		Image = self._brandImage,
 		ImageColor3 = WHITE,
 		ImageTransparency = 0.86,
-		ScaleType = Enum.ScaleType.Fit,
+		ScaleType = Enum.ScaleType[artSpec.ScaleType],
 		ZIndex = 0,
 		Parent = artwork,
 	})
+	local backdropSpec = KeyScreenLayout.BackdropSpec
 	local bgImage = new("ImageLabel", {
 		Name = UUID.Static("Backdrop"),
-		Size = UDim2.fromScale(1, 1),
+		AnchorPoint = Vector2.new(backdropSpec.AnchorPoint.X, backdropSpec.AnchorPoint.Y),
+		Position = UDim2.new(
+			backdropSpec.Position.XScale,
+			backdropSpec.Position.XOffset,
+			backdropSpec.Position.YScale,
+			backdropSpec.Position.YOffset
+		),
+		Size = UDim2.new(
+			backdropSpec.Size.XScale,
+			backdropSpec.Size.XOffset,
+			backdropSpec.Size.YScale,
+			backdropSpec.Size.YOffset
+		),
 		BackgroundTransparency = 1,
 		Image = self._background or "",
 		ImageColor3 = WHITE,
 		ImageTransparency = 0,
-		ScaleType = Enum.ScaleType.Crop,
+		ScaleType = Enum.ScaleType[backdropSpec.ScaleType],
 		Visible = self._background ~= nil,
 		ZIndex = 1,
 		Parent = artwork,
@@ -864,43 +873,18 @@ local function buildIntro(self)
 	})
 	self._introBody = body
 
-	local base = themeBase(theme)
-	local neutral = themeNeutral(theme)
 	local accent = themeAccent(theme)
 	local ringSize = 78
-	local ring = new("Frame", {
-		Name = UUID.Static("IntroRing"),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.42),
-		Size = UDim2.fromOffset(ringSize, ringSize),
-		BackgroundColor3 = neutral:Lerp(accent, if isDark(base) then 0.26 else 0.14),
-		BackgroundTransparency = 0,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		Parent = body,
-	})
-	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
-	local comet = new("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(0.4, Color3.new(0.62, 0.62, 0.62)),
-			ColorSequenceKeypoint.new(0.75, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-		}),
-		Rotation = 0,
-		Parent = ring,
-	})
-
 	local halo = new("Frame", {
 		Name = UUID.Static("IntroHalo"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42),
 		Size = UDim2.fromOffset(62, 62),
 		BackgroundColor3 = accent,
 		BackgroundTransparency = 0.9,
 		BorderSizePixel = 0,
 		ZIndex = 3,
-		Parent = ring,
+		Parent = body,
 	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = halo })
 	self._introHaloTween = Tween.Play(
@@ -909,32 +893,34 @@ local function buildIntro(self)
 		{ BackgroundTransparency = 0.95 }
 	)
 
-	local tile = new("Frame", {
-		Name = UUID.Static("IntroTile"),
+	local ring = new("Frame", {
+		Name = UUID.Static("IntroRing"),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(46, 46),
-		BackgroundColor3 = tileFill(accent, base),
-		BackgroundTransparency = 0,
+		Position = UDim2.fromScale(0.5, 0.42),
+		Size = UDim2.fromOffset(ringSize, ringSize),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 4,
+		Parent = body,
+	})
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
+	local stroke = new("UIStroke", {
+		Name = UUID.Static("IntroRingStroke"),
+		Color = WHITE,
+		Thickness = 3,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = ring,
 	})
-	new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = tile })
-	addSheen(tile)
-	new("ImageLabel", {
-		Name = UUID.Static("IntroIcon"),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(26, 26),
-		BackgroundTransparency = 1,
-		Image = self._brandImage,
-		ImageColor3 = WHITE,
-		ScaleType = Enum.ScaleType.Fit,
-		ZIndex = 4,
-		Parent = tile,
+	local comet = new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.4, Color3.new(0.62, 0.62, 0.62)),
+			ColorSequenceKeypoint.new(0.75, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+		}),
+		Rotation = 0,
+		Parent = stroke,
 	})
-	rememberTile(self, tile, nil)
 
 	local introTitle = new("TextLabel", {
 		Name = UUID.Static("IntroBrand"),
@@ -3240,7 +3226,7 @@ function KeyScreen.Run(keyConfig, opts)
 		self._discordImage = Constants.AssetUrl(discordConfig.Image)
 	end
 
-	self._background = Constants.AssetUrl(keyConfig.Background)
+	self._background = KeyScreenLayout.ResolveBackground({ Background = opts.Background }, keyConfig)
 	self._brandImage = Constants.AssetUrl(opts.BrandImage) or Constants.BrandImage
 
 	local premiumConfig = keyConfig.Premium
@@ -3443,9 +3429,6 @@ function KeyScreen.Run(keyConfig, opts)
 			self._closeIcon.ImageTransparency = CLOSE_ICON_REST
 		end
 
-		if self._introRing then
-			self._introRing.BackgroundColor3 = neutral:Lerp(accent, if isDark(base) then 0.26 else 0.14)
-		end
 		if self._introHalo then
 			self._introHalo.BackgroundColor3 = accent
 		end

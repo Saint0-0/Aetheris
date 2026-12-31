@@ -12,6 +12,8 @@ local SearchStore = require("../src/Core/SearchStore")
 local SearchResults = require("../src/Core/SearchResults")
 local PremiumMode = require("../src/Core/PremiumMode")
 local Authorization = require("../src/Core/Authorization")
+local PandaAuth = require("../src/Core/PandaAuth")
+local KeyScreenLayout = require("../src/Core/KeyScreenLayout")
 
 local passed, failed = 0, 0
 local failures = {}
@@ -2268,6 +2270,1023 @@ test("config apply runs outside Authorization.Silent so callbacks fire", functio
 	check(string.find(applyBlock, "self._loading = true", 1, true), "config apply should still mark loading")
 	local lockableSource = fs.readFile("src/Utils/Lockable.luau")
 	check(string.find(lockableSource, "node:IsLocked()", 1, true), "locks must still suppress callbacks")
+end)
+
+-- ---------------------------------------------------------------------------
+-- PandaAuth and KeyScreenLayout (1.18.5)
+-- ---------------------------------------------------------------------------
+
+test("PandaAuth key link falls back without fetching and requires a service id", function()
+	local calls = 0
+	local service = PandaAuth.new({
+		Service = "saintheim",
+		fetch = function()
+			calls += 1
+			return nil, "blocked"
+		end,
+		loadstring = false,
+		wait = function() end,
+		warn = function() end,
+	})
+	eq(calls, 0)
+	eq(service:GetKeyLink(), "https://ads.pandauth.com/getkey/saintheim")
+	local aliased = PandaAuth.new({
+		serviceId = "abc",
+		fetch = false,
+		loadstring = false,
+		wait = function() end,
+		warn = function() end,
+	})
+	eq(aliased:GetKeyLink(), "https://ads.pandauth.com/getkey/abc")
+	eq(calls, 0, "GetKeyLink must not download the library")
+	local custom = PandaAuth.new({
+		ServiceId = "x",
+		FallbackLink = "https://example.com/key",
+		LibUrl = "https://example.com/lib",
+	})
+	eq(custom:GetKeyLink(), "https://example.com/key")
+
+	local missing = PandaAuth.new({
+		ServiceId = "",
+		fetch = false,
+		loadstring = false,
+		wait = function() end,
+		warn = function() end,
+	})
+	local ok, err = missing:CheckKey("KEY")
+	eq(ok, false)
+	eq(err, "Panda ServiceId is missing.")
+	local link, linkErr = missing:GetKeyLink()
+	eq(link, nil)
+	eq(linkErr, "Panda ServiceId is missing.")
+	eq(missing:Init(), false)
+end)
+
+test("PandaAuth loads, configures and validates keys through the library", function()
+	local configured = nil
+	local validCalls = 0
+	local lib = {}
+	lib.configure = function(opts)
+		configured = opts
+	end
+	lib.validateEx = function(key)
+		validCalls += 1
+		if key == "GOOD" then
+			return true
+		end
+		return false, "INVALID_KEY"
+	end
+	lib.getKeyUrl = function()
+		return "https://live.example/key"
+	end
+	local fetchedUrl = nil
+	local source = "return lib"
+	local progress = {}
+	local service = PandaAuth.new({
+		ServiceId = "saintheim",
+		libUrl = "https://example.com/lib",
+		fetch = function(url)
+			fetchedUrl = url
+			return source
+		end,
+		loadstring = function(text)
+			eq(text, source)
+			return function()
+				return lib
+			end
+		end,
+		wait = function() end,
+		warn = function() end,
+	})
+	eq(fetchedUrl, nil)
+	eq(
+		service:Init(function(frac)
+			progress[#progress + 1] = frac
+		end),
+		true
+	)
+	eq(fetchedUrl, "https://example.com/lib")
+	eq(#progress, 1)
+	eq(progress[1], 1)
+	eq(configured.serviceId, "saintheim")
+	eq(configured.kickOnDetect, false)
+	eq(service:CheckKey("  GOOD  "), true)
+	eq(validCalls, 1)
+	eq(service:GetKeyLink(), "https://live.example/key")
+	local ok, err = service:CheckKey("BAD")
+	eq(ok, false)
+	eq(err, "That key is invalid or expired.")
+	local emptyOk, emptyErr = service:CheckKey("   ")
+	eq(emptyOk, false)
+	eq(emptyErr, "key is empty.")
+end)
+
+test("PandaAuth falls back to validate and reads table results", function()
+	local lib = {}
+	lib.configure = function() end
+	lib.validate = function(key)
+		if key == "OK" then
+			return { success = true }
+		end
+		if key == "NOPE" then
+			return { success = false, reason = "NO_KEY" }
+		end
+		return { success = false, error = "IDENTITY" }
+	end
+	local warns = {}
+	local service = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "lib"
+		end,
+		loadstring = function()
+			return function()
+				return lib
+			end
+		end,
+		wait = function() end,
+		warn = function(msg)
+			warns[#warns + 1] = msg
+		end,
+	})
+	eq(service:CheckKey("OK"), true)
+	local ok, err = service:CheckKey("NOPE")
+	eq(ok, false)
+	eq(err, "That key was not found.")
+	eq(#warns, 0, "NO_KEY should not warn")
+	ok, err = service:CheckKey("WHO")
+	eq(ok, false)
+	eq(err, "Panda Auth couldn't verify this device. Try again.")
+	eq(#warns, 1)
+	check(string.find(warns[1], "[Aetheris]", 1, true) == 1, "warning should carry the Aetheris prefix")
+end)
+
+test("PandaAuth retries the library download without caching failure", function()
+	local waits = {}
+	local warns = {}
+	local attempts = 0
+	local service = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			attempts += 1
+			if attempts == 1 then
+				return nil, "blocked"
+			end
+			return nil, "still blocked"
+		end,
+		loadstring = function()
+			return function()
+				return {}
+			end
+		end,
+		wait = function(sec)
+			waits[#waits + 1] = sec
+		end,
+		warn = function(msg)
+			warns[#warns + 1] = msg
+		end,
+	})
+	eq(service:Init(), false)
+	eq(attempts, 2)
+	eq(#waits, 1)
+	eq(waits[1], 0.5)
+	check(
+		#warns == 1 and string.find(warns[1], "[Aetheris] Panda Auth library download failed: still blocked", 1, true)
+	)
+	local ok, err = service:CheckKey("KEY")
+	eq(ok, false)
+	check(string.find(err, "pandauth.com", 1, true), "download failure should hint at exclusions")
+	eq(attempts, 4, "failed downloads should not be cached")
+	eq(#waits, 2)
+
+	local retryAttempts = 0
+	local retryWaits = {}
+	local okSource = "lib-source"
+	local good = PandaAuth.new({
+		ServiceId = "saintheim",
+		downloadAttempts = 2,
+		downloadWait = 0.25,
+		fetch = function()
+			retryAttempts += 1
+			if retryAttempts == 1 then
+				error("offline")
+			end
+			return okSource
+		end,
+		loadstring = function(text)
+			eq(text, okSource)
+			return function()
+				return {
+					configure = function() end,
+					validateEx = function()
+						return true
+					end,
+				}
+			end
+		end,
+		wait = function(sec)
+			retryWaits[#retryWaits + 1] = sec
+		end,
+		warn = function() end,
+	})
+	eq(good:Init(), true)
+	eq(retryAttempts, 2)
+	eq(#retryWaits, 1)
+	eq(retryWaits[1], 0.25)
+	eq(good:CheckKey("KEY"), true)
+	eq(retryAttempts, 2, "successful library should be cached")
+end)
+
+test("PandaAuth reports missing loadstring and missing HTTP without falling back", function()
+	local noLoad = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "lib"
+		end,
+		loadstring = false,
+		wait = function() end,
+		warn = function() end,
+	})
+	local ok, err = noLoad:CheckKey("KEY")
+	eq(ok, false)
+	eq(err, "loadstring is not available on this executor.")
+	eq(noLoad:Init(), false)
+	local noFetch = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = false,
+		loadstring = function()
+			return function()
+				return {}
+			end
+		end,
+		wait = function() end,
+		warn = function() end,
+	})
+	ok, err = noFetch:CheckKey("KEY")
+	eq(ok, false)
+	eq(err, "This executor has no HTTP API for Panda Auth.")
+	local deadFetch = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return ""
+		end,
+		loadstring = function()
+			return function()
+				return {}
+			end
+		end,
+		wait = function() end,
+		warn = function() end,
+	})
+	ok, err = deadFetch:CheckKey("KEY")
+	eq(ok, false)
+	check(string.find(err, "Couldn't load Panda Auth", 1, true) == 1)
+end)
+
+test("PandaAuth retries transient validation reasons with backoff", function()
+	local sequence = { "NETWORK", "RATE_LIMITED" }
+	local step = 0
+	local waits = {}
+	local warns = {}
+	local lib = {
+		configure = function() end,
+		validateEx = function()
+			step += 1
+			if step <= #sequence then
+				return false, sequence[step]
+			end
+			return true
+		end,
+	}
+	local service = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "lib"
+		end,
+		loadstring = function()
+			return function()
+				return lib
+			end
+		end,
+		wait = function(sec)
+			waits[#waits + 1] = sec
+		end,
+		warn = function(msg)
+			warns[#warns + 1] = msg
+		end,
+	})
+	eq(service:CheckKey("KEY"), true)
+	eq(step, 3)
+	eq(#waits, 2)
+	eq(waits[1], 1)
+	eq(waits[2], 2)
+	eq(#warns, 0)
+
+	local exhaustedWaits = {}
+	local exhaustedWarns = {}
+	local always = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "lib"
+		end,
+		loadstring = function()
+			return function()
+				return {
+					configure = function() end,
+					validateEx = function()
+						return false, "PROTOCOL"
+					end,
+				}
+			end
+		end,
+		wait = function(sec)
+			exhaustedWaits[#exhaustedWaits + 1] = sec
+		end,
+		warn = function(msg)
+			exhaustedWarns[#exhaustedWarns + 1] = msg
+		end,
+	})
+	local ok, err = always:CheckKey("KEY")
+	eq(ok, false)
+	eq(err, PandaAuth.formatFailure("PROTOCOL"))
+	eq(#exhaustedWaits, 2)
+	eq(exhaustedWaits[1], 1)
+	eq(exhaustedWaits[2], 2)
+	eq(#exhaustedWarns, 1)
+
+	local strictWaits = {}
+	local strictWarns = {}
+	local strict = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "lib"
+		end,
+		loadstring = function()
+			return function()
+				return {
+					configure = function() end,
+					validateEx = function()
+						return false, "INVALID_KEY"
+					end,
+				}
+			end
+		end,
+		wait = function(sec)
+			strictWaits[#strictWaits + 1] = sec
+		end,
+		warn = function(msg)
+			strictWarns[#strictWarns + 1] = msg
+		end,
+	})
+	ok, err = strict:CheckKey("KEY")
+	eq(ok, false)
+	eq(err, "That key is invalid or expired.")
+	eq(#strictWaits, 0, "invalid keys should not retry")
+	eq(#strictWarns, 0, "invalid keys should not warn")
+end)
+
+test("PandaAuth reports thrown validation and library failures", function()
+	local warns = {}
+	local lib = {
+		configure = function() end,
+		validateEx = function()
+			error("boom")
+		end,
+	}
+	local service = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "lib"
+		end,
+		loadstring = function()
+			return function()
+				return lib
+			end
+		end,
+		wait = function() end,
+		warn = function(msg)
+			warns[#warns + 1] = msg
+		end,
+	})
+	local ok, err = service:CheckKey("KEY")
+	eq(ok, false)
+	eq(err, "Panda Auth couldn't check that key. Try again.")
+	check(#warns == 1 and string.find(warns[1], "[Aetheris] Panda Auth check failed: ", 1, true) == 1)
+
+	local compileWarns = {}
+	local compileFail = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "broken source"
+		end,
+		loadstring = function()
+			return nil, "syntax error"
+		end,
+		wait = function() end,
+		warn = function(msg)
+			compileWarns[#compileWarns + 1] = msg
+		end,
+	})
+	eq(compileFail:Init(), false)
+	check(
+		#compileWarns == 1
+			and string.find(compileWarns[1], "[Aetheris] Panda Auth library compile failed", 1, true) == 1
+	)
+
+	local initWarns = {}
+	local badInit = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "source"
+		end,
+		loadstring = function()
+			return function()
+				error("init boom")
+			end
+		end,
+		wait = function() end,
+		warn = function(msg)
+			initWarns[#initWarns + 1] = msg
+		end,
+	})
+	eq(badInit:Init(), false)
+	check(#initWarns == 1 and string.find(initWarns[1], "[Aetheris] Panda Auth library init failed", 1, true) == 1)
+
+	local configWarns = {}
+	local badConfig = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "source"
+		end,
+		loadstring = function()
+			return function()
+				return {
+					configure = function()
+						error("configure boom")
+					end,
+				}
+			end
+		end,
+		wait = function() end,
+		warn = function(msg)
+			configWarns[#configWarns + 1] = msg
+		end,
+	})
+	local configOk, configErr = badConfig:CheckKey("KEY")
+	eq(configOk, false)
+	eq(configErr, "Panda Auth failed to configure. Try again in a moment.")
+	check(
+		#configWarns == 1
+			and string.find(configWarns[1], "[Aetheris] Panda Auth library configure failed", 1, true) == 1
+	)
+
+	local thrownWarns = {}
+	local thrownLoad = PandaAuth.new({
+		ServiceId = "saintheim",
+		fetch = function()
+			return "source"
+		end,
+		loadstring = function()
+			error("loadstring died")
+		end,
+		wait = function() end,
+		warn = function(msg)
+			thrownWarns[#thrownWarns + 1] = msg
+		end,
+	})
+	eq(thrownLoad:Init(), false)
+	check(#thrownWarns == 1 and string.find(thrownWarns[1], "loadstring died", 1, true))
+end)
+
+test("PandaAuth formats failure reasons and flags retryable ones", function()
+	eq(PandaAuth.formatFailure("INVALID_KEY"), "That key is invalid or expired.")
+	eq(PandaAuth.formatFailure("NO_KEY"), "That key was not found.")
+	eq(PandaAuth.formatFailure("NO_SERVICE"), "Panda Auth has no active service for this key.")
+	eq(PandaAuth.formatFailure("IDENTITY"), "Panda Auth couldn't verify this device. Try again.")
+	check(string.find(PandaAuth.formatFailure("RATE_LIMITED"), "rate limiting", 1, true), "rate limit copy")
+	check(string.find(PandaAuth.formatFailure("NO_HTTP"), "HTTP request API", 1, true), "no HTTP copy")
+	for _, reason in ipairs({ "NETWORK", "PROTOCOL", "CLOCK_SKEW" }) do
+		check(
+			string.find(PandaAuth.formatFailure(reason), "pandauth.com", 1, true),
+			reason .. " should hint at exclusions"
+		)
+	end
+	eq(PandaAuth.formatFailure(nil), "Panda Auth couldn't check that key. Try again.")
+	eq(PandaAuth.formatFailure(""), "Panda Auth couldn't check that key. Try again.")
+	check(string.find(PandaAuth.formatFailure("WEIRD"), "WEIRD", 1, true), "unknown reason should be included")
+	for _, reason in ipairs({ "NETWORK", "RATE_LIMITED", "PROTOCOL", "CLOCK_SKEW" }) do
+		eq(PandaAuth.retryable(reason), true)
+	end
+	for _, reason in ipairs({ "INVALID_KEY", "NO_KEY", "NO_SERVICE", "IDENTITY", "NO_HTTP", "WEIRD", "" }) do
+		eq(PandaAuth.retryable(reason), false)
+	end
+	eq(PandaAuth.retryable(nil), false)
+end)
+
+test("PandaAuth DefaultFetch probes executor HTTP APIs in order", function()
+	local gameStub
+	gameStub = {
+		HttpGet = function(self, url)
+			eq(self, gameStub, "HttpGet should be called with colon syntax")
+			eq(url, "https://lib")
+			return "from-httpget"
+		end,
+	}
+	local fetch = PandaAuth.DefaultFetch({
+		game = gameStub,
+		request = function()
+			error("should not run")
+		end,
+	})
+	local body, source = fetch("https://lib")
+	eq(body, "from-httpget")
+	eq(source, "HttpGet")
+
+	local seen = nil
+	fetch = PandaAuth.DefaultFetch({
+		game = false,
+		request = function(arg, method)
+			seen = { arg = arg, method = method }
+			return { Success = true, StatusCode = 200, Body = "from-request" }
+		end,
+	})
+	body, source = fetch("https://lib")
+	eq(body, "from-request")
+	eq(source, "request")
+	eq(seen.arg.Url, "https://lib")
+	eq(seen.arg.Method, "GET")
+	eq(seen.method, nil)
+
+	local fallbackArgs = nil
+	fetch = PandaAuth.DefaultFetch({
+		game = false,
+		request = function(a, b)
+			if type(a) == "table" then
+				error("table form unsupported")
+			end
+			fallbackArgs = { a, b }
+			return "from-url-request"
+		end,
+	})
+	body, source = fetch("https://lib")
+	eq(body, "from-url-request")
+	eq(source, "request")
+	eq(fallbackArgs[1], "https://lib")
+	eq(fallbackArgs[2], "GET")
+
+	fetch = PandaAuth.DefaultFetch({
+		game = false,
+		request = function()
+			return { Success = false, StatusMessage = "denied" }
+		end,
+		http_request = function()
+			return { StatusCode = 200, body = "from-http-request" }
+		end,
+	})
+	body, source = fetch("https://lib")
+	eq(body, "from-http-request")
+	eq(source, "http_request")
+
+	local synCalled = false
+	fetch = PandaAuth.DefaultFetch({
+		game = false,
+		request = function()
+			return { StatusCode = 500 }
+		end,
+		http_request = function()
+			return ""
+		end,
+		syn = {
+			request = function()
+				synCalled = true
+				return { Body = "from-syn", Success = true, StatusCode = 200 }
+			end,
+		},
+		http = {
+			request = function()
+				error("http should not run")
+			end,
+		},
+	})
+	body, source = fetch("https://lib")
+	eq(body, "from-syn")
+	eq(source, "syn.request")
+	eq(synCalled, true)
+
+	fetch = PandaAuth.DefaultFetch({
+		game = false,
+		request = false,
+		http_request = false,
+		syn = false,
+		http = {
+			request = function(a, b)
+				if type(a) == "table" then
+					error("table unsupported")
+				end
+				eq(a, "https://lib")
+				eq(b, "GET")
+				return "from-http"
+			end,
+		},
+	})
+	body, source = fetch("https://lib")
+	eq(body, "from-http")
+	eq(source, "http.request")
+end)
+
+test("PandaAuth DefaultFetch joins source failures and rejects bad responses", function()
+	local fetch = PandaAuth.DefaultFetch({
+		game = {
+			HttpGet = function()
+				error("blocked", 0)
+			end,
+		},
+		request = function()
+			return { Success = false, StatusMessage = "nope" }
+		end,
+		http_request = function()
+			return { StatusCode = 502, Body = "bad gateway" }
+		end,
+		syn = {
+			request = function()
+				return { Body = "" }
+			end,
+		},
+		http = {
+			request = function()
+				return nil
+			end,
+		},
+	})
+	local body, detail = fetch("https://lib")
+	eq(body, nil)
+	for _, piece in ipairs({
+		"HttpGet: blocked",
+		"request: nope",
+		"http_request: HTTP 502",
+		"syn.request: empty response",
+		"http.request: no response body",
+	}) do
+		check(string.find(detail, piece, 1, true), "missing failure detail: " .. piece)
+	end
+	check(string.find(detail, "; ", 1, true), "failures should be joined")
+
+	local emptyFetch = PandaAuth.DefaultFetch({
+		game = false,
+		request = false,
+		http_request = false,
+		syn = false,
+		http = false,
+	})
+	body, detail = emptyFetch("https://lib")
+	eq(body, nil)
+	eq(detail, "no HTTP API available")
+
+	local statusFetch = PandaAuth.DefaultFetch({
+		game = false,
+		request = function()
+			return { StatusCode = 400, Body = "nope" }
+		end,
+	})
+	body, detail = statusFetch("https://lib")
+	eq(body, nil)
+	check(string.find(detail, "HTTP 400", 1, true), "status >= 400 should fail")
+end)
+
+test("KeyScreenLayout resolves backgrounds with top-level precedence and legacy fallback", function()
+	local layout = KeyScreenLayout
+	eq(layout.NormalizeAsset(nil), nil)
+	eq(layout.NormalizeAsset(false), nil)
+	eq(layout.NormalizeAsset(true), nil)
+	eq(layout.NormalizeAsset({}), nil)
+	eq(layout.NormalizeAsset(""), nil)
+	eq(layout.NormalizeAsset("   "), nil)
+	eq(layout.NormalizeAsset(0), nil)
+	eq(layout.NormalizeAsset(-5), nil)
+	eq(layout.NormalizeAsset(math.huge), nil)
+	eq(layout.NormalizeAsset(-math.huge), nil)
+	eq(layout.NormalizeAsset(0 / 0), nil)
+	eq(layout.NormalizeAsset(123.9), "rbxassetid://123")
+	eq(layout.NormalizeAsset("456"), "rbxassetid://456")
+	eq(layout.NormalizeAsset(" 456 "), "rbxassetid://456")
+	eq(layout.NormalizeAsset("rbxassetid://789"), "rbxassetid://789")
+	eq(layout.NormalizeAsset(" https://example.com/a.png "), "https://example.com/a.png")
+
+	eq(layout.ResolveBackground({}, { Background = 111 }), "rbxassetid://111")
+	eq(layout.ResolveBackground({ Background = nil }, { Background = "222" }), "rbxassetid://222")
+	eq(layout.ResolveBackground({ Background = 333 }, { Background = 111 }), "rbxassetid://333")
+	eq(layout.ResolveBackground({ Background = "444" }, { Background = 111 }), "rbxassetid://444")
+	eq(layout.ResolveBackground({ Background = false }, { Background = 111 }), nil)
+	eq(layout.ResolveBackground({ Background = "" }, { Background = 111 }), nil)
+	eq(layout.ResolveBackground({ Background = true }, { Background = 111 }), nil)
+	eq(layout.ResolveBackground({ Background = {} }, { Background = 111 }), nil)
+	eq(layout.ResolveBackground(nil, nil), nil)
+	eq(layout.ResolveBackground({ Background = 123 }, nil), "rbxassetid://123")
+	eq(layout.ResolveBackground({}, { Background = false }), nil)
+end)
+
+test("KeyScreenLayout FitRect centres and fits wallpapers across aspect ratios", function()
+	local function near(actual, expected, label)
+		check(
+			math.abs(actual - expected) < 1e-6,
+			(label or "value") .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual)
+		)
+	end
+	local rect = KeyScreenLayout.FitRect(780, 400, 400, 400)
+	eq(rect.Scale, 1)
+	eq(rect.Width, 400)
+	eq(rect.Height, 400)
+	near(rect.X, 190)
+	eq(rect.Y, 0)
+	rect = KeyScreenLayout.FitRect(780, 400, 100, 1000)
+	near(rect.Scale, 0.4)
+	near(rect.Width, 40)
+	near(rect.Height, 400)
+	near(rect.X, 370)
+	near(rect.Y, 0)
+	rect = KeyScreenLayout.FitRect(200, 200, 1000, 100)
+	near(rect.Scale, 0.2)
+	near(rect.Width, 200)
+	near(rect.Height, 20)
+	near(rect.X, 0)
+	near(rect.Y, 90)
+
+	for _, bounds in ipairs({ { 780, 400 }, { 390, 400 }, { 1000, 300 }, { 320, 700 }, { 1920, 1080 } }) do
+		for _, image in ipairs({ { 1920, 1080 }, { 1080, 1920 }, { 1000, 1000 }, { 300, 4000 }, { 4000, 300 } }) do
+			rect = KeyScreenLayout.FitRect(bounds[1], bounds[2], image[1], image[2])
+			check(rect.Scale > 0)
+			check(rect.X >= -1e-9 and rect.Y >= -1e-9, "fit rect must not clip past the top or left")
+			check(
+				rect.Width <= bounds[1] + 1e-6 and rect.Height <= bounds[2] + 1e-6,
+				"fit rect must stay inside bounds"
+			)
+			check(math.abs(rect.Width - image[1] * rect.Scale) < 1e-6)
+			check(math.abs(rect.Height - image[2] * rect.Scale) < 1e-6)
+			near(rect.X + rect.Width / 2, bounds[1] / 2, "horizontal centre")
+			near(rect.Y + rect.Height / 2, bounds[2] / 2, "vertical centre")
+			check(
+				math.abs(rect.Width - bounds[1]) < 1e-6 or math.abs(rect.Height - bounds[2]) < 1e-6,
+				"one axis should fill the bounds"
+			)
+		end
+	end
+
+	for _, bad in ipairs({
+		{ 0, 400, 100, 100 },
+		{ 780, 0, 100, 100 },
+		{ 780, 400, 0, 100 },
+		{ 780, 400, 100, 0 },
+		{ -10, 400, 100, 100 },
+		{ 780, 400, -1, 100 },
+		{ 0 / 0, 400, 100, 100 },
+		{ 780, math.huge, 100, 100 },
+		{ "780", 400, 100, 100 },
+	}) do
+		rect = KeyScreenLayout.FitRect(table.unpack(bad))
+		eq(rect.X, 0)
+		eq(rect.Y, 0)
+		eq(rect.Width, 0)
+		eq(rect.Height, 0)
+		eq(rect.Scale, 0)
+	end
+end)
+
+test("KeyScreenLayout card scale matches the viewport formula", function()
+	local function near(actual, expected, label)
+		check(
+			math.abs(actual - expected) < 1e-6,
+			(label or "scale") .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual)
+		)
+	end
+	near(KeyScreenLayout.cardScaleFor(nil, 1), math.min(1200 * 0.62 / 780, 800 * 0.78 / 400))
+	local compact = { X = 800, Y = 600 }
+	near(KeyScreenLayout.cardScaleFor(compact, 1), math.min(800 * 0.92 / 780, 600 * 0.8 / 400))
+	near(KeyScreenLayout.cardScaleFor(compact, 0.5), 0.55)
+	near(KeyScreenLayout.cardScaleFor({ X = 3840, Y = 2160 }, 1), 1.28)
+	near(KeyScreenLayout.cardScaleFor({ X = 1200, Y = 800 }, 1), math.min(1200 * 0.62 / 780, 800 * 0.78 / 400))
+	local tiny = { X = 400, Y = 300 }
+	local fit = math.min((400 - 32) / 780, (300 - 32) / 400)
+	check(KeyScreenLayout.cardScaleFor(tiny, 1) <= math.max(0.55, fit) + 1e-9)
+	eq(KeyScreenLayout.cardScaleFor(tiny, 0.1), 0.55)
+	local plain = setmetatable({}, {
+		__index = function()
+			return nil
+		end,
+	})
+	plain.X = 1000
+	plain.Y = 700
+	check(KeyScreenLayout.cardScaleFor(plain, 1) > 0.5)
+end)
+
+test("KeyScreenLayout backdrop and art mark specs centre fitted art", function()
+	local backdrop = KeyScreenLayout.BackdropSpec
+	eq(backdrop.AnchorPoint.X, 0.5)
+	eq(backdrop.AnchorPoint.Y, 0.5)
+	eq(backdrop.Position.XScale, 0.5)
+	eq(backdrop.Position.YScale, 0.5)
+	eq(backdrop.Position.XOffset, 0)
+	eq(backdrop.Position.YOffset, 0)
+	eq(backdrop.Size.XScale, 1)
+	eq(backdrop.Size.YScale, 1)
+	eq(backdrop.Size.XOffset, 0)
+	eq(backdrop.Size.YOffset, 0)
+	eq(backdrop.ScaleType, "Fit")
+	local mark = KeyScreenLayout.ArtMarkSpec
+	eq(mark.AnchorPoint.X, 0.5)
+	eq(mark.AnchorPoint.Y, 0.5)
+	eq(mark.Position.XScale, 0.5)
+	eq(mark.Position.YScale, 0.5)
+	eq(mark.Position.XOffset, 0)
+	eq(mark.Position.YOffset, 0)
+	eq(mark.SizeScale, 0.72)
+	eq(mark.ScaleType, "Fit")
+	eq(KeyScreenLayout.CARD_WIDTH, 780)
+	eq(KeyScreenLayout.KEY_HEIGHT, 400)
+end)
+
+test("KeyScreen uses fitted centred artwork and a clean outline loading ring", function()
+	local source = fs.readFile("src/Popups/KeyScreen.luau")
+	check(
+		string.find(source, 'require("../Core/KeyScreenLayout")', 1, true),
+		"KeyScreen should require KeyScreenLayout"
+	)
+	check(
+		not string.find(source, "local function cardScaleFor", 1, true),
+		"cardScaleFor should live in KeyScreenLayout"
+	)
+	check(
+		string.find(source, "KeyScreenLayout.ResolveBackground({ Background = opts.Background }, keyConfig)", 1, true),
+		"KeyScreen should resolve the top-level Background with keyConfig fallback"
+	)
+	check(string.find(source, "KeyScreenLayout.cardScaleFor(viewport, uiScale)", 1, true))
+	check(string.find(source, "KeyScreenLayout.cardScaleFor(camera.ViewportSize, uiScale)", 1, true))
+	check(not string.find(source, 'UUID.Static("IntroTile")', 1, true), "loading ring should not have a centre tile")
+	check(not string.find(source, 'UUID.Static("IntroIcon")', 1, true), "loading ring should not have a centre icon")
+	check(not string.find(source, "Position = UDim2.fromOffset(-44, 86)", 1, true), "art mark should be centred")
+
+	local ringStart = string.find(source, 'UUID.Static("IntroRing")', 1, true)
+	local haloStart = string.find(source, 'UUID.Static("IntroHalo")', 1, true)
+	check(ringStart and haloStart and haloStart < ringStart, "halo should be created before ring as a sibling")
+	local haloBlock = string.sub(source, haloStart, ringStart - 1)
+	check(string.find(haloBlock, "Parent = body", 1, true), "halo should be parented to the intro body")
+	check(string.find(haloBlock, "ZIndex = 3", 1, true))
+	check(string.find(haloBlock, "Position = UDim2.fromScale(0.5, 0.42)", 1, true))
+	check(not string.find(haloBlock, "Parent = ring", 1, true))
+	local introEnd = string.find(source, "local introTitle", ringStart, true)
+	local ringBlock = string.sub(source, ringStart, introEnd - 1)
+	check(string.find(ringBlock, "BackgroundTransparency = 1", 1, true))
+	check(string.find(ringBlock, "Position = UDim2.fromScale(0.5, 0.42)", 1, true))
+	check(string.find(ringBlock, "ZIndex = 4", 1, true))
+	check(string.find(ringBlock, 'UUID.Static("IntroRingStroke")', 1, true))
+	check(string.find(ringBlock, "Color = WHITE", 1, true))
+	check(string.find(ringBlock, "Thickness = 3", 1, true))
+	check(string.find(ringBlock, "ApplyStrokeMode = Enum.ApplyStrokeMode.Border", 1, true))
+	check(string.find(ringBlock, "Parent = stroke", 1, true), "gradient should be a child of the ring stroke")
+	check(not string.find(ringBlock, "IntroTile", 1, true))
+	check(not string.find(ringBlock, "IntroIcon", 1, true))
+
+	local applyStart = string.find(source, "local function applyTheme(theme)", 1, true)
+	local applyEnd = string.find(source, "self._themeUnbind = ThemeManager.OnThemeApplied", applyStart, true)
+	check(applyStart and applyEnd and applyStart < applyEnd, "applyTheme block missing")
+	local applyBlock = string.sub(source, applyStart, applyEnd - 1)
+	check(
+		not string.find(applyBlock, "self._introRing.BackgroundColor3", 1, true),
+		"ring is hollow; theme must not repaint its fill"
+	)
+	check(string.find(applyBlock, "self._introHalo.BackgroundColor3 = accent", 1, true))
+
+	local backdropStart = string.find(source, 'UUID.Static("Backdrop")', 1, true)
+	local backdropEnd = string.find(source, 'Name = UUID.Static("BackdropFade")', backdropStart, true)
+	check(backdropStart and backdropEnd and backdropStart < backdropEnd, "backdrop block missing")
+	local backdropBlock = string.sub(source, backdropStart, backdropEnd - 1)
+	check(string.find(backdropBlock, "backdropSpec", 1, true))
+	check(string.find(backdropBlock, "Enum.ScaleType[backdropSpec.ScaleType]", 1, true))
+	check(not string.find(backdropBlock, "Crop", 1, true), "backdrop should be fitted, not cropped")
+	check(not string.find(backdropBlock, "fromScale(1, 1)", 1, true))
+	local markStart = string.find(source, 'UUID.Static("ArtMark")', 1, true)
+	local markEnd = string.find(source, "local backdropSpec", markStart, true)
+	check(markStart and markEnd and markStart < markEnd, "art mark block missing")
+	local markBlock = string.sub(source, markStart, markEnd - 1)
+	check(string.find(markBlock, "artSpec", 1, true))
+	check(string.find(markBlock, "Enum.ScaleType[artSpec.ScaleType]", 1, true))
+	check(string.find(markBlock, "UDim2.fromScale(artSpec.SizeScale, artSpec.SizeScale)", 1, true))
+end)
+
+test("Init applies CreateWindow Background to keyed and keyless loaders", function()
+	local function countPlain(text, needle)
+		local count, pos = 0, 1
+		while true do
+			local at = string.find(text, needle, pos, true)
+			if not at then
+				break
+			end
+			count += 1
+			pos = at + #needle
+		end
+		return count
+	end
+
+	local source = fs.readFile("src/Init.luau")
+	check(string.find(source, 'require("./Core/KeyScreenLayout")', 1, true))
+	check(string.find(source, "local background = KeyScreenLayout.ResolveBackground(options, keyConfig)", 1, true))
+	eq(countPlain(source, "Background = background or false"), 2, "both KeyScreen.Run calls should pass the background")
+	check(string.find(source, 'if type(keyConfig) == "table" then', 1, true))
+	check(string.find(source, "elseif keyConfig ~= false and options.LoadingScreen ~= false then", 1, true))
+	check(string.find(source, 'return nil, "key system closed before a key was accepted."', 1, true))
+	check(string.find(source, "if keyConfig == true then", 1, true))
+	check(string.find(source, "keyConfig = {}", 1, true))
+	check(string.find(source, "options.AETHERIS_SECUREMODE = options.AETHERIS_SECUREMODE == true", 1, true))
+	for _, field in ipairs({
+		"Theme = options.Theme",
+		"Title = options.Title",
+		"Version = options.Version",
+		"BrandImage = options.BrandImage",
+		"SecureMode = options.AETHERIS_SECUREMODE",
+		"DragStyle = options.DragStyle",
+	}) do
+		eq(countPlain(source, field), 2, "loader option missing from one call: " .. field)
+	end
+end)
+
+test("KeyServices delegates Panda to PandaAuth and keeps existing services", function()
+	local source = fs.readFile("src/Core/KeyServices.luau")
+	check(string.find(source, 'local PandaAuth = require("./PandaAuth")', 1, true))
+	check(string.find(source, "panda = PandaAuth.new", 1, true))
+	check(not string.find(source, "local Panda = {}", 1, true), "old inline Panda class should be gone")
+	check(not string.find(source, "PANDA_LIB_URL", 1, true), "PandaAuth should own the Panda library URL")
+	check(string.find(source, "platoboost = Platoboost.new", 1, true))
+	check(string.find(source, "custom = Custom.new", 1, true))
+	check(string.find(source, "stub = Stub.new", 1, true))
+	check(string.find(source, "local staticKey = config.Key", 1, true))
+	check(string.find(source, "function KeyServices.Create(config)", 1, true))
+
+	local pandaSource = fs.readFile("src/Core/PandaAuth.luau")
+	check(string.find(pandaSource, "[Aetheris]", 1, true), "PandaAuth logs should be prefixed")
+	check(not string.find(pandaSource, "[Exulus]", 1, true), "PandaAuth must not use Exulus-specific logs")
+	check(not string.find(pandaSource, "GetService", 1, true), "PandaAuth must stay Roblox-free for Lune")
+	check(not string.find(pandaSource, "Instance.new", 1, true), "PandaAuth must stay Roblox-free for Lune")
+	local foundLog = false
+	for logLine in string.gmatch(pandaSource, 'self:_report%("([^"]*)"') do
+		foundLog = true
+		check(string.find(logLine, "[Aetheris]", 1, true) == 1, "unprefixed PandaAuth log: " .. logLine)
+	end
+	check(foundLog, "PandaAuth should report failures")
+
+	local layoutSource = fs.readFile("src/Core/KeyScreenLayout.luau")
+	check(not string.find(layoutSource, "GetService", 1, true), "KeyScreenLayout must stay Roblox-free for Lune")
+	check(not string.find(layoutSource, "Instance.new", 1, true))
+	check(not string.find(layoutSource, "Enum.", 1, true))
+	check(not string.find(layoutSource, "UDim2", 1, true))
+end)
+
+test("Slider and ProgressBar keep controls aligned with their rows", function()
+	local slider = fs.readFile("src/Components/Slider.luau")
+	local holderStart = string.find(slider, "local controlHolder = Instance.new", 1, true)
+	local holderEnd = string.find(slider, "local controlLayout = Instance.new", holderStart, true)
+	check(holderStart and holderEnd and holderStart < holderEnd, "Slider controlHolder block missing")
+	local holder = string.sub(slider, holderStart, holderEnd - 1)
+	check(string.find(holder, "controlHolder.AnchorPoint = Vector2.new(1, 0.5)", 1, true))
+	check(string.find(holder, "controlHolder.Position = UDim2.fromScale(1, 0.25)", 1, true))
+	check(not string.find(holder, "Vector2.new(1, 0)", 1, true))
+	check(not string.find(holder, "UDim2.fromScale(1, 0.05)", 1, true))
+	check(string.find(slider, "controlLayout.VerticalAlignment = Enum.VerticalAlignment.Center", 1, true))
+
+	local progress = fs.readFile("src/Components/ProgressBar.luau")
+	check(string.find(progress, "LabelPosition = UDim2.fromScale(0, 0.27619)", 1, true))
+	check(not string.find(progress, "LabelPosition = UDim2.fromScale(0, 0.12063)", 1, true))
+	check(string.find(progress, "LabelHeight = 0.31745", 1, true))
+	local row = fs.readFile("src/Components/ComponentRow.luau")
+	check(string.find(row, "local height = Settings.Height or 45", 1, true))
+end)
+
+test("1.18.5 changelog, bench and example stay in sync", function()
+	local changelog = fs.readFile("src/Core/UIChangelog.luau")
+	check(string.find(changelog, 'UIChangelog.Version = "1.18.5"', 1, true))
+	check(not string.find(changelog, 'UIChangelog.Version = "1.18.4"', 1, true))
+	local cards = 0
+	for _ in string.gmatch(changelog, "Title = ") do
+		cards += 1
+	end
+	eq(cards, 4)
+	local bench = fs.readFile("tests/bench.luau")
+	check(string.find(bench, '{ "1.18.5", "1.18.4", 1 }', 1, true))
+	local example = fs.readFile("example/Aetheris_Test.client.luau")
+	check(string.find(example, 'Version = "1.18.5"', 1, true))
+	check(string.find(example, 'Name = "v1.18.5"', 1, true))
+	local createAt = string.find(example, "Aetheris:CreateWindow({", 1, true)
+	local backgroundAt = string.find(example, "Background = 70539523986472", 1, true)
+	local keySystemAt = string.find(example, "KeySystem = {", createAt, true)
+	check(
+		createAt and backgroundAt and keySystemAt and backgroundAt < keySystemAt,
+		"example Background should be a top-level CreateWindow option"
+	)
+	local docs = fs.readFile("docs/key-system.md")
+	check(string.find(docs, "KeySystem.Background", 1, true), "docs should explain the legacy fallback")
+	check(string.find(docs, "CreateWindow", 1, true))
+	check(
+		string.find(fs.readFile("docs/api-reference.md"), "| `Background` |", 1, true),
+		"API reference should list Background"
+	)
 end)
 
 -- Summary -------------------------------------------------------------------

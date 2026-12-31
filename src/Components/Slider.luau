@@ -179,8 +179,8 @@ function Slider.new(parent, Settings, theme)
 
 	local controlHolder = Instance.new("Frame")
 	controlHolder.Name = UUID.Static("ControlHolder")
-	controlHolder.AnchorPoint = Vector2.new(1, 0)
-	controlHolder.Position = UDim2.fromScale(1, 0.05)
+	controlHolder.AnchorPoint = Vector2.new(1, 0.5)
+	controlHolder.Position = UDim2.fromScale(1, 0.25)
 	controlHolder.Size = UDim2.fromOffset(50, 10)
 	controlHolder.BackgroundTransparency = 1
 	controlHolder.Parent = row

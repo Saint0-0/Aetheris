@@ -65,9 +65,10 @@ window:Toast({ Title = "Ready", Description = "Everything loaded.", Duration = 4
 
 **Notifications** - self-dismissing toasts via `window:Alert()`, `window:Error()` and `window:Toast()`, modal confirm dialogs via `window:UINotification()`, and anchored menus via `window:Popover()`.
 
-**Key system** - optional gate in `CreateWindow` with a loading screen. Supports static keys, Platoboost and Panda auth, per-place key saving and a Discord card with live member counts:
+**Key system** - optional gate in `CreateWindow` with a loading screen. Supports static keys, Platoboost and Panda auth (retrying transient failures with a fallback key link), per-place key saving, a fitted loading-card `Background` option on `CreateWindow` and a Discord card with live member counts:
 
 ```lua
+Background = 70539523986472,
 KeySystem = {
 	API = {
 		{ Type = "platoboost", ServiceId = "...", Secret = "...", Link = "https://example.com/getkey" },

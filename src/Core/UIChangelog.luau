@@ -9,32 +9,32 @@
 
 local UIChangelog = {}
 
-UIChangelog.Version = "1.18.4"
+UIChangelog.Version = "1.18.5"
 
 UIChangelog.Entries = {
 	{
-		Title = "VS Code themes",
-		Description = "Twelve vibrant light and dark themes and Celadon join the roster.",
-		Icon = "palette",
+		Title = "Panda key checks",
+		Description = "Panda Auth retries transient failures, loads over any executor HTTP API and keeps its key link available.",
+		Icon = "key-round",
 		Tint = "blue",
 	},
 	{
-		Title = "Sections and search",
-		Description = "Foldable section headers, per-page search and reworked theme cards.",
-		Icon = "search",
+		Title = "Key screen background",
+		Description = "A background now sits on CreateWindow itself, and loading art is centred and fitted in the card.",
+		Icon = "layout-template",
 		Tint = "purple",
 	},
 	{
-		Title = "Toasts, key screen and slider",
-		Description = "Glass toasts, a redesigned key screen, the classic slider and live theme repaints.",
-		Icon = "layout-template",
-		Tint = "orange",
+		Title = "Cleaner loading ring",
+		Description = "The loading ring is a thin rotating outline with the brand artwork removed from its centre.",
+		Icon = "refresh-cw",
+		Tint = "teal",
 	},
 	{
-		Title = "Locks, configs and resizing",
-		Description = "Lockable and premium parts, config callbacks fixed, eased resizing and live link wrapping.",
-		Icon = "shield-check",
-		Tint = "yellow",
+		Title = "Aligned controls",
+		Description = "Slider readouts and progress titles line up with their rows instead of floating above them.",
+		Icon = "sliders-horizontal",
+		Tint = "orange",
 	},
 }
 

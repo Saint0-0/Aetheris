@@ -13,6 +13,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local SettingsStore = require("./Settings/SettingsStore")
 local PremiumMode = require("./PremiumMode")
+local PandaAuth = require("./PandaAuth")
 
 local KeyServices = {}
 
@@ -470,110 +471,6 @@ function Platoboost:GetKeyLink()
 	return nil, "couldn't get the key link."
 end
 
-local Panda = {}
-Panda.__index = Panda
-
-local PANDA_LIB_URL = "https://secure.pandauth.com/pv4/lib"
-
-function Panda.new(config)
-	local self = setmetatable({}, Panda)
-	local serviceId = config.ServiceId or config.Service or config.serviceId
-	self.serviceId = serviceId ~= nil and tostring(serviceId) or ""
-	self.lib = nil
-	return self
-end
-
-function Panda:_load()
-	if self.lib then
-		return self.lib
-	end
-	if self.serviceId == "" then
-		return nil, "Panda ServiceId is missing."
-	end
-	if type(loadstring) ~= "function" then
-		return nil, "loadstring is not available on this executor."
-	end
-
-	-- selene: allow(incorrect_standard_library_use)
-	local okFetch, src = pcall(function()
-		return game:HttpGet(PANDA_LIB_URL)
-	end)
-	if not okFetch or type(src) ~= "string" or src == "" then
-		return nil, "couldn't download the Panda library."
-	end
-
-	local fn, compileError = loadstring(src)
-	if not fn then
-		return nil, "couldn't load the Panda library: " .. tostring(compileError)
-	end
-	local okRun, result = pcall(fn)
-	if not (okRun and type(result) == "table" and type(result.configure) == "function") then
-		return nil, "Panda library failed to initialize."
-	end
-	local okConfig = pcall(result.configure, { serviceId = self.serviceId, kickOnDetect = false })
-	if not okConfig then
-		return nil, "couldn't configure the Panda library."
-	end
-
-	self.lib = result
-	return self.lib
-end
-
-function Panda:Init(report)
-	local lib = self:_load()
-	if report then
-		report(1)
-	end
-	return lib ~= nil
-end
-
-function Panda:CheckKey(key)
-	key = trimKey(key)
-	if key == "" then
-		return false, "key is empty."
-	end
-	local lib, err = self:_load()
-	if not lib then
-		return false, err
-	end
-
-	if type(lib.validateEx) == "function" then
-		local ok, valid, reason = pcall(lib.validateEx, key)
-		if not ok then
-			return false, tostring(valid)
-		end
-		if valid == true then
-			return true
-		end
-		return false, tostring(reason or "key is invalid or expired.")
-	end
-
-	local ok, result = pcall(lib.validate, key)
-	if not ok then
-		return false, tostring(result)
-	end
-	if type(result) == "table" and result.success == true then
-		return true
-	end
-	local reason = type(result) == "table" and (result.reason or result.error) or nil
-	return false, tostring(reason or "key is invalid.")
-end
-
-function Panda:GetKeyLink()
-	local lib, err = self:_load()
-	if not lib then
-		return nil, err
-	end
-	if type(lib.getKeyUrl) ~= "function" then
-		return nil, "Panda has no getKeyUrl."
-	end
-	local ok, url = pcall(lib.getKeyUrl)
-	if ok and type(url) == "string" and url ~= "" then
-		return url
-	end
-	return nil, "couldn't get the key link."
-end
-
 local Custom = {}
 Custom.__index = Custom
 
@@ -652,7 +549,7 @@ end
 
 local BUILDERS = {
 	platoboost = Platoboost.new,
-	panda = Panda.new,
+	panda = PandaAuth.new,
 	custom = Custom.new,
 	stub = Stub.new,
 }

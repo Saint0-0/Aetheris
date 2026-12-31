@@ -60,6 +60,7 @@ local DEF_INPUT = {
 local SAMPLE_DEF = assert(HubSchema.NormalizeDef(DEF_INPUT))
 
 local VERSION_PAIRS = {
+	{ "1.18.5", "1.18.4", 1 },
 	{ "1.18.4", "1.18.3", 1 },
 	{ "2.0.0", "1.99.99", 1 },
 	{ "1.2.3", "1.2.3", 0 },
@@ -189,7 +190,7 @@ benchmark({
 		return sum
 	end,
 	Expected = function(result)
-		return result == (1 + 1 + 0 + 1 - 1) * 1000
+		return result == (1 + 1 + 1 + 0 + 1 - 1) * 1000
 	end,
 })
 

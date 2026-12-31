@@ -2,13 +2,14 @@
 	Aetheris/Init.luau
 
 	Single entry point for the library; require this once and reach every module
-	through it. CreateWindow accepts Theme, KeySystem, Version, Changelog and SettingsPages.
+	through it. CreateWindow accepts Theme, KeySystem, Background, Version, Changelog and SettingsPages.
 	License: MPL-2.0 - https://mozilla.org/MPL/2.0/
 	Copyright (c) 2026 Saint0-0
 ]]
 
 local Window = require("./Core/Window")
 local KeyScreen = require("./Popups/KeyScreen")
+local KeyScreenLayout = require("./Core/KeyScreenLayout")
 local SettingsStore = require("./Core/Settings/SettingsStore")
 local CustomThemeManager = require("./Themes/CustomThemeManager")
 local IconProvider = require("./Utils/IconProvider")
@@ -56,6 +57,7 @@ function Aetheris:CreateWindow(Settings)
 	-- Register saved custom themes before anything resolves the saved theme name.
 	CustomThemeManager.LoadAll()
 
+	local background = KeyScreenLayout.ResolveBackground(options, keyConfig)
 	local keyResult = nil
 	if type(keyConfig) == "table" then
 		local passed, result = KeyScreen.Run(keyConfig, {
@@ -63,6 +65,7 @@ function Aetheris:CreateWindow(Settings)
 			Title = options.Title,
 			Version = options.Version,
 			BrandImage = options.BrandImage,
+			Background = background or false,
 			SecureMode = options.AETHERIS_SECUREMODE,
 			DragStyle = options.DragStyle,
 		})
@@ -77,6 +80,7 @@ function Aetheris:CreateWindow(Settings)
 			Title = options.Title,
 			Version = options.Version,
 			BrandImage = options.BrandImage,
+			Background = background or false,
 			SecureMode = options.AETHERIS_SECUREMODE,
 			DragStyle = options.DragStyle,
 			LoadingOnly = true,

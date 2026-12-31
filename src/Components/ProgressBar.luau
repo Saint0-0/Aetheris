@@ -39,7 +39,7 @@ function ProgressBar.new(parent, Settings, theme)
 		Theme = theme,
 		LabelWidth = 0.59985,
 		LabelHeight = 0.31745,
-		LabelPosition = UDim2.fromScale(0, 0.12063),
+		LabelPosition = UDim2.fromScale(0, 0.27619),
 		BindLabelColor = false,
 		BindLabelTransparency = false,
 	})

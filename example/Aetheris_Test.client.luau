@@ -40,9 +40,10 @@ local localPlayer = Players.LocalPlayer
 local window, windowError = Aetheris:CreateWindow({
 	Title = "Aetheris",
 	BrandImage = 92458734285074,
+	Background = 70539523986472,
 	Tags = {
 		{
-			Name = "v1.18.4",
+			Name = "v1.18.5",
 			BackgroundColor = Color3.fromRGB(217, 119, 6),
 			TextColor = Color3.fromRGB(255, 255, 255),
 			AccentColor = Color3.fromRGB(255, 221, 109),
@@ -61,7 +62,7 @@ local window, windowError = Aetheris:CreateWindow({
 		},
 	},
 	Theme = "Bordeaux",
-	Version = "1.18.4",
+	Version = "1.18.5",
 	Changelog = {
 		{
 			Title = "Example changelog",
@@ -85,7 +86,6 @@ local window, windowError = Aetheris:CreateWindow({
 			{ Type = "stub", Keys = { "TEST" }, Link = "https://example.com/getkey" },
 		},
 		SaveKey = true,
-		Background = 70539523986472,
 		Discord = {
 			Link = "https://discord.gg/yfvrXXaMSk",
 			Id = "1183125389338476564",
@@ -1543,7 +1543,7 @@ windowSection:Button({
 windowSection:Button({
 	Name = "Copy sample (CopyToClipboard)",
 	Callback = function()
-		window:CopyToClipboard("Aetheris 1.18.4 demo", "Sample text")
+		window:CopyToClipboard("Aetheris 1.18.5 demo", "Sample text")
 	end,
 })
 
@@ -3091,10 +3091,10 @@ local function runStaticBenchmark()
 
 		iterations = 2000
 		local compareMs = timeLoop(iterations, function()
-			schema.CompareVersions("1.18.4", "1.18.3")
+			schema.CompareVersions("1.18.5", "1.18.4")
 		end)
 		reportLoop("CompareVersions", iterations, compareMs)
-		check(schema.CompareVersions("1.18.4", "1.18.3") > 0, "version compare")
+		check(schema.CompareVersions("1.18.5", "1.18.4") > 0, "version compare")
 
 		iterations = 1000
 		local slugMs = timeLoop(iterations, function()
